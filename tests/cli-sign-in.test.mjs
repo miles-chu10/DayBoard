@@ -36,6 +36,7 @@ const stubs = {
 const {
   antigravitySignInScript,
   cancelCliSignIn,
+  cliLoginState,
   parseClaudeAuthStatus,
   parseCodexLoginStatus,
   signInUrl,
@@ -93,6 +94,13 @@ test("reads Codex's ChatGPT sign-in and treats other logins as unknown", () => {
   assert.deepEqual(parseCodexLoginStatus(1, "env: node: No such file or directory"), {
     signedIn: null,
   });
+});
+
+test("reads Codex's login status from stderr, where Codex prints it", async () => {
+  const bin = await fakeCli("codex-status", 'echo "Logged in using ChatGPT" >&2');
+  assert.deepEqual(await cliLoginState("codex", bin), { signedIn: true });
+  const out = await fakeCli("codex-signed-out", 'echo "Not logged in" >&2\nexit 1');
+  assert.deepEqual(await cliLoginState("codex", out), { signedIn: false });
 });
 
 test("finds the sign-in link in colored CLI output", () => {

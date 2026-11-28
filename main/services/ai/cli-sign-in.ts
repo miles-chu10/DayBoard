@@ -30,12 +30,13 @@ function runQuiet(
   bin: string,
   args: string[],
   env: NodeJS.ProcessEnv,
-): Promise<{ code: number | null; output: string }> {
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve) =>
-    execFile(bin, args, { env, timeout: 15_000, maxBuffer: 256 * 1024 }, (error, stdout) =>
+    execFile(bin, args, { env, timeout: 15_000, maxBuffer: 256 * 1024 }, (error, stdout, stderr) =>
       resolve({
         code: error ? (typeof error.code === "number" ? error.code : null) : 0,
-        output: String(stdout ?? ""),
+        stdout: String(stdout ?? ""),
+        stderr: String(stderr ?? ""),
       }),
     ),
   );
@@ -73,12 +74,13 @@ export function parseCodexLoginStatus(code: number | null, output: string): CliL
 export async function cliLoginState(provider: CliProviderId, bin: string): Promise<CliLoginState> {
   const env = await getCliEnv(bin, CLI_ENV_STRIP[provider]);
   if (provider === "claude") {
-    const { output } = await runQuiet(bin, ["auth", "status"], env);
-    return parseClaudeAuthStatus(output) ?? { signedIn: null };
+    const { stdout } = await runQuiet(bin, ["auth", "status"], env);
+    return parseClaudeAuthStatus(stdout) ?? { signedIn: null };
   }
   if (provider === "codex") {
-    const { code, output } = await runQuiet(bin, ["login", "status"], env);
-    return parseCodexLoginStatus(code, output);
+    // Codex prints its login status on stderr.
+    const { code, stdout, stderr } = await runQuiet(bin, ["login", "status"], env);
+    return parseCodexLoginStatus(code, `${stdout}\n${stderr}`);
   }
   if (provider === "grok") {
     // Grok keeps its session in auth.json and refreshes it itself; Test confirms it still works.
