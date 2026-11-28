@@ -46,3 +46,14 @@ test("unknown items and unsupported mail operations leave state intact", () => {
   assert.deepEqual(reduceDemo(state, { type: "toggle-task", id: "missing" }), state);
   assert.equal(reduceDemo(state, { type: "note", value: "x".repeat(5000) }).note.length, 4000);
 });
+
+test("the menu bar sample's Catch up moves a to-do to a new day or drops its date", () => {
+  const initial = createDemoState();
+  let state = reduceDemo(initial, { type: "move-task", id: "t5", day: 1 });
+  assert.equal(state.tasks.find((item) => item.id === "t5").day, 1);
+  state = reduceDemo(state, { type: "move-task", id: "t6", day: null });
+  assert.equal(state.tasks.find((item) => item.id === "t6").day, null);
+  assert.equal(reduceDemo(state, { type: "move-task", id: "t4", day: "soon" }), state);
+  assert.equal(reduceDemo(state, { type: "move-task", id: "missing", day: 0 }), state);
+  assert.equal(initial.tasks.find((item) => item.id === "t5").day, -5);
+});
