@@ -44,6 +44,21 @@ const BINARY_CANDIDATES: Record<CliProvider, string[]> = {
   ],
 };
 
+// Subscription mode: API-key variables would silently override the user's subscription login.
+export const CLI_ENV_STRIP: Record<CliProvider, string[]> = {
+  claude: [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+  ],
+  codex: ["OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY"],
+  gemini: ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS"],
+  grok: ["XAI_API_KEY", "GROK_MODELS_BASE_URL"],
+};
+
 // ── Binary resolution ──────────────────────────────────────────────────────────────
 
 async function isExecutable(filePath: string): Promise<boolean> {

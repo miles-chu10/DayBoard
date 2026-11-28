@@ -36,7 +36,7 @@ export interface ProviderIndicator {
 /** A subscription provider's command-line tool, as a short status beside its name. */
 export function providerIndicator(status: ProviderStatus | undefined): ProviderIndicator {
   if (!status) return { variant: "loading", text: "Checking…" };
-  if (status.ok) return { variant: "success", text: "Installed" };
+  if (status.ok) return { variant: "success", text: status.signedIn ? "Signed in" : "Installed" };
   if (status.reason === "not-logged-in") return { variant: "warning", text: "Not signed in" };
   if (status.reason === "missing") return { variant: "error", text: "Not installed" };
   return { variant: "error", text: "Unavailable" };

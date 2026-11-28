@@ -36,6 +36,14 @@ test("each command-line tool shows whether it's ready", () => {
     variant: "success",
     text: "Installed",
   });
+  assert.deepEqual(providerIndicator({ ok: true, version: "2.1.0", signedIn: null }), {
+    variant: "success",
+    text: "Installed",
+  });
+  assert.deepEqual(providerIndicator({ ok: true, version: "2.1.0", signedIn: true }), {
+    variant: "success",
+    text: "Signed in",
+  });
   assert.deepEqual(providerIndicator({ ok: false, reason: "not-logged-in", message: "" }), {
     variant: "warning",
     text: "Not signed in",

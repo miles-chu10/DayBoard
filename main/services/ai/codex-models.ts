@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 
 import type { CodexModelInfo } from "../../shared-types.js";
-import { getToolEnv } from "../shell-env.js";
-import { resolveCli } from "./cli-binaries.js";
+import { getCliEnv } from "../shell-env.js";
+import { CLI_ENV_STRIP, resolveCli } from "./cli-binaries.js";
 
 const CACHE_MS = 10 * 60_000;
 
@@ -78,7 +78,7 @@ export async function listCodexModels(refresh = false): Promise<CodexModelInfo[]
   const bin = await resolveCli("codex");
   if (!bin) throw new Error("Codex CLI isn't installed, so its model list isn't available.");
   const models = parseCodexCatalog(
-    await runCatalog(bin, await getToolEnv(["OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY"])),
+    await runCatalog(bin, await getCliEnv(bin, CLI_ENV_STRIP.codex)),
   );
   if (!models.length)
     throw new Error("Codex didn't report any models. Try updating the Codex CLI.");

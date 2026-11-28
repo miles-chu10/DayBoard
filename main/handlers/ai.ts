@@ -1,11 +1,12 @@
 import type { RequestUsage } from "../../shared/ai-usage.js";
 import { isAppStoreBuild } from "../../shared/app-store-build.js";
-import { clipboard, ipcMain } from "../platform/index.js";
+import { clipboard, ipcMain, shell } from "../platform/index.js";
 
 import type {
   AIStreamChunk,
   ApiProviderId,
   AssistantMcpCheck,
+  CliProviderId,
   AssistantMcpServerInfo,
   McpServerConfig,
   ProviderAvailability,
@@ -19,7 +20,13 @@ import { runAssistant } from "../services/ai/assistant.js";
 import { clipSnapshot } from "../services/ai/prompt-cache.js";
 import { onClaudeModelResolved, resolvedClaudeModels } from "../services/ai/model-options.js";
 import { runCompletion } from "../services/ai/completion.js";
-import { checkCliProvider, listGeminiModels, resolveCli } from "../services/ai/cli-providers.js";
+import {
+  cancelCliSignIn,
+  checkCliProvider,
+  listGeminiModels,
+  resolveCli,
+  startCliSignIn,
+} from "../services/ai/cli-providers.js";
 import { listCodexModels } from "../services/ai/codex-models.js";
 import { pickAttachments } from "../services/ai/attachments.js";
 import { transcribe } from "../services/ai/dictation.js";
@@ -227,14 +234,7 @@ export function registerAIHandlers(): void {
   // Providers
   ipcMain.handle("ai:providerStatus", async (_event, payload: unknown) => {
     const input = asObject(payload, "ai:providerStatus");
-    if (
-      input.provider !== "claude" &&
-      input.provider !== "codex" &&
-      input.provider !== "gemini" &&
-      input.provider !== "grok"
-    ) {
-      throw new Error("ai:providerStatus: provider must be claude, codex, gemini, or grok");
-    }
+    assertCliProvider(input.provider, "ai:providerStatus");
     if (isDemoMode()) {
       return {
         ok: false as const,
@@ -250,6 +250,27 @@ export function registerAIHandlers(): void {
       };
     }
     return checkCliProvider(input.provider, input.verify === true);
+  });
+
+  // Each subscription CLI's own browser sign-in; DayBoard never sees the account's tokens.
+  ipcMain.handle("ai:cliSignIn", async (_event, payload: unknown) => {
+    const input = asObject(payload, "ai:cliSignIn");
+    assertCliProvider(input.provider, "ai:cliSignIn");
+    assertNotDemo("ai:cliSignIn");
+    if (isAppStoreBuild)
+      throw new Error("Subscription accounts aren't available in the App Store edition.");
+    return startCliSignIn(input.provider, {
+      openTerminalScript: async (file) => {
+        const error = await shell.openPath(file);
+        if (error) throw new Error(`Couldn't open Terminal: ${error}`);
+      },
+      onFinished: (provider, ok) => ipcMain.broadcast("ai:cliSignInFinished", { provider, ok }),
+    });
+  });
+  ipcMain.handle("ai:cliSignInCancel", (_event, payload: unknown) => {
+    const input = asObject(payload, "ai:cliSignInCancel");
+    assertCliProvider(input.provider, "ai:cliSignInCancel");
+    cancelCliSignIn(input.provider);
   });
 
   // The exact model each Claude Code alias ran as, so Settings and the composer can name the default.
@@ -417,4 +438,9 @@ export function registerAIHandlers(): void {
       );
     },
   );
+}
+
+function assertCliProvider(value: unknown, channel: string): asserts value is CliProviderId {
+  if (value !== "claude" && value !== "codex" && value !== "gemini" && value !== "grok")
+    throw new Error(`${channel}: provider must be claude, codex, gemini, or grok`);
 }

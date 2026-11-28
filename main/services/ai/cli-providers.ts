@@ -14,9 +14,12 @@ import type {
   ToolCallStatus,
 } from "../../shared-types.js";
 import { getSettings } from "../settings-store.js";
-import { getToolEnv, toStringEnv } from "../shell-env.js";
+import { getCliEnv, toStringEnv } from "../shell-env.js";
 
-import { resolveCli } from "./cli-binaries.js";
+import { CLI_ENV_STRIP, resolveCli } from "./cli-binaries.js";
+import { cliLoginState, type CliLoginState } from "./cli-sign-in.js";
+
+export { cancelCliSignIn, startCliSignIn } from "./cli-sign-in.js";
 import { codexAuthArgs } from "./codex-auth.js";
 import { listCodexModels } from "./codex-models.js";
 import { claudeModelArgs, codexModelArgs } from "./model-options.js";
@@ -64,37 +67,21 @@ const LABEL: Record<CliProvider, string> = {
 
 const MISSING_MESSAGE: Record<CliProvider, string> = {
   claude:
-    "Claude Code isn't installed. Install it from claude.com/claude-code, then run `claude` in Terminal to sign in.",
+    "Claude Code isn't installed. Install it from claude.com/claude-code, then sign in from Settings › AI.",
   codex:
-    "Codex CLI isn't installed. Install it with `npm i -g @openai/codex`, then run `codex login` in Terminal.",
+    "Codex CLI isn't installed. Install it with `npm i -g @openai/codex`, then choose Sign in with ChatGPT in Settings › AI.",
   gemini:
-    "Google's Antigravity CLI (agy) isn't installed. Install Antigravity from antigravity.google, then run `agy` in Terminal to sign in with your Google account.",
-  grok: "xAI's Grok Build CLI isn't installed. Install it with `curl -fsSL https://x.ai/cli/install.sh | bash`, then run `grok login` in Terminal to sign in with your SuperGrok or X account.",
+    "Google's Antigravity CLI (agy) isn't installed. Install Antigravity from antigravity.google, then sign in from Settings › AI.",
+  grok: "xAI's Grok Build CLI isn't installed. Install it with `curl -fsSL https://x.ai/cli/install.sh | bash`, then sign in from Settings › AI.",
 };
 
-const LOGIN_MESSAGE: Record<CliProvider, string> = {
+export const LOGIN_MESSAGE: Record<CliProvider, string> = {
   claude:
-    "Claude Code isn't signed in. Run `claude` in Terminal and complete login, then try again.",
-  codex:
-    "Codex isn't signed in. Run `codex login` in Terminal and choose Sign in with ChatGPT, then try again.",
+    "Claude Code isn't signed in. Choose Sign in next to Claude Code in Settings › AI, then try again.",
+  codex: "Codex isn't signed in. Choose Sign in with ChatGPT in Settings › AI, then try again.",
   gemini:
-    "Antigravity isn't signed in. Run `agy` in Terminal and sign in with your Google account, then try again.",
-  grok: "Grok isn't signed in. Run `grok login` in Terminal and sign in with your SuperGrok or X account, then try again.",
-};
-
-// Subscription mode: API-key variables would silently override the user's subscription login.
-const STRIPPED_ENV: Record<CliProvider, string[]> = {
-  claude: [
-    "ANTHROPIC_API_KEY",
-    "ANTHROPIC_AUTH_TOKEN",
-    "ANTHROPIC_BASE_URL",
-    "AWS_ACCESS_KEY_ID",
-    "AWS_SECRET_ACCESS_KEY",
-    "GOOGLE_APPLICATION_CREDENTIALS",
-  ],
-  codex: ["OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY"],
-  gemini: ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS"],
-  grok: ["XAI_API_KEY", "GROK_MODELS_BASE_URL"],
+    "Antigravity isn't signed in. Choose Sign in next to Antigravity in Settings › AI and finish the Google sign-in, then try again.",
+  grok: "Grok isn't signed in. Choose Sign in next to Grok in Settings › AI and sign in with your SuperGrok or X account, then try again.",
 };
 
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
@@ -491,7 +478,7 @@ async function runClaude(options: CliRunOptions): Promise<string> {
       bin,
       args: await claudeArgs(options),
       stdin: options.prompt,
-      env: await getToolEnv(STRIPPED_ENV.claude),
+      env: await getCliEnv(bin, CLI_ENV_STRIP.claude),
       cwd: await workDir(),
       timeoutMs: options.timeoutMs,
       signal: options.signal,
@@ -633,7 +620,7 @@ async function runCodex(options: CliRunOptions): Promise<string> {
         args.push("-c", `${key}.http_headers=${tomlTable(server.headers)}`);
     }
   }
-  const env = await getToolEnv(STRIPPED_ENV.codex);
+  const env = await getCliEnv(bin, CLI_ENV_STRIP.codex);
   args.push(...(await codexAuthArgs(env)), "-");
 
   const state = createState();
@@ -712,7 +699,7 @@ async function runGemini(options: CliRunOptions): Promise<string> {
     bin,
     args,
     stdin: `${options.system}\n\n---\n\n${options.prompt}`,
-    env: await getToolEnv(STRIPPED_ENV.gemini),
+    env: await getCliEnv(bin, CLI_ENV_STRIP.gemini),
     cwd: await workDir(),
     timeoutMs: options.timeoutMs,
     signal: options.signal,
@@ -733,9 +720,14 @@ async function runGemini(options: CliRunOptions): Promise<string> {
 export async function listGeminiModels(): Promise<string[]> {
   const bin = await resolveCli("gemini");
   if (!bin) throw new Error(MISSING_MESSAGE.gemini);
+  const env = await getCliEnv(bin, CLI_ENV_STRIP.gemini);
   const output = await new Promise<string>((resolve, reject) =>
-    execFile(bin, ["models"], { timeout: 30_000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) =>
-      error ? reject(new Error("Couldn't list Antigravity models.")) : resolve(String(stdout)),
+    execFile(
+      bin,
+      ["models"],
+      { env, timeout: 30_000, maxBuffer: 4 * 1024 * 1024 },
+      (error, stdout) =>
+        error ? reject(new Error("Couldn't list Antigravity models.")) : resolve(String(stdout)),
     ),
   );
   return [
@@ -828,7 +820,7 @@ async function runGrok(options: CliRunOptions): Promise<string> {
     bin,
     args,
     stdin: "",
-    env: await getToolEnv(STRIPPED_ENV.grok),
+    env: await getCliEnv(bin, CLI_ENV_STRIP.grok),
     cwd,
     timeoutMs: options.timeoutMs,
     signal: options.signal,
@@ -852,18 +844,24 @@ export function runCliCompletion(options: CliRunOptions): Promise<string> {
         : runCodex(options);
 }
 
-function runVersion(bin: string): Promise<string> {
+function runVersion(bin: string, env: NodeJS.ProcessEnv): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
       bin,
       ["--version"],
-      { timeout: 10_000, maxBuffer: 64 * 1024 },
+      { env, timeout: 10_000, maxBuffer: 64 * 1024 },
       (error, stdout, stderr) => {
-        if (error) reject(error);
+        if (error) reject(new Error(versionError(stderr, error)));
         else resolve((String(stdout).trim() || String(stderr).trim()).split("\n").pop() ?? "");
       },
     );
   });
+}
+
+/** The CLI's own complaint, without the "Command failed: <path> --version" prefix. */
+function versionError(stderr: unknown, error: Error): string {
+  const text = stripAnsi(String(stderr ?? "")).trim();
+  return redact(text || error.message).slice(0, 600);
 }
 
 export async function checkCliProvider(
@@ -874,7 +872,7 @@ export async function checkCliProvider(
   if (!bin) return { ok: false, reason: "missing", message: MISSING_MESSAGE[provider] };
   let version: string;
   try {
-    version = await runVersion(bin);
+    version = await runVersion(bin, await getCliEnv(bin, CLI_ENV_STRIP[provider]));
   } catch (error) {
     return {
       ok: false,
@@ -882,7 +880,13 @@ export async function checkCliProvider(
       message: error instanceof Error ? error.message : String(error),
     };
   }
-  if (!verifyLogin) return { ok: true, version };
+  const login = await cliLoginState(provider, bin).catch(
+    () => ({ signedIn: null }) as CliLoginState,
+  );
+  if (login.signedIn === false)
+    return { ok: false, reason: "not-logged-in", message: LOGIN_MESSAGE[provider] };
+  const signedIn = { version, signedIn: login.signedIn, account: login.account };
+  if (!verifyLogin) return { ok: true, ...signedIn };
   try {
     await runCliCompletion({
       provider,
@@ -894,7 +898,7 @@ export async function checkCliProvider(
       onDelta: () => undefined,
       onTool: () => undefined,
     });
-    return { ok: true, version };
+    return { ok: true, ...signedIn, signedIn: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return {
