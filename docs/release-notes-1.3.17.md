@@ -1,6 +1,6 @@
-# DayBoard 1.3.16 — Google data stays out of AI training
+# DayBoard 1.3.17 — Google data stays out of AI training
 
-DayBoard 1.3.16 sends your Google Calendar events and Google Tasks only to AI providers whose terms
+DayBoard 1.3.17 sends your Google Calendar events and Google Tasks only to AI providers whose terms
 say they don't train on API data, and stops offering them to outside AI tools through DayBoard's
 MCP server.
 
