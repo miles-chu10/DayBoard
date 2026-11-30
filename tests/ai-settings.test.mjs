@@ -22,7 +22,7 @@ async function loadModule(file) {
           }));
           api.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({
             contents:
-              "export const getToolEnv = async () => ({}); export const resolveCli = async () => null;",
+              "export const getToolEnv = async () => ({}); export const getCliEnv = async () => ({}); export const CLI_ENV_STRIP = { claude: [], codex: [], gemini: [], grok: [] }; export const resolveCli = async () => null;",
             loader: "js",
           }));
           api.onResolve({ filter: /platform\/index\.js$/ }, (args) => ({
@@ -72,7 +72,7 @@ async function loadProviderResolution() {
           }));
           api.onLoad({ filter: /cli-binaries\.js$/, namespace: "provider-fixture" }, () => ({
             contents:
-              'export const resolveCli = async (provider) => provider === "codex" ? "/fixture/codex" : null;',
+              'export const CLI_ENV_STRIP = { claude: [], codex: [], gemini: [], grok: [] }; export const resolveCli = async (provider) => provider === "codex" ? "/fixture/codex" : null;',
             loader: "js",
           }));
         },

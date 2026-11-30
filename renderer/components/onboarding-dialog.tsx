@@ -1,5 +1,4 @@
 import * as React from "react";
-import { useQuery } from "@tanstack/react-query";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { CalendarDays, Sparkles } from "lucide-react";
 import {
@@ -14,7 +13,7 @@ import {
   Text,
 } from "@renderer/ui";
 import { cn } from "@renderer/ui/utils";
-import type { AIProvider, CliProviderId, ProviderStatus, SourceId } from "@main/shared-types";
+import type { AIProvider, CliProviderId, SourceId } from "@main/shared-types";
 
 import appIcon from "../../app-icon.png";
 import { acceleratorKeys } from "@shared/accelerator";
@@ -41,6 +40,7 @@ import { useStartAtLogin } from "../lib/use-start-at-login";
 import { AIConsentDialog } from "./ai-consent-dialog";
 import { GmailConnect } from "./gmail-connect";
 import { GoogleConnect } from "./google-sign-in";
+import { CliAccountControls, useProviderStatus } from "./cli-account";
 import { ProviderMark } from "./provider-logo";
 import { SourceIcon } from "./source-dot";
 import { AppleRemindersLogo, GmailLogo, GoogleCalendarLogo, GoogleTasksLogo } from "./source-logos";
@@ -397,16 +397,6 @@ function isSubscriptionProvider(provider: AIProvider | ""): provider is CliProvi
   return (SUBSCRIPTION_PROVIDERS as readonly string[]).includes(provider);
 }
 
-/** Whether a provider's command-line tool is installed; the same query as Settings → AI. */
-function useProviderStatus(provider: CliProviderId | undefined) {
-  return useQuery({
-    queryKey: ["provider-status", provider],
-    queryFn: () => invoke<ProviderStatus>("ai:providerStatus", { provider, verify: false }),
-    enabled: provider !== undefined,
-    staleTime: 60_000,
-  });
-}
-
 function AiStep({
   choice,
   onChoice,
@@ -440,19 +430,22 @@ function AiStep({
       <div className="mt-2 flex min-h-8 items-center justify-between gap-3">
         <Text variant="small" color="secondary" className="min-w-0">
           {selected
-            ? selectedStatus && !selectedStatus.ok
+            ? selectedStatus && !selectedStatus.ok && selectedStatus.reason !== "not-logged-in"
               ? selectedStatus.message
               : PROVIDER_DETAIL[selected]
             : null}
         </Text>
-        <Button
-          size="small"
-          variant="transparent"
-          className="-mr-2.5 shrink-0"
-          onClick={() => void openSettings("ai")}
-        >
-          {SUBSCRIPTION_PROVIDERS.length > 0 ? "Use an API key instead…" : "Open AI Settings…"}
-        </Button>
+        <div className="flex shrink-0 items-center gap-1">
+          {selected ? <CliAccountControls provider={selected} hideStatus /> : null}
+          <Button
+            size="small"
+            variant="transparent"
+            className="-mr-2.5 shrink-0"
+            onClick={() => void openSettings("ai")}
+          >
+            {SUBSCRIPTION_PROVIDERS.length > 0 ? "Use an API key instead…" : "Open AI Settings…"}
+          </Button>
+        </div>
       </div>
       {plan ? (
         <Callout color="secondary" icon={<Sparkles />} className="mt-2">

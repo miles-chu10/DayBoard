@@ -256,6 +256,10 @@ export function useBackendSync() {
           void queryClient.invalidateQueries({ queryKey: queryKeys[event.source] });
         void queryClient.invalidateQueries({ queryKey: queryKeys.review });
       }),
+      ipc.onNotification("ai:cliSignInFinished", () => {
+        void queryClient.invalidateQueries({ queryKey: ["provider-status"] });
+        void queryClient.invalidateQueries({ queryKey: ["ai-availability"] });
+      }),
       ipc.onNotification("ai:claudeModelsChanged", () => {
         void queryClient.invalidateQueries({ queryKey: ["claude-models"] });
       }),

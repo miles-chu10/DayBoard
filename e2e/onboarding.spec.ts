@@ -39,7 +39,7 @@ async function useTheme(app: ElectronApplication, page: Page, theme: "light" | "
 }
 
 /**
- * What a fresh Mac with Claude Code installed reports, so every run sees the same steps: test
+ * What a fresh Mac with Claude Code installed and signed in reports, so every run sees the same steps: test
  * builds carry no license service (a release build starts in the trial), CI has no Google client
  * or Reminders access, and which AI tools are installed depends on the machine.
  *
@@ -83,7 +83,7 @@ async function standInFreshMac(app: ElectronApplication, page: Page) {
     ipcMain.removeHandler("ai:providerStatus");
     ipcMain.handle("ai:providerStatus", (_event, payload: { provider: string }) =>
       payload.provider === "claude"
-        ? { ok: true, version: "2.1.0" }
+        ? { ok: true, version: "2.1.0", signedIn: true }
         : { ok: false, reason: "missing", message: "This tool isn’t installed on this Mac." },
     );
   });

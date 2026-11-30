@@ -319,8 +319,24 @@ export interface McpTestResult {
   error: string | null;
 }
 
+/**
+ * How a subscription sign-in started: waiting on the browser (the CLI opened its sign-in page,
+ * `url` is that page when it printed one), in a Terminal window, or already finished.
+ */
+export type CliSignInStart =
+  | { kind: "browser"; url: string | null }
+  | { kind: "terminal" }
+  | { kind: "signed-in" };
+
 export type ProviderStatus =
-  | { ok: true; version: string }
+  | {
+      ok: true;
+      version: string;
+      /** From the CLI's own sign-in record; null when it can't tell without a request. */
+      signedIn?: boolean | null;
+      /** The subscription account's email, when the CLI reports one. */
+      account?: string;
+    }
   | {
       ok: false;
       reason: "missing" | "not-logged-in" | "failed";

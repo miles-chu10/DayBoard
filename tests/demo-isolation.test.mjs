@@ -493,7 +493,7 @@ test("demo ai:run handler returns a fixture without provider, settings, or CLI a
       const stubs = new Map([
         [
           "dayboard:platform",
-          `export const ipcMain = globalThis.__aiIpc; export const logger = { error() {} }; export const clipboard = { writeText() {} };`,
+          `export const ipcMain = globalThis.__aiIpc; export const logger = { error() {} }; export const clipboard = { writeText() {} }; export const shell = { openPath: async () => { globalThis.__aiCounters.cli += 1; return ""; } };`,
         ],
         [
           "ai",
@@ -534,7 +534,7 @@ test("demo ai:run handler returns a fixture without provider, settings, or CLI a
         ],
         [
           "../services/ai/cli-providers.js",
-          `export const checkCliProvider = async () => { globalThis.__aiCounters.provider += 1; }; export const resolveCli = checkCliProvider; export const listGeminiModels = checkCliProvider; export const isCancelled = () => false; export const runCliCompletion = async () => { globalThis.__aiCounters.cli += 1; };`,
+          `export const checkCliProvider = async () => { globalThis.__aiCounters.provider += 1; }; export const resolveCli = checkCliProvider; export const listGeminiModels = checkCliProvider; export const isCancelled = () => false; export const runCliCompletion = async () => { globalThis.__aiCounters.cli += 1; }; export const startCliSignIn = async () => { globalThis.__aiCounters.cli += 1; }; export const cancelCliSignIn = () => {};`,
         ],
         [
           "../services/ai/codex-models.js",

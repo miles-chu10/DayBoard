@@ -17,7 +17,7 @@ const stubs = {
   "demo-data.js": `export const isDemoMode=()=>false; export const assertNotDemo=()=>{}; export const demoAssistantReply=()=>''; export const demoCompletion=()=>'';`,
   "attachments.js": `export const attachmentContext=async()=>''; export const pickAttachments=async()=>[];`,
   "codex-models.js": `export const listCodexModels=async()=>globalThis.__cacheFixture.codexModels??[];`,
-  "cli-providers.js": `export const runCliCompletion=async(options)=>{const run=globalThis.__cacheFixture.cli; if(!run) throw Error('CLI must not run'); return run(options)}; export const checkCliProvider=()=>{}; export const isCancelled=()=>false; export const listGeminiModels=()=>[]; export const resolveCli=async()=>null;`,
+  "cli-providers.js": `export const runCliCompletion=async(options)=>{const run=globalThis.__cacheFixture.cli; if(!run) throw Error('CLI must not run'); return run(options)}; export const checkCliProvider=()=>{}; export const isCancelled=()=>false; export const listGeminiModels=()=>[]; export const resolveCli=async()=>null; export const startCliSignIn=async()=>{throw Error('sign-in must not run')}; export const cancelCliSignIn=()=>{};`,
   "assistant-mcp.js": `export const resolveAssistantMcpServers=()=>{const f=globalThis.__cacheFixture; return f.tools.length||f.mcpErrors?.length ? [{}] : []};`,
   "mcp-client.js": `export const testMcpServer=async()=>({}); export const openMcpSession=async()=>{const f=globalThis.__cacheFixture; if(f.mcpDelay) await new Promise(r=>setTimeout(r,f.mcpDelay)); return {tools:f.tools,errors:f.mcpErrors??[],close:async()=>{f.closed++}}};`,
   "provider-resolution.js": `export const resolveConfiguredProvider=async p=>p;`,
@@ -26,7 +26,7 @@ const stubs = {
   "mcp-access-key.js": `export const getMcpAccessKey=()=>''; export const regenerateMcpAccessKey=()=>'';`,
   "agent-stores.js": `export const listMemories=async()=>globalThis.__cacheFixture.memories??[];`,
 };
-const backend = `export const app={getPath:()=>'/nonexistent-fixture'}; export const logger={error:()=>{},warn:()=>{}}; export const clipboard={}; export const ipcMain={handle:()=>{},broadcast:()=>{},handleStream:(name,handler)=>{globalThis.__cacheFixture.handlers[name]=handler}};`;
+const backend = `export const app={getPath:()=>'/nonexistent-fixture'}; export const logger={error:()=>{},warn:()=>{}}; export const clipboard={}; export const shell={}; export const ipcMain={handle:()=>{},broadcast:()=>{},handleStream:(name,handler)=>{globalThis.__cacheFixture.handlers[name]=handler}};`;
 let sequence = 0;
 // Replaces the model call with the parts a test puts in `globalThis.__cacheFixture.parts`.
 const STREAM_PARTS_SHIM = `
@@ -151,7 +151,7 @@ async function load(
             (args) => ({ path: args.path, namespace: "cli-fixture" }),
           );
           api.onLoad({ filter: /.*/, namespace: "cli-fixture" }, () => ({
-            contents: `export const getToolEnv=async()=>({}); export const toStringEnv=x=>x; export const resolveCli=async()=>null; export const getSettings=async()=>({}); export const listCodexModels=async()=>[]; export const claudeModelArgs=()=>[]; export const codexModelArgs=()=>[];`,
+            contents: `export const getToolEnv=async()=>({}); export const getCliEnv=async()=>({}); export const CLI_ENV_STRIP={claude:[],codex:[],gemini:[],grok:[]}; export const toStringEnv=x=>x; export const resolveCli=async()=>null; export const getSettings=async()=>({}); export const listCodexModels=async()=>[]; export const claudeModelArgs=()=>[]; export const codexModelArgs=()=>[];`,
             loader: "js",
           }));
         }

@@ -20,7 +20,6 @@ import type {
   ClaudeEffort,
   CliProviderId,
   CodexModelInfo,
-  ProviderStatus,
 } from "@main/shared-types";
 
 import { effortOptions } from "../../shared/ai-effort";
@@ -38,6 +37,7 @@ import { errorMessage, invoke } from "../lib/ipc";
 import { useClaudeModels } from "../lib/ai-models";
 import { AIConsentDialog } from "../components/ai-consent-dialog";
 import { ProviderMark } from "../components/provider-logo";
+import { CliAccountControls, useProviderStatus } from "../components/cli-account";
 import {
   API_KEY_PROVIDERS,
   PROVIDER_DETAIL,
@@ -107,17 +107,23 @@ const FEATURES: { feature: AIFeature; label: string; description: string }[] = [
 
 type SettingsEdit = (recipe: (draft: AppSettings) => void) => void;
 
-const CLI_LABEL: Record<CliProviderId, string> = {
-  claude: "Claude Code",
-  codex: "Codex CLI",
-  gemini: "Antigravity CLI",
-  grok: "Grok Build CLI",
-};
-
-const PROVIDER_GROUPS: { title: string; providers: readonly AIProvider[] }[] = [
-  { title: "Subscription accounts", providers: SUBSCRIPTION_PROVIDERS },
+const PROVIDER_GROUPS: {
+  title: string;
+  description?: string;
+  providers: readonly AIProvider[];
+}[] = [
+  {
+    title: "Subscription accounts",
+    description:
+      "No API keys needed. Sign in opens your browser through each provider's official app on this Mac; DayBoard never sees your password.",
+    providers: SUBSCRIPTION_PROVIDERS,
+  },
   { title: "API keys", providers: API_KEY_PROVIDERS },
 ].filter((group) => group.providers.length > 0);
+
+function isSubscriptionProvider(provider: AIProvider): provider is CliProviderId {
+  return (SUBSCRIPTION_PROVIDERS as readonly string[]).includes(provider);
+}
 
 /** App Review 5.1.2(i): say which third-party AI receives personal data before it is sent. */
 function aiSharingDisclosure(provider: AIProvider): string {
@@ -159,70 +165,19 @@ function EnableAIField({ ai, edit }: { ai: AppSettings["ai"]; edit: SettingsEdit
   );
 }
 
-function ProviderStatusRow({ provider }: { provider: CliProviderId }) {
-  const queryClient = useQueryClient();
-  const [verified, setVerified] = useState(false);
-  const key = ["provider-status", provider];
-  const status = useQuery({
-    queryKey: key,
-    queryFn: () => invoke<ProviderStatus>("ai:providerStatus", { provider, verify: false }),
-    staleTime: 60_000,
-  });
-  const verify = useMutation({
-    mutationFn: () => invoke<ProviderStatus>("ai:providerStatus", { provider, verify: true }),
-    onSuccess: (result) => {
-      queryClient.setQueryData(key, result);
-      setVerified(result.ok);
-      if (result.ok) toast.success(`${PROVIDER_LABEL[provider]} is signed in and ready`);
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  });
-
-  const current = status.data;
-  const indicator =
-    status.isPending || verify.isPending
-      ? {
-          variant: "loading" as const,
-          text: verify.isPending ? "Checking sign-in…" : "Checking…",
-        }
-      : current?.ok
-        ? {
-            variant: "success" as const,
-            text: verified ? "Ready" : "Installed",
-          }
-        : current?.reason === "not-logged-in"
-          ? { variant: "warning" as const, text: "Not signed in" }
-          : current?.reason === "missing"
-            ? { variant: "error" as const, text: "Not installed" }
-            : { variant: "error" as const, text: "Unavailable" };
-
+/** A subscription provider's line under its name: what it uses, and which account or problem. */
+function SubscriptionDetail({ provider }: { provider: CliProviderId }) {
+  const status = useProviderStatus(provider).data;
+  const text =
+    status?.ok && status.account
+      ? `Signed in as ${status.account}. ${PROVIDER_DETAIL[provider]}`
+      : status && !status.ok && status.reason !== "not-logged-in"
+        ? status.message
+        : PROVIDER_DETAIL[provider];
   return (
-    <Field
-      label={
-        <span className="flex items-center gap-1.5">
-          <ProviderMark provider={provider} className="size-3.5" />
-          {`${PROVIDER_LABEL[provider]} · ${CLI_LABEL[provider]}`}
-        </span>
-      }
-      description={
-        current
-          ? current.ok
-            ? `${current.version}. Test sends a tiny request to confirm you're signed in.`
-            : current.message
-          : "Looking for the command-line tool…"
-      }
-    >
-      <div className="flex items-center gap-2">
-        <Status variant={indicator.variant}>{indicator.text}</Status>
-        <Button
-          size="small"
-          onClick={() => verify.mutate()}
-          disabled={verify.isPending || (current?.ok === false && current.reason === "missing")}
-        >
-          Test
-        </Button>
-      </div>
-    </Field>
+    <Text variant="small" color="tertiary">
+      {text}
+    </Text>
   );
 }
 
@@ -459,22 +414,38 @@ export function AITab() {
               >
                 {PROVIDER_GROUPS.map((group) => (
                   <div key={group.title} className="flex flex-col gap-2">
-                    <Text variant="small-strong" color="secondary" className="pt-1">
-                      {group.title}
-                    </Text>
+                    <span className="flex flex-col pt-1">
+                      <Text variant="small-strong" color="secondary">
+                        {group.title}
+                      </Text>
+                      {group.description ? (
+                        <Text variant="small" color="tertiary">
+                          {group.description}
+                        </Text>
+                      ) : null}
+                    </span>
                     {group.providers.map((provider) => (
-                      <Label key={provider} className="items-start">
-                        <RadioGroupItem value={provider} className="mt-0.5" />
-                        <span className="flex flex-col">
-                          <span className="flex items-center gap-1.5">
-                            <ProviderMark provider={provider} className="size-3.5" />
-                            <Text>{PROVIDER_LABEL[provider]}</Text>
+                      <div key={provider} className="flex items-start justify-between gap-3">
+                        <Label className="min-w-0 items-start">
+                          <RadioGroupItem value={provider} className="mt-0.5" />
+                          <span className="flex min-w-0 flex-col">
+                            <span className="flex items-center gap-1.5">
+                              <ProviderMark provider={provider} className="size-3.5" />
+                              <Text>{PROVIDER_LABEL[provider]}</Text>
+                            </span>
+                            {isSubscriptionProvider(provider) ? (
+                              <SubscriptionDetail provider={provider} />
+                            ) : (
+                              <Text variant="small" color="tertiary">
+                                {PROVIDER_DETAIL[provider]}
+                              </Text>
+                            )}
                           </span>
-                          <Text variant="small" color="tertiary">
-                            {PROVIDER_DETAIL[provider]}
-                          </Text>
-                        </span>
-                      </Label>
+                        </Label>
+                        {isSubscriptionProvider(provider) ? (
+                          <CliAccountControls provider={provider} />
+                        ) : null}
+                      </div>
                     ))}
                   </div>
                 ))}
@@ -499,17 +470,6 @@ export function AITab() {
               <OtherEffort provider={ai.provider} settings={settings} edit={edit} />
             ) : null}
           </FieldSet>
-
-          {SUBSCRIPTION_PROVIDERS.length > 0 ? (
-            <FieldSet
-              title="Subscription accounts"
-              description="Your Claude, ChatGPT, Google AI, and SuperGrok or X plans, through their official command-line tools on this Mac. No API keys needed; sign in once in Terminal."
-            >
-              {SUBSCRIPTION_PROVIDERS.map((provider) => (
-                <ProviderStatusRow key={provider} provider={provider} />
-              ))}
-            </FieldSet>
-          ) : null}
 
           <ApiKeysSection />
 

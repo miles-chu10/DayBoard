@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import * as path from "node:path";
 
 import { isAppStoreBuild } from "../../shared/app-store-build.js";
 
@@ -44,6 +45,16 @@ export function getLoginPath(): Promise<string> {
 export async function getToolEnv(strip: string[] = []): Promise<NodeJS.ProcessEnv> {
   const env: NodeJS.ProcessEnv = { ...process.env, PATH: await getLoginPath() };
   for (const key of strip) delete env[key];
+  return env;
+}
+
+/**
+ * Environment for running a command-line tool: the login PATH with the tool's own folder first,
+ * so an npm-installed `#!/usr/bin/env node` script finds the Node it was installed with.
+ */
+export async function getCliEnv(bin: string, strip: string[] = []): Promise<NodeJS.ProcessEnv> {
+  const env = await getToolEnv(strip);
+  env.PATH = [...new Set([path.dirname(bin), ...(env.PATH ?? "").split(":")])].join(":");
   return env;
 }
 
