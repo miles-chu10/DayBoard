@@ -64,7 +64,14 @@ test("the pricing page links to checkout in its HTML, so buying works without sc
     page,
     new RegExp(`<a class="button" data-buy="pricing" href="${address}\\?from=pricing"`),
   );
-  assert.match(page, /<p data-buy-pending hidden>/);
+  assert.match(page, /AI is free for 14 days from the first time you use it\. Pro is \$5 once/);
+});
+
+test("no page says checkout isn't open, since checkout is live", async () => {
+  for (const name of ["index.html", "download.html", "pricing.html", "thanks.html"]) {
+    const page = await readFile(new URL(`../website/${name}`, import.meta.url), "utf8");
+    assert.doesNotMatch(page, /Checkout isn't open yet/, name);
+  }
 });
 
 test("the download page offers DayBoard Pro beside the download, in its HTML", async () => {
@@ -79,7 +86,6 @@ test("the download page offers DayBoard Pro beside the download, in its HTML", a
     "the download-started note and the Pro offer",
   );
   for (const [, tag, href] of buyLinks) assert.equal(href, `${address}?from=${tag}`);
-  assert.match(page, /<p class="fine" data-buy-pending hidden>/);
   assert.match(page, /<a\s+class="button"\s+data-download\s+href="[^"]+\.dmg"/);
   assert.match(page, /<div class="download-started" data-download-started role="status" hidden>/);
 });
