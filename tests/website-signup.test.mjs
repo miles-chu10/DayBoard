@@ -257,7 +257,7 @@ test("the home page and the changelog carry the signup form, disabled until the 
       /<button class="button" type="submit" disabled>Email me updates<\/button>/,
     );
     assert.match(markup, /unsubscribe in one click|only for DayBoard release emails/, file);
-    assert.match(markup, /href="privacy\.html#website"/, file);
+    assert.match(markup, /href="\/privacy#website"/, file);
   }
 });
 

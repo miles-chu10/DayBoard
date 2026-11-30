@@ -24,7 +24,7 @@ function page({ hrefs = [], hash, thanks = false } = {}) {
     };
     return button;
   });
-  const link = { href: "download.html" };
+  const link = { href: "/download" };
   const start = { hidden: true, querySelector: () => link };
   const idle = { hidden: false };
   vm.runInNewContext(source, {
@@ -60,7 +60,7 @@ test("a download button opens the thanks page with only the version", () => {
   const view = page({ hrefs: [dmg("1.3.13"), dmg("1.4.0-beta.2")] });
   assert.equal(click(view.buttons[0]), true);
   assert.equal(click(view.buttons[1]), true);
-  assert.deepEqual(view.assigned, ["thanks.html#1.3.13", "thanks.html#1.4.0-beta.2"]);
+  assert.deepEqual(view.assigned, ["/thanks#1.3.13", "/thanks#1.4.0-beta.2"]);
   assert.equal(view.note.hidden, true);
 });
 
@@ -103,7 +103,7 @@ test("the thanks page starts the release DMG named by its fragment, and nothing 
     const other = page({ thanks: true, hash });
     assert.equal(other.start.hidden, true, hash);
     assert.equal(other.idle.hidden, false, hash);
-    assert.equal(other.link.href, "download.html", hash);
+    assert.equal(other.link.href, "/download", hash);
     assert.equal(other.timers.length, 0, hash);
   }
 });
@@ -113,7 +113,7 @@ test("the thanks page is not indexed, names no version and works without scripts
   assert.match(html, /<meta name="robots" content="noindex" \/>/);
   assert.doesNotMatch(html, /releases\/download/);
   assert.match(html, /<p data-download-start hidden>/);
-  assert.match(html, /<p data-download-idle>[\s\S]*?href="download\.html"/);
+  assert.match(html, /<p data-download-idle>[\s\S]*?href="\/download"/);
   assert.doesNotMatch(await read("sitemap.xml"), /thanks/);
 });
 

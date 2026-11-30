@@ -35,12 +35,18 @@ function escape(text: string): string {
   );
 }
 
+// Release notes link to getdayboard.com pages by their old .html paths; link the canonical URL instead.
+function siteHref(href: string): string {
+  return href.replace(/^(https:\/\/getdayboard\.com\/[a-z-]+)\.html(?=#|$)/, "$1");
+}
+
 function inline(parts: readonly ReleaseNoteInline[]): string {
   return parts
     .map((part) => {
       if (part.kind === "strong") return `<strong>${escape(part.text)}</strong>`;
       if (part.kind === "code") return `<code>${escape(part.text)}</code>`;
-      if (part.kind === "link") return `<a href="${escape(part.href)}">${escape(part.text)}</a>`;
+      if (part.kind === "link")
+        return `<a href="${escape(siteHref(part.href))}">${escape(part.text)}</a>`;
       return escape(part.text);
     })
     .join("");
@@ -160,7 +166,7 @@ export function buildChangelogPage(options: {
             </div>
             <p class="signup-note">
               Get these notes by email when a new version is out. Nothing else, and you can
-              unsubscribe in one click. See the <a href="privacy.html#website">privacy page</a>.
+              unsubscribe in one click. See the <a href="/privacy#website">privacy page</a>.
             </p>
             <p class="signup-status" role="status" aria-live="polite"></p>
             <noscript
@@ -196,10 +202,7 @@ export function buildChangelogPage(options: {
     "$1https://getdayboard.com/changelog$2",
   );
   replace(/ aria-current="page"/, "");
-  replace(
-    /(<a class="nav-link" href="changelog\.html")(>Changelog<\/a>)/,
-    '$1 aria-current="page"$2',
-  );
+  replace(/(<a class="nav-link" href="\/changelog")(>Changelog<\/a>)/, '$1 aria-current="page"$2');
   replace(/<main id="main">[\s\S]*<\/main>/, main);
   return page;
 }

@@ -1,2 +1,10 @@
 /waitlist /download 301
 /waitlist.html /download 301
+# Canonical page URLs have no .html, no trailing slash and no index.html, and the home page is /.
+# Cloudflare's own html_handling also redirects these, but with 307 (temporary); these 301s run first.
+/index / 301
+/index.html / 301
+/index/ / 301
+/:page.html /:page 301
+/:page/ /:page 301
+/:page/index.html /:page 301
