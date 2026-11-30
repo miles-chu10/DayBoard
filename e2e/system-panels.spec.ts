@@ -2,7 +2,7 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { DayboardBridge } from "../shared/bridge-protocol";
-import { createTestProfile, launchDemo } from "./fixtures";
+import { createTestProfile, launchDemo, waitUntilClearOfMidnight } from "./fixtures";
 
 type AppGlobal = typeof globalThis & { dayboard: DayboardBridge };
 
@@ -1134,7 +1134,12 @@ async function hideMainWindow(app: ElectronApplication) {
   });
 }
 
-test("the menu-bar lists stay in the panel, grouped by list, and edit in place", async () => {
+test("the menu-bar lists stay in the panel, grouped by list, and edit in place", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  // The move choices depend on the weekday, so keep the whole test on one day.
+  testInfo.setTimeout(testInfo.timeout + 95_000);
+  await waitUntilClearOfMidnight();
   const demo = await launchDemo();
   try {
     const panel = await openMenuBarAgenda(demo.app);
@@ -1178,11 +1183,12 @@ test("the menu-bar lists stay in the panel, grouped by list, and edit in place",
     await panel.getByRole("button", { name: "Update team wiki", exact: true }).click();
     const editor = panel.getByRole("group", { name: "Edit “Update team wiki”" });
     await expect(editor.getByRole("textbox", { name: "Notes" })).toBeVisible();
+    // On a Sunday, next Monday is also tomorrow, so "Next week" is left out as a repeat.
     await expect(editor.getByRole("group", { name: "Move to" }).getByRole("button")).toHaveText([
       "Today",
       "Tomorrow",
       /weekend$/,
-      "Next week",
+      ...(new Date().getDay() === 0 ? [] : ["Next week"]),
     ]);
     await editor.getByRole("button", { name: "Delete “Update team wiki”" }).click();
     await expect(editor.getByRole("button", { name: "Keep" })).toBeVisible();
