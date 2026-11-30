@@ -519,6 +519,36 @@
       </header>
 
       <div class="wrap changelog">
+      <article class="release" id="v1.3.17" aria-labelledby="v1.3.17-title">
+        <div class="release-meta">
+          <p class="release-date">
+            <span class="release-dot is-stable" aria-hidden="true"></span>
+            <time datetime="2026-11-29">November 29, 2026</time>
+            <span class="release-badge is-stable">Release</span>
+          </p>
+          <h2 id="v1.3.17-title"><a href="#v1.3.17">DayBoard 1.3.17</a></h2>
+        </div>
+        <div class="release-body">
+          <div class="release-card" aria-hidden="true">
+            <img src="assets/icon-180.png" alt="" width="72" height="72" />
+            <span class="release-card-name">DayBoard 1.3.17</span>
+            <span class="release-card-sub">Google data stays out of AI training</span>
+          </div>
+          <div class="release-notes">
+            <p>DayBoard 1.3.17 sends your Google Calendar events and Google Tasks only to AI providers whose terms say they don&#39;t train on API data, and stops offering them to outside AI tools through DayBoard&#39;s MCP server.</p>
+            <section class="release-section release-other">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>Changed</h3>
+              <ul><li><strong>Google Calendar and Google Tasks go only to AI that doesn&#39;t train on them.</strong> Briefings, priorities, the weekly review, the menu bar ask, meeting prep and the Assistant include your Google events and tasks only when you use an <strong>OpenAI</strong>, <strong>Anthropic</strong>, <strong>xAI</strong> or <strong>Groq</strong> API key, or <strong>OpenRouter</strong>. DayBoard now asks OpenRouter on every request not to route to providers that collect data (#189).</li><li><strong>Other AI providers work without your Google items.</strong> With a command-line AI tool (Claude Code, Codex, Antigravity, Grok), the Gemini API, Mistral or DeepSeek, DayBoard leaves Google events and tasks out and tells the model they were left out, so it won&#39;t say nothing is due. Meeting prep isn&#39;t available for Google Calendar events, and the Assistant can&#39;t mention them. Apple Reminders, Mac calendars and Gmail work as before (#189).</li><li><strong>The consent screen and Settings → AI say what&#39;s shared.</strong> Both now say whether Google Calendar and Google Tasks are shared with the provider you picked, and which providers include them (#189).</li><li><strong>DayBoard&#39;s MCP server no longer offers Google Calendar or Google Tasks.</strong> Outside AI tools connected to it can still read Mac calendars, Apple Reminders and Gmail. Google task tools are gone, and creating an event works only when <strong>New events go to</strong> is an iCloud calendar (#189).</li></ul>
+            </section>
+            <section class="release-section release-other">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>Updating</h3>
+              <p>Apple Silicon, macOS 14+. AI and MCP remain optional.</p><p>Questions: support@getdayboard.com.</p><ul><li>If you use a command-line AI tool and want Google Calendar and Google Tasks in AI features, add an OpenAI, Anthropic, xAI, Groq or OpenRouter API key in <strong>Settings → AI</strong>.</li><li>Your data, sign-ins, trial and license stay where they are.</li></ul>
+            </section>
+            <p class="release-links"><a href="https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.17">GitHub release and checksums</a></p>
+          </div>
+        </div>
+      </article>
+
       <article class="release" id="v1.3.15" aria-labelledby="v1.3.15-title">
         <div class="release-meta">
           <p class="release-date">
