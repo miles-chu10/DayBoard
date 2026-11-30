@@ -5,13 +5,12 @@ import { test } from "node:test";
 const dir = new URL("../website/", import.meta.url);
 const pages = readdirSync(dir).filter((name) => name.endsWith(".html"));
 
-// Normalizes each page's own link prefix ("#x", "index.html#x" or "/index.html#x") so the menus compare equal.
+// Normalizes each page's own link prefix ("#x" or "/#x") so the menus compare equal.
 function menuItems(html) {
   return [
     ...html.matchAll(/<a class="nav-item"[^>]*href="([^"]+)"[\s\S]*?class="nav-title">([^<]+)</g),
   ].map(
-    ([, href, title]) =>
-      `${title.trim()} -> ${href.replace(/^\/?(index\.html)?(?=#)/, "").replace(/^\//, "")}`,
+    ([, href, title]) => `${title.trim()} -> ${href.replace(/^\/(?=#)/, "").replace(/^\//, "")}`,
   );
 }
 

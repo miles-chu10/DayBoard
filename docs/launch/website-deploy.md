@@ -227,7 +227,9 @@ With the zone on the same account, Cloudflare creates the DNS records and certif
 Static assets never reach the Worker, so two free zone settings make the redirects. Set them in the Cloudflare dashboard for the `<domain>` zone before the first deploy that limits `run_worker_first` to video; with the earlier Worker still live they change nothing visible.
 
 1. **SSL/TLS → Edge Certificates → Always Use HTTPS:** on. Every `http://` request in the zone, including `api.<domain>`, gets a 301 to `https://`.
-2. **Rules → Redirect Rules → Create rule → template "Redirect from WWW to root":** keep its request URL `https://www.*`, target `https://${1}`, status 301 and "Preserve query string", then deploy the rule. An `http://www.` request takes two hops: to `https://www.`, then to the apex.
+2. **Rules → Redirect Rules → Create rule → template "Redirect from WWW to root":** change its request URL to `http*://www.<domain>/*` and its target to `https://<domain>/${2}`, keep status 301 and "Preserve query string", then deploy the rule. Matching `http*` sends `http://www.` straight to the apex in one hop; the template's own `https://www.*` only matches HTTPS, so `http://www.` would take two.
+
+Page URL variants are redirected by `website/_redirects`, not the zone: `/page.html`, `/page/` and `/page/index.html` (and `/index`, `/index.html`, `/index/`) answer 301 to the canonical `/page` or `/`. Without those rules the assets' default `html_handling` would answer the same redirects with 307, which search engines treat as temporary. Link to pages by their canonical URL (`/pricing`, never `pricing.html`); `tests/website-indexing.test.mjs` checks the rules, the links and that `sitemap.xml` matches the pages' canonical tags.
 
 Until that deploy, the old Worker answers the same redirects, so check them right after it. Each must answer 301 with the `Location` shown; if either doesn't, roll the site back (see [Operate](#operate)) and fix the setting:
 

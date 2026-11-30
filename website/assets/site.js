@@ -56,7 +56,7 @@ for (const link of document.querySelectorAll("a[data-download]")) {
     const plain = !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
     if (plain && RELEASE_VERSION.test(version) && link.href === dmgUrl(version)) {
       event.preventDefault();
-      location.assign(`thanks.html#${version}`);
+      location.assign(`/thanks#${version}`);
       return;
     }
     // Otherwise the browser downloads the file directly: show the next step beside the button.
