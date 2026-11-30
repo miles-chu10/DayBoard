@@ -879,3 +879,86 @@ html:not(.js) .nav-menu:is(:hover, :focus-within) > .nav-panel {
   font-size: 0.88rem;
   white-space: pre;
 }
+
+/* ── Homepage: menu bar sample and pricing ─────────── */
+.menubar-section {
+  scroll-margin-top: 72px;
+}
+.menubar-section h2 {
+  font-size: clamp(2.2rem, 4.4vw, 3.6rem);
+}
+.home-pricing .section-head {
+  margin-inline: auto;
+  text-align: center;
+}
+.price-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  max-width: 880px;
+  margin: 0 auto;
+}
+.price-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-card);
+}
+.price-card.is-pro {
+  border-color: var(--tasks);
+  box-shadow:
+    0 0 0 1px var(--tasks),
+    var(--shadow-card);
+}
+.price-card h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.price-card .price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--ink-soft);
+}
+.price-card .price strong {
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 2.4rem;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.price-note {
+  flex-basis: 100%;
+  color: var(--tasks-ink);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.price-card .ticks {
+  flex: 1;
+  margin: 0;
+}
+.price-card .button {
+  align-self: flex-start;
+}
+.price-card .fine {
+  margin: 0;
+}
+.price-facts {
+  max-width: 880px;
+  margin: 20px auto 0;
+  text-align: center;
+}
+@media (max-width: 720px) {
+  .price-grid {
+    grid-template-columns: 1fr;
+  }
+  .price-card {
+    padding: 22px;
+  }
+}

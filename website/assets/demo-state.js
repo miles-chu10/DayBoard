@@ -227,6 +227,10 @@ export function reduceDemo(state, action) {
   if (action.type === "toggle-task") {
     const item = next.tasks.find((entry) => entry.id === action.id);
     if (item) item.done = !item.done;
+  } else if (action.type === "move-task") {
+    const item = next.tasks.find((entry) => entry.id === action.id);
+    if (!item || !(action.day === null || Number.isInteger(action.day))) return state;
+    item.day = action.day;
   } else if (action.type === "add-task") {
     const title = typeof action.title === "string" ? action.title.trim().slice(0, 120) : "";
     if (!title || next.tasks.length >= 30) return state;

@@ -103,6 +103,7 @@ test("every site buy link names where it sits, and its HTML link carries that ta
     "download-started",
     "download-thanks",
     "home-download-started",
+    "home-pricing",
     "pricing",
   ]);
 });

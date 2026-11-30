@@ -38,6 +38,7 @@ const currentVersionCopy = {
     /Shipped in DayBoard (\d+\.\d+\.\d+)\./g,
     /DayBoard (\d+\.\d+\.\d+) for Apple silicon/g,
     /DayBoard (\d+\.\d+\.\d+) · [\d.]+ MB/g,
+    /"softwareVersion": "(\d+\.\d+\.\d+)"/g,
   ],
   "docs.html": [/Get started with DayBoard (\d+\.\d+\.\d+):/g],
   "download.html": [

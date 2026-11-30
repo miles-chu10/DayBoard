@@ -1,10 +1,25 @@
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { displayVersion } from "../shared/release-notes";
-import { createEmptyProfile, launchDemo, launchEmptyProfile, packageVersion } from "./fixtures";
+import { displayVersion, parseReleaseNotes, sectionTitle } from "../shared/release-notes";
+import {
+  createEmptyProfile,
+  launchDemo,
+  launchEmptyProfile,
+  packageVersion,
+  root,
+} from "./fixtures";
 
 const title = `What’s New in DayBoard ${displayVersion(packageVersion())}`;
+
+/** The first section heading of this version's shipped notes, as the dialog titles it. */
+async function firstSectionHeading(): Promise<string> {
+  const version = packageVersion();
+  const markdown = await readFile(path.join(root, "docs", `release-notes-${version}.md`), "utf8");
+  const section = parseReleaseNotes(version, markdown).sections[0];
+  if (!section) throw new Error(`docs/release-notes-${version}.md has no sections`);
+  return sectionTitle(section);
+}
 
 test("What's New opens once after an update, and again from Help", async ({
   playwright: _playwright,
@@ -18,7 +33,9 @@ test("What's New opens once after an update, and again from Help", async ({
     const dialog = first.page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: title })).toBeVisible();
     // The notes ship with the build, so they show without a network.
-    await expect(dialog.getByRole("heading", { name: "New features" })).toBeVisible();
+    await expect(
+      dialog.getByRole("heading", { name: await firstSectionHeading(), exact: true }),
+    ).toBeVisible();
     // Nothing is focused with a ring on launch; the dialog itself has focus.
     await expect(dialog).toBeFocused();
     await first.page.waitForTimeout(500);
