@@ -3,7 +3,7 @@
 const SITE_CONFIG = Object.freeze({
   contactEmail: "support@getdayboard.com",
   // The live billing service's checkout page. Set it to "" to close checkout: buy buttons then
-  // stay hidden and pages show their [data-buy-pending] notes instead.
+  // stay hidden and pages show their [data-buy-pending] notes (if any) instead.
   buyUrl: "https://api.getdayboard.com/buy",
   // The billing service's signup for release emails. Set it to "" to close the signup forms.
   updatesUrl: "https://api.getdayboard.com/v1/updates/subscribe",
