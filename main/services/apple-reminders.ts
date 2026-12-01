@@ -227,3 +227,19 @@ export async function createReminder(input: CreateReminderInput): Promise<{ ref:
   });
   return { ref: created.ref.value };
 }
+
+/** Creates a reminder and returns it as DayBoard lists it, so a sync can pair it at once. */
+export async function createReminderItem(input: CreateReminderInput): Promise<ReminderItem> {
+  const { ref } = await createReminder(input);
+  const [calendars, created] = await Promise.all([
+    reminders.getCalendars(),
+    reminders.getReminder({ value: ref }),
+  ]);
+  const identity = stableIdentity(created);
+  rememberIdentity(created.ref.value, identity);
+  return toItem(
+    created,
+    new Map(calendars.map((calendar) => [calendar.id, calendar.title])),
+    identity,
+  );
+}

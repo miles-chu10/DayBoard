@@ -114,6 +114,14 @@ export interface AppSettings {
     tasks: Record<string, boolean>;
     reminders: Record<string, boolean>;
   };
+  /** Two-way sync between one Apple Reminders list and one Google Tasks list. Off by default. */
+  listSync: {
+    enabled: boolean;
+    /** Google Tasks list ID; "" until one is chosen. */
+    taskListId: string;
+    /** EventKit Reminders list (calendar) ID; "" until one is chosen. */
+    reminderListId: string;
+  };
   privacy: {
     /** Anonymous daily check-in with the license service (release builds only). */
     usageCheckIn: boolean;
@@ -688,4 +696,15 @@ export interface AssistantMcpCheck {
   ok: boolean;
   tools: string[];
   error: string | null;
+}
+
+/** Where Reminders ↔ Google Tasks sync stands, for Settings. */
+export interface ListSyncStatus {
+  state: "off" | "needs-setup" | "waiting" | "ok" | "error";
+  /** One sentence for Settings; empty when there is nothing to say. */
+  message: string;
+  /** ISO time of the last finished run, or null. */
+  lastRunAt: string | null;
+  /** Items synced as pairs for the current account. */
+  pairs: number;
 }

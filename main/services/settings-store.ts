@@ -120,6 +120,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   calendar: { range: "next-7-days", visibility: {}, newEvents: "" },
   lists: { tasks: {}, reminders: {} },
+  listSync: { enabled: false, taskListId: "", reminderListId: "" },
   privacy: { usageCheckIn: true },
   mcpServer: { enabled: false, allowWrites: false },
   ai: {
@@ -249,6 +250,9 @@ export function normalizeSettings(value: unknown): AppSettings {
   };
   const visibility = visibilityMap(calendar.visibility);
   const lists = record(root.lists);
+  const listSync = record(root.listSync);
+  const listId = (value: unknown) =>
+    typeof value === "string" && value.length <= 400 ? value : "";
 
   return {
     general: {
@@ -306,6 +310,11 @@ export function normalizeSettings(value: unknown): AppSettings {
     lists: {
       tasks: visibilityMap(lists.tasks),
       reminders: visibilityMap(lists.reminders),
+    },
+    listSync: {
+      enabled: bool(listSync.enabled, defaults.listSync.enabled),
+      taskListId: listId(listSync.taskListId),
+      reminderListId: listId(listSync.reminderListId),
     },
     privacy: {
       usageCheckIn: bool(privacy.usageCheckIn, defaults.privacy.usageCheckIn),
@@ -436,6 +445,7 @@ function safeDemoSettings(value: unknown): AppSettings {
       calendar: { ...settings.sources.calendar, enabled: true },
     },
     mcpServer: { enabled: false, allowWrites: false },
+    listSync: { ...settings.listSync, enabled: false },
     ai: {
       ...settings.ai,
       enabled: true,

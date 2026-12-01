@@ -280,6 +280,33 @@ export async function listCompletedTasks(since: Date): Promise<TaskItem[]> {
   return tasks.items.filter((task) => task.completed);
 }
 
+/**
+ * One list's open tasks plus those completed since `completedSince`, for Reminders sync.
+ * `complete` is false when a cap cut either page set short.
+ */
+export async function listTasksInList(
+  listId: string,
+  completedSince: Date,
+): Promise<{ items: TaskItem[]; complete: boolean }> {
+  const list = await googleFetch<GTaskList>(`${TASKS}/users/@me/lists/${enc(listId)}`);
+  const page = async (query: Record<string, string>) => {
+    const url = new URL(`${TASKS}/lists/${enc(listId)}/tasks`);
+    for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
+    url.searchParams.set("maxResults", String(GOOGLE_TASK_PAGE_SIZE));
+    return collectPages<GTask>(url, TASKS_PER_LIST_CAP);
+  };
+  const [open, done] = await Promise.all([
+    page({ showCompleted: "false", showHidden: "false" }),
+    page({ showCompleted: "true", showHidden: "true", completedMin: completedSince.toISOString() }),
+  ]);
+  const byId = new Map<string, TaskItem>();
+  for (const task of [...open.items, ...done.items]) {
+    if (!task.title?.trim() || !task.id) continue;
+    byId.set(task.id, taskToItem(task, list));
+  }
+  return { items: [...byId.values()], complete: !open.truncated && !done.truncated };
+}
+
 /** Confirms a task still belongs to the declared list before creating a linked calendar block. */
 export async function getTaskInList(listId: string, taskId: string): Promise<void> {
   const task = await googleFetch<GTask>(`${TASKS}/lists/${enc(listId)}/tasks/${enc(taskId)}`);
