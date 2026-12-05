@@ -101,6 +101,7 @@ test("event editor keeps typed edits through refreshes, recovers from a failed l
     });
     timing?.launched();
     const page = await app.firstWindow();
+    timing?.readyCheckpoint("firstWindowMs");
     timing?.windowReady();
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -210,14 +211,16 @@ test("event editor keeps typed edits through refreshes, recovers from a failed l
       ]);
     expect(errors).toEqual([]);
   } finally {
-    const finishTeardown = timing?.startTeardown();
+    const teardown = timing?.startTeardown();
     try {
       await app?.close();
+      if (app) teardown?.appClosed();
     } finally {
       try {
+        teardown?.startProfileRemoval();
         await rm(directory, { recursive: true, force: true });
       } finally {
-        finishTeardown?.();
+        teardown?.finish();
       }
     }
   }
