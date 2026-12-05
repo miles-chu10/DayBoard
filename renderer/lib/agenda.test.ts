@@ -3,7 +3,13 @@ import test from "node:test";
 
 import type { CalendarEventItem, SourceResult, TaskItem } from "@main/shared-types";
 
-import { buildAgenda, findRelatedTodos, findTimedTwin, getAvailableSlots } from "./agenda";
+import {
+  buildAgenda,
+  findRelatedTodos,
+  findTimedTwin,
+  getAvailableSlots,
+  searchAgendaTodos,
+} from "./agenda";
 import { agendaSpanDays, validateAgendaSearch } from "./agenda-search";
 import { groupByDay, monthGridDays } from "./day-items";
 import { toISODate } from "./dates";
@@ -235,6 +241,63 @@ test("buildAgenda keeps an earlier timed deadline visible today and applies norm
   assert.equal(agenda.days[0].timed.find((entry) => entry.kind === "todo")?.kind, "todo");
 });
 
+test("Agenda search finds open, visible tasks with or without accents, regardless of due date", () => {
+  const todos = [
+    todo({ key: "title", title: "Café supplies", notes: "Pick up Monday", dueDate: "2026-11-01" }),
+    todo({ key: "notes", notes: "Visit the café", dueDate: null }),
+    todo({ key: "list", listTitle: "Cafe errands" }),
+    todo({ key: "completed", title: "Café receipts", completed: true }),
+    todo({ key: "hidden", title: "Café reservation", source: "reminders" }),
+    todo({ key: "unrelated" }),
+  ];
+
+  for (const query of ["cafe", " CAFÉ "]) {
+    assert.deepEqual(
+      searchAgendaTodos(todos, query, { reminders: false }).map((match) => match.key),
+      ["title", "notes", "list"],
+      query,
+    );
+  }
+  assert.deepEqual(
+    searchAgendaTodos(todos, "supplies pick").map((match) => match.key),
+    ["title"],
+  );
+});
+
+test("Agenda search handles dotted and dotless I under the Turkish locale", ({ mock }) => {
+  const toLocaleLowerCase = String.prototype.toLocaleLowerCase;
+  mock.method(String.prototype, "toLocaleLowerCase", function (this: string) {
+    return toLocaleLowerCase.call(this, "tr");
+  });
+  const task = todo({ title: "İstanbul uçuşu" });
+  assert.deepEqual(searchAgendaTodos([task], "istanbul"), [task]);
+  const light = todo({ title: "IŞIK" });
+  assert.deepEqual(searchAgendaTodos([light], "ışık"), [light]);
+  const composed = "Î";
+  const decomposed = composed.normalize("NFD");
+  const composedTask = todo({ title: composed });
+  const decomposedTask = todo({ title: decomposed });
+  assert.deepEqual(searchAgendaTodos([composedTask], decomposed), [composedTask]);
+  assert.deepEqual(searchAgendaTodos([decomposedTask], composed), [decomposedTask]);
+});
+
+test("Agenda search preserves literal punctuation in tasks and queries", () => {
+  const caret = todo({ title: "Calculate 2^3" });
+  const backtick = todo({ title: "Use `code`" });
+  const plain = todo({ title: "Calculate 23" });
+  const todos = [caret, backtick, plain];
+  assert.deepEqual(searchAgendaTodos(todos, "^"), [caret]);
+  assert.deepEqual(searchAgendaTodos(todos, "2^3"), [caret]);
+  assert.deepEqual(searchAgendaTodos(todos, "`"), [backtick]);
+});
+
+test("Agenda search matches Hangul syllables rather than partial Jamo sequences", () => {
+  const task = todo({ title: "가사 정리" });
+  const other = todo({ title: "가상 회의" });
+  assert.deepEqual(searchAgendaTodos([task, other], "가사"), [task]);
+  assert.deepEqual(searchAgendaTodos([task, other], "가사".normalize("NFD")), [task]);
+});
+
 test("buildAgenda orders offset calendar instants and local deadlines across the DST boundary", () => {
   const agenda = buildAgenda({
     events: [event({ id: "dst", start: "2026-03-08T09:30:00Z", end: "2026-03-08T10:00:00Z" })],
@@ -398,6 +461,15 @@ test("findTimedTwin offers a same-day timed reminder's time for a Google task", 
   assert.equal(findTimedTwin({ ...task, dueTime: "09:00" }, [twin]), undefined);
   assert.equal(findTimedTwin({ ...task, dueDate: null }, [twin]), undefined);
   assert.equal(findTimedTwin({ ...twin, dueTime: null, key: "r2" }, [twin]), undefined);
+});
+
+test("findTimedTwin distinguishes titles that differ by a standalone Hangul syllable", () => {
+  const task = todo({ title: "집 청소" });
+  const twin = todo({ key: "twin", source: "reminders", title: "집 청소", dueTime: "13:30" });
+  const other = { ...twin, key: "other", title: "방 청소" };
+
+  assert.equal(findTimedTwin(task, [other]), undefined);
+  assert.equal(findTimedTwin(task, [other, twin]), twin);
 });
 
 test("buildTodos scopes Google task keys by list and provider id", () => {
