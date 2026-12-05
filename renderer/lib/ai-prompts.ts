@@ -11,6 +11,7 @@ import {
   eventDayKey,
   formatClock,
   formatTimeOfDay,
+  localDateOf,
   shortDate,
   todayISO,
 } from "./dates";
@@ -370,7 +371,7 @@ export function buildWeeklyReviewPrompt(input: {
         .map(
           (todo) =>
             `- ${todo.title} | ${SOURCE_LABEL[todo.source]} / ${todo.listTitle}${
-              todo.completedAt ? ` | done ${shortDate(todo.completedAt.slice(0, 10))}` : ""
+              todo.completedAt ? ` | done ${shortDate(localDateOf(todo.completedAt))}` : ""
             }`,
         )
         .join("\n")

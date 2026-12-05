@@ -186,11 +186,12 @@ export function useItemLists(source: "tasks" | "reminders", enabled: boolean) {
   });
 }
 
-export function useReview() {
+export function useReview(enabled = true) {
   return useQuery({
     queryKey: queryKeys.review,
     queryFn: () => invoke<ReviewData>("review:data"),
     staleTime: 5 * 60_000,
+    enabled,
   });
 }
 
@@ -288,6 +289,15 @@ function currentAgendaState(queryClient: QueryClient): AgendaState | undefined {
   return scope ? queryClient.getQueryData<AgendaState>(queryKeys.agendaForScope(scope)) : undefined;
 }
 
+/** Until the source answers, a check-off is dated now, so it lands on today's day line. */
+function completedStamp(
+  item: { completed: boolean; completedAt: string | null },
+  completed: boolean,
+) {
+  if (!completed) return null;
+  return item.completed ? item.completedAt : new Date().toISOString();
+}
+
 function setTodoCompleted(
   queryClient: QueryClient,
   todo: Todo,
@@ -304,7 +314,7 @@ function setTodoCompleted(
               item.id === id &&
               item.listId === todo.task!.listId &&
               (onlyIf === undefined || item.completed === onlyIf)
-                ? { ...item, completed }
+                ? { ...item, completed, completedAt: completedStamp(item, completed) }
                 : item,
             ),
           }
@@ -318,7 +328,7 @@ function setTodoCompleted(
             ...prev,
             items: prev.items.map((item) =>
               item.ref === ref && (onlyIf === undefined || item.completed === onlyIf)
-                ? { ...item, completed }
+                ? { ...item, completed, completedAt: completedStamp(item, completed) }
                 : item,
             ),
           }
