@@ -14,6 +14,40 @@ async function navigate(page: Page, route: string) {
   await expect(button).toHaveAttribute("aria-current", "page");
 }
 
+test("the open Calendar peek follows today across midnight", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  const demo = await launchDemo();
+  try {
+    const { page } = demo;
+    await page.clock.install({ time: new Date(2026, 10, 30, 23, 50) });
+    await navigate(page, "Inbox");
+    await page.getByRole("button", { name: "Calendar beside this page" }).click();
+    const peek = page.getByRole("complementary", { name: "Calendar" });
+    const heading = peek.getByRole("heading", { level: 2 });
+    const monday = peek.getByRole("button", { name: "Monday, November 30" });
+    const tuesday = peek.getByRole("button", { name: "Tuesday, December 1" });
+    await expect(monday).toHaveAttribute("aria-pressed", "true");
+    await expect(heading).toContainText("Today");
+    const before = await heading.textContent();
+
+    await page.clock.fastForward(11 * 60_000);
+    await expect(heading).not.toHaveText(before ?? "");
+    await peek.screenshot({ path: testInfo.outputPath("calendar-peek-after-midnight.png") });
+    await expect(tuesday).toHaveAttribute("aria-pressed", "true");
+    await expect(heading).toContainText("Tue, Dec 1");
+    await expect(heading).toContainText("Today");
+
+    await monday.click();
+    await page.clock.fastForward(24 * 60 * 60_000);
+    await expect(monday).toHaveAttribute("aria-pressed", "true");
+    await expect(heading).not.toContainText("Today");
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
 test("⌘K jumps to views and items, runs actions, and hands a question to the Assistant", async ({
   playwright: _playwright,
 }, testInfo) => {
