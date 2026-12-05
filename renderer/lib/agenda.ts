@@ -61,9 +61,10 @@ function endOfDay(isoDate: string): Date {
 
 function foldSearchText(value: string): string {
   return value
+    .toLowerCase()
     .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase();
+    .replace(/(?=\p{M})\p{Diacritic}/gu, "")
+    .normalize("NFC");
 }
 
 function normalize(value: string): string {

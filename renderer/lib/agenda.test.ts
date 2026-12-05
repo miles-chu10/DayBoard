@@ -223,6 +223,32 @@ test("Agenda search finds open, visible tasks with or without accents, regardles
   );
 });
 
+test("Agenda search folds dotted capital I independently of the system locale", ({ mock }) => {
+  const toLocaleLowerCase = String.prototype.toLocaleLowerCase;
+  mock.method(String.prototype, "toLocaleLowerCase", function (this: string) {
+    return toLocaleLowerCase.call(this, "tr");
+  });
+  const task = todo({ title: "İstanbul uçuşu" });
+  assert.deepEqual(searchAgendaTodos([task], "istanbul"), [task]);
+});
+
+test("Agenda search preserves literal punctuation in tasks and queries", () => {
+  const caret = todo({ title: "Calculate 2^3" });
+  const backtick = todo({ title: "Use `code`" });
+  const plain = todo({ title: "Calculate 23" });
+  const todos = [caret, backtick, plain];
+  assert.deepEqual(searchAgendaTodos(todos, "^"), [caret]);
+  assert.deepEqual(searchAgendaTodos(todos, "2^3"), [caret]);
+  assert.deepEqual(searchAgendaTodos(todos, "`"), [backtick]);
+});
+
+test("Agenda search matches Hangul syllables rather than partial Jamo sequences", () => {
+  const task = todo({ title: "가사 정리" });
+  const other = todo({ title: "가상 회의" });
+  assert.deepEqual(searchAgendaTodos([task, other], "가사"), [task]);
+  assert.deepEqual(searchAgendaTodos([task, other], "가사".normalize("NFD")), [task]);
+});
+
 test("buildAgenda orders offset calendar instants and local deadlines across the DST boundary", () => {
   const agenda = buildAgenda({
     events: [event({ id: "dst", start: "2026-03-08T09:30:00Z", end: "2026-03-08T10:00:00Z" })],
