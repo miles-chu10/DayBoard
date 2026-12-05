@@ -1,4 +1,6 @@
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import type { CalendarEventItem } from "../main/shared-types";
+import { addDays, formatTimeOfDay, toISODate } from "../renderer/lib/dates";
 import type { DayboardBridge } from "../shared/bridge-protocol";
 import { launchDemo } from "./fixtures";
 
@@ -161,6 +163,145 @@ test("Calendar Schedule retains its mode and range while resetting the selected 
     await page.screenshot({
       path: testInfo.outputPath("calendar-schedule-range.png"),
     });
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
+test("Schedule and Agenda label overnight continuations without changing the event range", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  const demo = await launchDemo();
+  try {
+    const { page } = demo;
+    const now = new Date();
+    now.setHours(8, 0, 0, 0);
+    await page.clock.setFixedTime(now);
+    await page.emulateMedia({ colorScheme: null });
+    const today = toISODate(now);
+    const tomorrow = addDays(today, 1);
+    const thirdDay = addDays(today, 2);
+    const meeting = (title: string, start: string, end: string): CalendarEventItem => ({
+      id: title,
+      title,
+      start,
+      end,
+      allDay: !start.includes("T"),
+      location: null,
+      description: null,
+      htmlLink: null,
+      meetLink: null,
+      calendarId: "operations",
+      calendarName: "Operations",
+      calendarColor: "#4879d0",
+      attendees: [],
+    });
+    const overnight = meeting("Overnight maintenance", `${today}T23:30:00`, `${tomorrow}T01:30:00`);
+    const earlier = meeting(
+      "Overnight backup",
+      `${addDays(today, -1)}T23:30:00`,
+      `${today}T01:30:00`,
+    );
+    const rollout = meeting("Regional rollout", `${today}T22:00:00`, `${thirdDay}T05:00:00`);
+    const midnight = meeting("Midnight check-in", `${tomorrow}T00:00:00`, `${tomorrow}T00:15:00`);
+    const launch = meeting("Launch window", today, thirdDay);
+    await demo.app.evaluate(
+      ({ ipcMain }, items) => {
+        ipcMain.removeHandler("calendar:listRange");
+        ipcMain.handle("calendar:listRange", () => ({ state: "ok", items }));
+      },
+      [earlier, rollout, overnight, midnight, launch],
+    );
+    await resize(demo.app, 1120, 820);
+    await navigate(page, "Calendar");
+    await page.getByRole("radio", { name: "Schedule", exact: true }).click();
+    for (const name of ["Show Google Tasks", "Show Apple Reminders", "Show Gmail"]) {
+      const checkbox = page.getByRole("checkbox", { name, exact: true });
+      await expect(checkbox).toBeChecked();
+      await checkbox.click();
+    }
+    await page.getByRole("combobox", { name: "Calendar range" }).click();
+    await page.getByRole("option", { name: "Next 3 days", exact: true }).click();
+
+    const row = (title: string) =>
+      page.locator("[data-agenda-row]").filter({ has: page.getByText(title, { exact: true }) });
+    const fullRange = (event: CalendarEventItem) =>
+      `${formatTimeOfDay(event.start)}–${formatTimeOfDay(event.end)}`;
+    const until = `Until ${formatTimeOfDay(overnight.end)}`;
+    const first = row(overnight.title).nth(0);
+    const next = row(overnight.title).nth(1);
+    const middle = row(rollout.title).nth(1);
+    await expect(row(overnight.title)).toHaveCount(2);
+    await expect(row(rollout.title)).toHaveCount(3);
+    const screenshot = async (name: string) => {
+      await page.mouse.move(0, 0);
+      await page.screenshot({ path: testInfo.outputPath(`${name}.png`), animations: "disabled" });
+    };
+    for (const theme of ["light", "dark"] as const) {
+      await demo.app.evaluate(({ nativeTheme }, source) => {
+        nativeTheme.themeSource = source;
+      }, theme);
+      await expect(page.locator("html")).toHaveClass(new RegExp(theme));
+      await screenshot(`schedule-${theme}`);
+    }
+
+    await expect(first).toHaveAccessibleName(`${overnight.title}, ${fullRange(overnight)}`);
+    await expect(row(midnight.title)).toHaveAccessibleName(
+      `${midnight.title}, ${fullRange(midnight)}`,
+    );
+    await expect(row(launch.title)).toHaveCount(2);
+    for (const item of await row(launch.title).all()) {
+      await expect(item).toHaveAccessibleName(`${launch.title}, All day`);
+    }
+
+    await next.click();
+    const dialog = page.getByRole("dialog", { name: overnight.title });
+    await expect(dialog).toContainText(
+      `${formatTimeOfDay(overnight.start)} – ${formatTimeOfDay(overnight.end)}`,
+    );
+    await screenshot("event-details");
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
+    const search = page.getByRole("textbox", { name: "Search calendar" });
+    await search.fill(overnight.title);
+    await expect(row(overnight.title)).toHaveCount(1);
+    await expect(row(overnight.title)).toHaveAccessibleName(
+      `${overnight.title}, ${fullRange(overnight)}`,
+    );
+    await expect(
+      row(overnight.title).getByText(fullRange(overnight), { exact: true }),
+    ).toBeVisible();
+    await screenshot("schedule-search");
+    await search.clear();
+
+    await expect.soft(next).toHaveAccessibleName(`${overnight.title}, ${until}`);
+    await expect.soft(next.getByText(until, { exact: true })).toBeVisible();
+    await expect.soft(middle).toHaveAccessibleName(`${rollout.title}, Continues`);
+    await expect.soft(middle.getByText("Continues", { exact: true })).toBeVisible();
+    await expect
+      .soft(row(rollout.title).last())
+      .toHaveAccessibleName(`${rollout.title}, Until ${formatTimeOfDay(rollout.end)}`);
+    // Exercise the row's container-query variant independently of the shell's minimum width.
+    const narrow = await page.addStyleTag({
+      content: "[data-detail-anchor]:has(> [data-agenda-row]) { max-width: 20rem; }",
+    });
+    await expect(first.getByText(formatTimeOfDay(overnight.start), { exact: true })).toBeVisible();
+    await expect.soft(next.getByText(until, { exact: true })).toBeVisible();
+    await expect.soft(middle.getByText("Continues", { exact: true })).toBeVisible();
+    await search.fill(overnight.title);
+    await expect(row(overnight.title)).toHaveCount(1);
+    await expect(
+      row(overnight.title).getByText(fullRange(overnight), { exact: true }),
+    ).toBeVisible();
+    await search.clear();
+    await narrow.evaluate((style) => style.remove());
+
+    await navigate(page, "Agenda");
+    await page.getByRole("radio", { name: "Next 7 days", exact: true }).click();
+    await expect(row(overnight.title)).toHaveCount(2);
+    await expect.soft(next).toHaveAccessibleName(`${overnight.title}, ${until}`);
+    await page.getByRole("button", { name: /^Earlier\b/ }).click();
+    await expect.soft(row(earlier.title)).toHaveAccessibleName(`${earlier.title}, ${until}`);
     expect(demo.errors).toEqual([]);
   } finally {
     await demo.close();
