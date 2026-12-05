@@ -419,3 +419,34 @@ test("Agenda stays usable in light/dark and default/compact at the minimum windo
     await demo.close();
   }
 });
+
+test("Calendar Schedule shows past-day events inline without an empty state while keeping truly empty days", async () => {
+  const demo = await launchDemo();
+  try {
+    const page = demo.page;
+    await navigate(page, "Calendar");
+    await page.getByRole("radio", { name: "Schedule", exact: true }).click();
+    await page.getByRole("combobox", { name: "Calendar range" }).click();
+    await page.getByRole("option", { name: "Today", exact: true }).click();
+
+    const previous = page.getByRole("button", { name: "Previous date", exact: true });
+    const next = page.getByRole("button", { name: "Next date", exact: true });
+
+    // Demo data has "Team offsite planning" at day -4 with no other items on that day.
+    for (let index = 0; index < 4; index++) await previous.click();
+    await expect(page.getByText("Team offsite planning", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Nothing scheduled or due in the selected sources.", { exact: true }),
+    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Earlier\b/ })).toHaveCount(0);
+
+    // Day -3 has no events, tasks, or mail and still shows the empty-state hint.
+    await next.click();
+    await expect(
+      page.getByText("Nothing scheduled or due in the selected sources.", { exact: true }),
+    ).toBeVisible();
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
