@@ -3,7 +3,13 @@ import test from "node:test";
 
 import type { CalendarEventItem, SourceResult, TaskItem } from "@main/shared-types";
 
-import { buildAgenda, findRelatedTodos, findTimedTwin, getAvailableSlots } from "./agenda";
+import {
+  buildAgenda,
+  findRelatedTodos,
+  findTimedTwin,
+  getAvailableSlots,
+  searchAgendaTodos,
+} from "./agenda";
 import { agendaSpanDays, validateAgendaSearch } from "./agenda-search";
 import { groupByDay, monthGridDays } from "./day-items";
 import { toISODate } from "./dates";
@@ -192,6 +198,29 @@ test("buildAgenda keeps an earlier timed deadline visible today and applies norm
 
   assert.equal(agenda.days[0].timed.length, 2);
   assert.equal(agenda.days[0].timed.find((entry) => entry.kind === "todo")?.kind, "todo");
+});
+
+test("Agenda search finds open, visible tasks with or without accents, regardless of due date", () => {
+  const todos = [
+    todo({ key: "title", title: "Café supplies", notes: "Pick up Monday", dueDate: "2026-11-01" }),
+    todo({ key: "notes", notes: "Visit the café", dueDate: null }),
+    todo({ key: "list", listTitle: "Cafe errands" }),
+    todo({ key: "completed", title: "Café receipts", completed: true }),
+    todo({ key: "hidden", title: "Café reservation", source: "reminders" }),
+    todo({ key: "unrelated" }),
+  ];
+
+  for (const query of ["cafe", " CAFÉ "]) {
+    assert.deepEqual(
+      searchAgendaTodos(todos, query, { reminders: false }).map((match) => match.key),
+      ["title", "notes", "list"],
+      query,
+    );
+  }
+  assert.deepEqual(
+    searchAgendaTodos(todos, "supplies pick").map((match) => match.key),
+    ["title"],
+  );
 });
 
 test("buildAgenda orders offset calendar instants and local deadlines across the DST boundary", () => {

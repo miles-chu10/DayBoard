@@ -59,11 +59,15 @@ function endOfDay(isoDate: string): Date {
   return startOfDay(addDays(isoDate, 1));
 }
 
-function normalize(value: string): string {
+function foldSearchText(value: string): string {
   return value
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase()
+    .toLocaleLowerCase();
+}
+
+function normalize(value: string): string {
+  return foldSearchText(value)
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
@@ -83,6 +87,16 @@ function sourceEnabled(
   sources: AgendaSources | undefined,
 ): boolean {
   return sources?.[source] !== false;
+}
+
+export function searchAgendaTodos(todos: Todo[], search = "", sources?: AgendaSources): Todo[] {
+  const needle = foldSearchText(search.trim());
+  return todos.filter(
+    (todo) =>
+      !todo.completed &&
+      sourceEnabled(todo.source, sources) &&
+      foldSearchText(`${todo.title} ${todo.notes ?? ""} ${todo.listTitle}`).includes(needle),
+  );
 }
 
 function eventBounds(event: CalendarEventItem): { start: number; end: number } | null {

@@ -40,7 +40,7 @@ import { SourceIcon } from "../components/source-dot";
 import { UpNextCard } from "../components/up-next-card";
 import { ViewActions } from "../components/view-actions";
 import { HistoryNav } from "../components/history-nav";
-import { buildAgenda } from "../lib/agenda";
+import { buildAgenda, searchAgendaTodos } from "../lib/agenda";
 import {
   calendarEventKey,
   identifyCalendarEvents,
@@ -387,14 +387,7 @@ export function AgendaView({
   const attention = triageOn
     ? [...needsReply, ...unreviewed].slice(0, 3)
     : messages.filter((message) => message.unread).slice(0, 3);
-  const searchTodos = todos.filter(
-    (todo) =>
-      !todo.completed &&
-      visible[todo.source] &&
-      `${todo.title} ${todo.notes ?? ""} ${todo.listTitle}`
-        .toLocaleLowerCase()
-        .includes(search.q?.trim().toLocaleLowerCase() ?? ""),
-  );
+  const searchTodos = searchAgendaTodos(todos, search.q, visible);
 
   const sidePanel =
     detailView === "sidebar"
