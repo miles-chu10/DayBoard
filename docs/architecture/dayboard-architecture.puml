@@ -1,0 +1,46 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+title DayBoard desktop — containers and components
+
+Person(user, "Mac user")
+System_Ext(mcpClients, "Other MCP clients", "Local tools configured to use DayBoard")
+System_Ext(google, "Google Tasks & Calendar", "Desktop OAuth with PKCE and a browser loopback callback")
+System_Ext(gmail, "Gmail", "Separate app password for the signed-in Google account")
+System_Ext(eventkit, "Apple Reminders & Calendar", "macOS sources accessed through EventKit")
+System_Ext(models, "AI providers", "User-selected APIs or providers reached through local CLIs")
+System_Ext(granola, "Configured MCP servers", "Including Granola for meeting notes")
+System_Ext(keychain, "macOS Keychain", "Protects Electron safeStorage's encryption key")
+
+System_Boundary(dayboard, "DayBoard desktop · macOS") {
+  Container(renderer, "React renderers", "React, TanStack Router and Query", "Main dashboard, Settings, system panels (menu bar and Quick Capture), and Update window")
+  Component(preload, "Sandboxed preload", "electron/preload.ts", "Exposes window.dayboard; shared/bridge-protocol.ts defines IPC")
+  Container_Boundary(main, "Electron main process · main/index.ts") {
+    Component(handlers, "IPC platform & handlers", "main/platform/ and main/handlers/", "Validate requests, dispatch actions, stream results and broadcast changes")
+    Component(sources, "Productivity services", "main/services/", "Tasks, calendar merge, Reminders, mail, agenda and capture")
+    Component(assistant, "AI & MCP client", "main/services/ai/ and meeting-notes/", "Run the optional assistant and call configured MCP tools")
+    Component(mcpServer, "Local MCP server", "main/services/mcp-http-server.ts", "Expose DayBoard tools on the loopback interface")
+  }
+  Container(helper, "Native helper", "Swift CLI", "Bundled EventKit helper")
+  ContainerDb(profile, "Local profile", "Electron userData", "Agenda state, settings, notes, chat history, and encrypted credentials")
+}
+
+Rel_D(user, renderer, "Uses")
+Rel_R(renderer, preload, "Calls and subscribes", "window.dayboard")
+Rel_D(preload, handlers, "Bridges calls, events and streams", "Electron IPC")
+Rel_D(handlers, sources, "Reads and updates")
+Rel_D(handlers, assistant, "Runs and streams AI; requests notes")
+Rel_D(mcpClients, mcpServer, "Calls DayBoard tools", "Loopback HTTP")
+Rel_D(assistant, mcpServer, "Calls built-in tools when enabled", "Loopback HTTP")
+Rel_L(mcpServer, sources, "Reads and updates")
+Rel_D(sources, google, "Reads and writes", "HTTPS APIs")
+Rel_D(sources, gmail, "Reads and sends mail", "IMAP / SMTP")
+Rel_D(sources, helper, "Reads and writes", "JSON lines over stdio")
+Rel_D(helper, eventkit, "Reads and writes", "EventKit")
+Rel_D(assistant, models, "Runs completions", "HTTPS or local CLI")
+Rel_D(assistant, granola, "Calls tools, including meeting lookup", "MCP")
+Rel_D(sources, profile, "Reads and writes")
+Rel_D(profile, keychain, "Credentials protected via safeStorage")
+
+@enduml
