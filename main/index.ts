@@ -1,5 +1,6 @@
 import { app, dialog, logger } from "./platform/index.js";
 import { registerHandlers } from "./handlers/index.js";
+import { startListSync } from "./handlers/list-sync.js";
 import { powerMonitor } from "electron";
 import {
   acquireSingleInstanceLock,
@@ -170,6 +171,7 @@ if (acquireSingleInstanceLock()) {
       );
       startSystemPanels();
       await createMainWindow();
+      startListSync();
       updates.startAutomatic();
       usageCheckIn.start();
     })

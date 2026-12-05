@@ -1,10 +1,15 @@
-import { Button, Field, FieldSet, Status, Switch } from "@renderer/ui";
+import { useEffect } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, Field, FieldSet, Status, Switch, toast } from "@renderer/ui";
 import { cn } from "@renderer/ui/utils";
-import type { EmailTaskTarget, SourceColor } from "@main/shared-types";
+import type { EmailTaskTarget, ListSyncStatus, SourceColor } from "@main/shared-types";
 import { isGoogleBusy } from "../../shared/google-errors";
 
 import { SourceHeading } from "../components/source-dot";
+import { formatTimeOfDay } from "../lib/dates";
+import { isRendererDemoMode } from "../lib/demo";
 import { EMAIL_TASK_TARGET_LABEL } from "../lib/email-task";
+import { errorMessage, invoke } from "../lib/ipc";
 import { useAccounts, useCalendars, useConnectGoogle, useItemLists } from "../lib/queries";
 import { useSettingsEditor } from "../lib/settings";
 import { COLOR_OPTIONS, SOURCE_IDS, SOURCE_META } from "../lib/sources";
@@ -135,6 +140,120 @@ function ListsSettings({ source }: { source: "tasks" | "reminders" }) {
   );
 }
 
+const LIST_SYNC_STATUS = ["list-sync-status"];
+
+function useListSyncStatus() {
+  const queryClient = useQueryClient();
+  useEffect(
+    () =>
+      window.dayboard.ipc.onNotification("listSync:changed", (params) => {
+        if (params) queryClient.setQueryData(LIST_SYNC_STATUS, params as ListSyncStatus);
+      }),
+    [queryClient],
+  );
+  return useQuery({
+    queryKey: LIST_SYNC_STATUS,
+    queryFn: () => invoke<ListSyncStatus>("listSync:status"),
+  });
+}
+
+function listSyncSummary(status: ListSyncStatus | undefined): string {
+  if (!status || status.state === "off") return "";
+  if (status.message) return status.message;
+  const pairs = `${status.pairs} ${status.pairs === 1 ? "item" : "items"} in sync`;
+  return status.lastRunAt ? `${pairs}. Last synced at ${formatTimeOfDay(status.lastRunAt)}.` : "";
+}
+
+function ListSyncSettings() {
+  const { settings, edit } = useSettingsEditor();
+  const taskLists = useItemLists("tasks", true);
+  const reminderLists = useItemLists("reminders", true);
+  const status = useListSyncStatus();
+  const queryClient = useQueryClient();
+  const runNow = useMutation({
+    mutationFn: () => invoke<ListSyncStatus>("listSync:runNow"),
+    onSuccess: (next) => queryClient.setQueryData(LIST_SYNC_STATUS, next),
+    onError: (error) => toast.error(`Couldn't sync: ${errorMessage(error)}`),
+  });
+  const config = settings?.listSync;
+  const demo = isRendererDemoMode();
+  const choose = (lists: { id: string; title: string }[] | undefined) => [
+    { value: "", label: "Choose a list" },
+    ...(lists ?? []).map((list) => ({ value: list.id, label: list.title })),
+  ];
+
+  return (
+    <FieldSet
+      title="Sync Reminders and Google Tasks"
+      description="Keep one Reminders list and one Google Tasks list the same. New items copy across, and finishing, renaming or redating an item changes it on both sides. Deleting an item never deletes its copy. Recurring reminders stay in Reminders."
+    >
+      {!config ? (
+        <Field label="Sync">
+          <Status variant="loading">Loading…</Status>
+        </Field>
+      ) : (
+        <>
+          <Field
+            label="Sync these lists"
+            description={
+              demo
+                ? "Sync is off in demo mode, so the sample lists never reach your real accounts."
+                : listSyncSummary(status.data)
+            }
+          >
+            <Switch
+              checked={config.enabled && !demo}
+              disabled={demo}
+              onCheckedChange={(checked) =>
+                edit((draft) => {
+                  draft.listSync.enabled = checked;
+                })
+              }
+              aria-label="Sync Reminders and Google Tasks"
+            />
+          </Field>
+          <Field label="Reminders list">
+            <SettingSelect
+              label="Reminders list to sync"
+              value={config.reminderListId}
+              options={choose(reminderLists.data)}
+              disabled={reminderLists.isPending}
+              onChange={(value) =>
+                edit((draft) => {
+                  draft.listSync.reminderListId = value;
+                })
+              }
+            />
+          </Field>
+          <Field label="Google Tasks list">
+            <SettingSelect
+              label="Google Tasks list to sync"
+              value={config.taskListId}
+              options={choose(taskLists.data)}
+              disabled={taskLists.isPending}
+              onChange={(value) =>
+                edit((draft) => {
+                  draft.listSync.taskListId = value;
+                })
+              }
+            />
+          </Field>
+          {config.enabled && !demo ? (
+            <Field
+              label="Sync now"
+              description="Sync also runs every few minutes while DayBoard is open."
+            >
+              <Button size="small" disabled={runNow.isPending} onClick={() => runNow.mutate()}>
+                {runNow.isPending ? "Syncing…" : "Sync Now"}
+              </Button>
+            </Field>
+          ) : null}
+        </>
+      )}
+    </FieldSet>
+  );
+}
+
 export function SourcesTab() {
   const { settings, edit } = useSettingsEditor();
   const accounts = useAccounts();
@@ -208,6 +327,9 @@ export function SourcesTab() {
       {accounts.data?.google.connected ? <ListsSettings source="tasks" /> : null}
       <RemindersSettings access={accounts.data?.reminders} />
       {accounts.data?.reminders === "full-access" ? <ListsSettings source="reminders" /> : null}
+      {accounts.data?.google.connected && accounts.data.reminders === "full-access" ? (
+        <ListSyncSettings />
+      ) : null}
     </>
   );
 }
