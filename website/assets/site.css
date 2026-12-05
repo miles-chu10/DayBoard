@@ -1707,7 +1707,7 @@ p {
 }
 
 @media (max-width: 720px) {
-  .action-page .page-head {
+  .action-head {
     padding: 36px 0 28px;
   }
   body {
