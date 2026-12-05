@@ -216,6 +216,87 @@ test("buildAgenda orders offset calendar instants and local deadlines across the
   );
 });
 
+test("buildAgenda preserves event assignment and order in one-day and 42-day DST windows", () => {
+  const previousTZ = process.env.TZ;
+  process.env.TZ = "America/Los_Angeles";
+  try {
+    const [holiday, overnight, duplicate, endsAtMidnight, crossesMidnight, midnight, lastDay] =
+      identifyCalendarEvents([
+        event({ id: "holiday", allDay: true, start: "2026-03-07", end: "2026-03-10" }),
+        event({
+          id: "overnight",
+          start: "2026-03-07T23:00:00-08:00",
+          end: "2026-03-08T01:00:00-08:00",
+        }),
+        event({
+          id: "overnight",
+          start: "2026-03-07T23:00:00-08:00",
+          end: "2026-03-08T01:00:00-08:00",
+        }),
+        event({ id: "ends", start: "2026-03-08T22:00:00-07:00", end: "2026-03-09T07:00:00Z" }),
+        event({ id: "crosses", start: "2026-03-09T06:30:00Z", end: "2026-03-09T07:30:00Z" }),
+        event({ id: "point", start: "2026-03-09T00:00:00", end: "2026-03-09T00:00:00" }),
+        event({ id: "last", allDay: true, start: "2026-04-18", end: "2026-04-20" }),
+      ]);
+    const reminder = todo({
+      key: "deadline",
+      source: "reminders",
+      dueDate: "2026-03-08",
+      dueTime: "03:15",
+    });
+    const input = {
+      events: [
+        midnight,
+        crossesMidnight,
+        holiday,
+        overnight,
+        duplicate,
+        lastDay,
+        endsAtMidnight,
+        event({ id: "before", start: "2026-03-07T23:00:00", end: "2026-03-08T00:00:00" }),
+        event({ id: "after", start: "2026-04-19T00:00:00", end: "2026-04-19T00:00:00" }),
+        event({ id: "invalid", start: "unreadable", end: "2026-03-09T12:00:00" }),
+        event({ id: "reversed", start: "2026-03-09T13:00:00", end: "2026-03-09T12:00:00" }),
+      ],
+      todos: [reminder],
+      startDate: "2026-03-08",
+      now: new Date("2026-03-08T00:30:00-08:00"),
+    };
+    const timed = (item: CalendarEventItem) => ({
+      kind: "event",
+      key: calendarEventKey(item),
+      event: item,
+    });
+    const expectedDays = Array.from({ length: 42 }, (_, i) => ({
+      date: new Date(Date.UTC(2026, 2, 8 + i)).toISOString().slice(0, 10),
+      allDay: i < 2 ? [holiday] : i === 41 ? [lastDay] : [],
+      timed:
+        i === 0
+          ? [
+              timed(overnight),
+              timed(duplicate),
+              { kind: "todo", key: "todo:deadline", todo: reminder },
+              timed(endsAtMidnight),
+              timed(crossesMidnight),
+            ]
+          : i === 1
+            ? [timed(crossesMidnight), timed(midnight)]
+            : [],
+      anytime: [],
+    }));
+    for (const days of [1, 42]) {
+      assert.deepEqual(buildAgenda({ ...input, days }), {
+        days: expectedDays.slice(0, days),
+        overdue: [],
+        undated: [],
+      });
+    }
+  } finally {
+    if (previousTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTZ;
+  }
+});
+
 test("getAvailableSlots unions overlapping events, uses quarter-hour starts, and honors all-day busy", () => {
   const slots = getAvailableSlots(
     [
