@@ -9,6 +9,7 @@ import {
   resolveProfileOverride,
   type IsolatedProfileMode,
 } from "../main/platform/isolated-profile.js";
+import { startElectronTiming } from "./electron-timing";
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -73,6 +74,7 @@ async function launchIsolated(profile?: string, demoMode = true): Promise<DemoAp
   const errors: string[] = [];
   const environment = launchEnvironment();
   const packaged = process.env.DAYBOARD_E2E_EXECUTABLE;
+  const timing = startElectronTiming();
   const app = await electron.launch({
     ...(packaged ? { executablePath: packaged, args: [] } : { args: [root] }),
     env: {
@@ -83,6 +85,16 @@ async function launchIsolated(profile?: string, demoMode = true): Promise<DemoAp
     },
     timeout: 30_000,
   });
+  timing?.launched();
+  async function close(removeProfile: boolean) {
+    const finishTeardown = timing?.startTeardown();
+    try {
+      await app.close();
+      if (removeProfile) await rm(userData, { recursive: true, force: true });
+    } finally {
+      finishTeardown?.();
+    }
+  }
   app.on("window", (page) => page.on("pageerror", (error) => errors.push(error.message)));
   try {
     const actual = await app.evaluate(({ app }) => ({
@@ -96,21 +108,19 @@ async function launchIsolated(profile?: string, demoMode = true): Promise<DemoAp
       throw new Error("The launched app did not use the isolated test profile.");
     }
   } catch (error) {
-    await app.close();
+    await close(false);
     throw error;
   }
   const page = await app.firstWindow();
   page.on("pageerror", (error) => errors.push(error.message));
   await waitForWindowReady(page);
+  timing?.windowReady();
   return {
     app,
     page,
     profile: userData,
     errors,
-    async close(removeProfile = true) {
-      await app.close();
-      if (removeProfile) await rm(userData, { recursive: true, force: true });
-    },
+    close: (removeProfile = true) => close(removeProfile),
   };
 }
 
