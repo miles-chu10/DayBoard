@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -53,6 +54,12 @@ import { useAgendaClock } from "../lib/use-agenda-clock";
 import { AgendaView } from "./agenda-view";
 
 const MONTH_ITEMS = 3;
+const MONTH_ARROW_OFFSETS = new Map([
+  ["ArrowLeft", -1],
+  ["ArrowRight", 1],
+  ["ArrowUp", -7],
+  ["ArrowDown", 7],
+]);
 
 function ModeSwitch({
   value,
@@ -393,12 +400,14 @@ function useEventColor() {
 function Chip({
   label,
   onOpen,
+  tabIndex,
   className,
   style,
   children,
 }: {
   label: string;
   onOpen: () => void;
+  tabIndex?: number;
   className?: string;
   style?: CSSProperties;
   children: ReactNode;
@@ -408,6 +417,7 @@ function Chip({
       type="button"
       aria-label={label}
       title={label}
+      tabIndex={tabIndex}
       onClick={(event) => {
         event.stopPropagation();
         onOpen();
@@ -421,6 +431,19 @@ function Chip({
       {children}
     </button>
   );
+}
+
+function revealMonthCell(cell: HTMLElement) {
+  const viewport = cell.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
+  if (!viewport) return;
+  const bounds = viewport.getBoundingClientRect();
+  const controls = viewport.querySelector<HTMLElement>("[data-calendar-controls]");
+  const visibleTop = bounds.top + (controls?.getBoundingClientRect().height ?? 0) + 4;
+  const cellBounds = cell.getBoundingClientRect();
+  if (cellBounds.top < visibleTop || cellBounds.height > bounds.bottom - visibleTop)
+    viewport.scrollTop += cellBounds.top - visibleTop;
+  else if (cellBounds.bottom > bounds.bottom)
+    viewport.scrollTop += cellBounds.bottom - bounds.bottom;
 }
 
 function MonthGrid({
@@ -443,20 +466,18 @@ function MonthGrid({
   const settings = useSettings().data;
   const colorOf = useEventColor();
   const grid = useRef<HTMLDivElement>(null);
+  const [focus, setFocus] = useState({ selected, date: selected });
+  const tabDate = focus.selected === selected ? focus.date : selected;
+  if (focus.selected !== selected) setFocus({ selected, date: selected });
+
   useLayoutEffect(() => {
     const viewport = grid.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
     if (!viewport) return;
     function revealSelection() {
-      const cell = grid.current?.querySelector<HTMLElement>('[aria-selected="true"]');
-      if (!cell || !viewport) return;
-      const bounds = viewport.getBoundingClientRect();
-      const controls = viewport.querySelector<HTMLElement>("[data-calendar-controls]");
-      const visibleTop = bounds.top + (controls?.getBoundingClientRect().height ?? 0) + 4;
-      const selectedBounds = cell.getBoundingClientRect();
-      if (selectedBounds.top < visibleTop || selectedBounds.height > bounds.bottom - visibleTop)
-        viewport.scrollTop += selectedBounds.top - visibleTop;
-      else if (selectedBounds.bottom > bounds.bottom)
-        viewport.scrollTop += selectedBounds.bottom - bounds.bottom;
+      const cell =
+        grid.current?.querySelector<HTMLElement>('[role="gridcell"]:focus-within') ??
+        grid.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (cell) revealMonthCell(cell);
     }
     revealSelection();
     const observer = new ResizeObserver(revealSelection);
@@ -472,112 +493,136 @@ function MonthGrid({
           </Text>
         ))}
       </div>
-      <div className="grid grid-cols-7" role="grid" aria-label="Month">
-        {dates.map((date, index) => {
-          const items = byDay.get(date)!;
-          const all = [
-            ...items.allDay.map((event) => ({
-              kind: "allDay" as const,
-              event,
-            })),
-            ...items.timed.map((event) => ({ kind: "timed" as const, event })),
-            ...items.todos.map((todo) => ({ kind: "todo" as const, todo })),
-          ];
-          const shown = all.slice(0, MONTH_ITEMS);
-          const inMonth = parseISODate(date).getMonth() === month;
-          const day = parseISODate(date).getDate();
-          return (
-            <div
-              key={date}
-              role="gridcell"
-              aria-selected={date === selected}
-              tabIndex={0}
-              onClick={() => onSelect(date)}
-              onKeyDown={(event) => {
-                if (event.target !== event.currentTarget) return;
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  onSelect(date);
-                }
-              }}
-              className={cn(
-                "@container/day flex min-h-[var(--calendar-cell)] min-w-0 cursor-default flex-col gap-0.5 p-1 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset",
-                index % 7 !== 6 && "border-r border-separator",
-                index < dates.length - 7 && "border-b border-separator",
-                date === selected && "bg-accent-5",
-              )}
-            >
-              <span
-                className={cn(
-                  "flex size-6 items-center justify-center self-start rounded-full text-small tabular-nums",
-                  date === today
-                    ? "bg-accent font-semibold text-accent-contrast"
-                    : inMonth
-                      ? "text-primary"
-                      : "text-quaternary",
-                )}
-              >
-                {day}
-              </span>
-              {shown.map((item) =>
-                item.kind === "todo" ? (
-                  <Chip
-                    key={item.todo.key}
-                    label={item.todo.title}
-                    onOpen={() => onOpen(item.todo.key)}
+      <div role="grid" aria-label="Month">
+        {Array.from({ length: dates.length / 7 }, (_, week) => (
+          <div key={dates[week * 7]} role="row" className="grid grid-cols-7">
+            {dates.slice(week * 7, week * 7 + 7).map((date, column) => {
+              const index = week * 7 + column;
+              const items = byDay.get(date)!;
+              const all = [
+                ...items.allDay.map((event) => ({
+                  kind: "allDay" as const,
+                  event,
+                })),
+                ...items.timed.map((event) => ({ kind: "timed" as const, event })),
+                ...items.todos.map((todo) => ({ kind: "todo" as const, todo })),
+              ];
+              const shown = all.slice(0, MONTH_ITEMS);
+              const day = parseISODate(date);
+              const inMonth = day.getMonth() === month;
+              const tabIndex = date === tabDate ? 0 : -1;
+              return (
+                <div
+                  key={date}
+                  role="gridcell"
+                  data-month-date={date}
+                  aria-label={day.toLocaleDateString([], { dateStyle: "full" })}
+                  aria-selected={date === selected}
+                  tabIndex={tabIndex}
+                  onClick={() => onSelect(date)}
+                  onFocus={() => setFocus({ selected, date })}
+                  onKeyDown={(event) => {
+                    if (event.target !== event.currentTarget) return;
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onSelect(date);
+                      return;
+                    }
+                    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                    const offset = MONTH_ARROW_OFFSETS.get(event.key);
+                    if (offset === undefined) return;
+                    event.preventDefault();
+                    const next = dates[index + offset];
+                    if (!next) return;
+                    const cell = grid.current?.querySelector<HTMLElement>(
+                      `[data-month-date="${next}"]`,
+                    );
+                    cell?.focus({ preventScroll: true });
+                    if (cell) revealMonthCell(cell);
+                  }}
+                  className={cn(
+                    "@container/day flex min-h-[var(--calendar-cell)] min-w-0 cursor-default flex-col gap-0.5 p-1 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset",
+                    column !== 6 && "border-r border-separator",
+                    index < dates.length - 7 && "border-b border-separator",
+                    date === selected && "bg-accent-5",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex size-6 items-center justify-center self-start rounded-full text-small tabular-nums",
+                      date === today
+                        ? "bg-accent font-semibold text-accent-contrast"
+                        : inMonth
+                          ? "text-primary"
+                          : "text-quaternary",
+                    )}
                   >
-                    <Circle
-                      aria-hidden="true"
-                      className={cn(
-                        "size-2.5 shrink-0",
-                        COLOR_CLASS[sourceColor(settings, item.todo.source)].text,
-                      )}
-                    />
-                    <span className={cn("truncate", !inMonth && "text-tertiary")}>
-                      {item.todo.title}
-                    </span>
-                  </Chip>
-                ) : item.kind === "allDay" ? (
-                  <Chip
-                    key={eventKey(item.event)}
-                    label={`${item.event.title}, all day`}
-                    onOpen={() => onOpen(eventKey(item.event))}
-                    className="font-medium"
-                    style={{
-                      backgroundColor: `color-mix(in srgb, ${colorOf(item.event)} 22%, transparent)`,
-                    }}
-                  >
-                    <span className="truncate">{item.event.title}</span>
-                  </Chip>
-                ) : (
-                  <Chip
-                    key={eventKey(item.event)}
-                    label={`${item.event.title}, ${formatTimeOfDay(item.event.start)}`}
-                    onOpen={() => onOpen(eventKey(item.event))}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="size-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: colorOf(item.event) }}
-                    />
-                    {/* Narrow days keep the title; the time stays in the label and Week view. */}
-                    <span className="shrink-0 tabular-nums text-secondary @max-[6.5rem]/day:hidden">
-                      {formatTimeOfDay(item.event.start).replace(/:00(?=\s)/, "")}
-                    </span>
-                    <span className={cn("truncate", !inMonth && "text-tertiary")}>
-                      {item.event.title}
-                    </span>
-                  </Chip>
-                ),
-              )}
-              {all.length > MONTH_ITEMS ? (
-                <Text variant="small" color="secondary" className="px-1">
-                  {all.length - MONTH_ITEMS} more
-                </Text>
-              ) : null}
-            </div>
-          );
-        })}
+                    {day.getDate()}
+                  </span>
+                  {shown.map((item) =>
+                    item.kind === "todo" ? (
+                      <Chip
+                        key={item.todo.key}
+                        label={item.todo.title}
+                        tabIndex={tabIndex}
+                        onOpen={() => onOpen(item.todo.key)}
+                      >
+                        <Circle
+                          aria-hidden="true"
+                          className={cn(
+                            "size-2.5 shrink-0",
+                            COLOR_CLASS[sourceColor(settings, item.todo.source)].text,
+                          )}
+                        />
+                        <span className={cn("truncate", !inMonth && "text-tertiary")}>
+                          {item.todo.title}
+                        </span>
+                      </Chip>
+                    ) : item.kind === "allDay" ? (
+                      <Chip
+                        key={eventKey(item.event)}
+                        label={`${item.event.title}, all day`}
+                        tabIndex={tabIndex}
+                        onOpen={() => onOpen(eventKey(item.event))}
+                        className="font-medium"
+                        style={{
+                          backgroundColor: `color-mix(in srgb, ${colorOf(item.event)} 22%, transparent)`,
+                        }}
+                      >
+                        <span className="truncate">{item.event.title}</span>
+                      </Chip>
+                    ) : (
+                      <Chip
+                        key={eventKey(item.event)}
+                        label={`${item.event.title}, ${formatTimeOfDay(item.event.start)}`}
+                        tabIndex={tabIndex}
+                        onOpen={() => onOpen(eventKey(item.event))}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="size-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: colorOf(item.event) }}
+                        />
+                        {/* Narrow days keep the title; the time stays in the label and Week view. */}
+                        <span className="shrink-0 tabular-nums text-secondary @max-[6.5rem]/day:hidden">
+                          {formatTimeOfDay(item.event.start).replace(/:00(?=\s)/, "")}
+                        </span>
+                        <span className={cn("truncate", !inMonth && "text-tertiary")}>
+                          {item.event.title}
+                        </span>
+                      </Chip>
+                    ),
+                  )}
+                  {all.length > MONTH_ITEMS ? (
+                    <Text variant="small" color="secondary" className="px-1">
+                      {all.length - MONTH_ITEMS} more
+                    </Text>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        ))}
       </div>
     </div>
   );
