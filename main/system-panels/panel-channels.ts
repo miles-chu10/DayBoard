@@ -39,6 +39,8 @@ export const PANEL_CHANNELS: ReadonlySet<string> = new Set([
   "tasks:setCompleted",
   "reminders:setCompleted",
   "agenda:setFocus",
+  // "Checked off today": the open lists leave finished items out, so read them from the review
+  "review:data",
   // Edit in place: retitle, re-date and delete a to-do; retitle and move an event. Each handler
   // validates its payload and the account scope the edit started under.
   "tasks:update",

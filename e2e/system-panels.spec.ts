@@ -262,6 +262,23 @@ test("File → Menu Bar Agenda shows today's panel", async ({
   }
 });
 
+test('the menu-bar panel can read finished to-dos for "Checked off today"', async () => {
+  const demo = await launchDemo();
+  try {
+    const panel = await openMenuBarAgenda(demo.app);
+    const titles = await panel.evaluate(async () => {
+      const review = (await (globalThis as AppGlobal).dayboard.ipc.invoke("review:data")) as {
+        tasks: { state: string; items?: { title: string }[] };
+      };
+      return review.tasks.state === "ok" ? (review.tasks.items ?? []).map((t) => t.title) : [];
+    });
+    expect(titles).toContain("Ship onboarding beta");
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
 test("the menu-bar panel lists the mail waiting on you and opens it in place", async () => {
   const demo = await launchDemo();
   try {
