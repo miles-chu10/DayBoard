@@ -301,6 +301,15 @@ test("checkout keeps where the buyer clicked Get DayBoard Pro, and only a clean 
   const f = setup();
   await f.order();
   assert.deepEqual(f.createParams[0].metadata, { order_id: f.createParams[0].client_reference_id });
+  // One optional "How did you find DayBoard?" dropdown, with Stripe-safe keys and values.
+  const fields = f.createParams[0]
+    .custom_fields as Stripe.Checkout.SessionCreateParams.CustomField[];
+  assert.equal(fields.length, 1);
+  const [field] = fields;
+  assert.equal(field.key, "foundvia");
+  assert.equal(field.optional, true);
+  assert.equal(field.type, "dropdown");
+  for (const option of field.dropdown!.options) assert.match(option.value, /^[a-z0-9]+$/);
   assert.equal(f.createParams[0].cancel_url, `${origin}/buy`);
 
   const buy = await f.call("/buy?from=download-page");
