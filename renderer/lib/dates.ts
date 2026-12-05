@@ -41,10 +41,6 @@ export function shortDate(iso: string): string {
   return parseISODate(iso).toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-export function longToday(): string {
-  return new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
-}
-
 export function dayHeading(iso: string): string {
   const today = todayISO();
   if (iso === today) return "Today";
@@ -115,12 +111,6 @@ export function eventTimeRange(event: CalendarEventItem): string {
   return event.allDay
     ? "All day"
     : `${formatTimeOfDay(event.start)} – ${formatTimeOfDay(event.end)}`;
-}
-
-export function isEventNow(event: CalendarEventItem): boolean {
-  if (event.allDay) return false;
-  const now = Date.now();
-  return new Date(event.start).getTime() <= now && now < new Date(event.end).getTime();
 }
 
 export function isEventPast(event: CalendarEventItem): boolean {
