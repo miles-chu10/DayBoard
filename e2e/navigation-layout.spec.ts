@@ -181,6 +181,109 @@ test("window history and sidebar remain usable through keyboard navigation and d
   }
 });
 
+test("Month dates and event chips are reachable with the keyboard", async () => {
+  const profile = await createTestProfile();
+  await writeFile(
+    path.join(profile, "demo-settings.json"),
+    JSON.stringify({ general: { detailView: "sidebar" } }),
+  );
+  const { page, errors, close } = await launchDemo(profile);
+  try {
+    await page.keyboard.press("Control+Digit3");
+    const month = page.getByRole("grid", { name: "Month", exact: true });
+    const cells = month.getByRole("gridcell");
+    const selected = month.getByRole("gridcell", { selected: true });
+    const nextMonth = page.getByRole("button", { name: "Next month", exact: true });
+    const tabStop = month.locator('[role="gridcell"][tabindex="0"]');
+    const press = (key: string) => page.keyboard.press(key);
+    await expect(selected.getByRole("button", { name: "Launch week, all day" })).toBeVisible();
+
+    for (let step = 0; step < 40; step++) {
+      if (await nextMonth.evaluate((button) => button.ownerDocument.activeElement === button))
+        break;
+      await press("Tab");
+    }
+    await expect(nextMonth).toBeFocused();
+    await expect(tabStop).toHaveCount(1);
+    await press("Tab");
+    await expect(selected).toBeFocused();
+
+    const today = cells.filter({ has: page.getByRole("button", { name: "Launch week, all day" }) });
+    const chip = today.getByRole("button", { name: "Launch week, all day" });
+    await press("Tab");
+    await expect(chip).toBeFocused();
+    await press("Enter");
+    const event = page.getByRole("region", { name: "Launch week details", exact: true });
+    await expect(event).toBeFocused();
+    await press("Escape");
+    await expect(event).toHaveCount(0);
+    await expect(chip).toBeFocused();
+    for (const button of (await today.getByRole("button").all()).slice(1)) {
+      await press("Tab");
+      await expect(button).toBeFocused();
+    }
+    await press("Tab");
+    await expect(month.and(page.locator(":focus-within"))).toHaveCount(0);
+    for (let step = 0; step <= (await today.getByRole("button").count()); step++) {
+      await press("Shift+Tab");
+    }
+    await expect(today).toBeFocused();
+
+    const todayIndex = await cells.evaluateAll((nodes) =>
+      nodes.findIndex((cell) => cell.getAttribute("aria-selected") === "true"),
+    );
+    const todayDate = await today.getAttribute("data-month-date");
+    const selectionStep = todayDate?.endsWith("-01") ? 1 : -1;
+    const other = cells.nth(todayIndex + selectionStep);
+    await press(selectionStep === 1 ? "ArrowRight" : "ArrowLeft");
+    await expect(other).toBeFocused();
+    await expect(other).toHaveAttribute("aria-selected", "false");
+    await expect(tabStop).toHaveCount(1);
+    await expect(tabStop).toBeFocused();
+    await press("Space");
+    await expect(other).toHaveAttribute("aria-selected", "true");
+    await press(selectionStep === 1 ? "ArrowLeft" : "ArrowRight");
+    await expect(today).toBeFocused();
+    await press("Enter");
+    await expect(today).toHaveAttribute("aria-selected", "true");
+
+    for (let step = 0; step < todayIndex; step++) await press("ArrowLeft");
+    await expect(cells.first()).toBeFocused();
+    for (const key of ["ArrowLeft", "ArrowUp"]) {
+      await press(key);
+      await expect(cells.first()).toBeFocused();
+    }
+    for (let column = 0; column < 6; column++) await press("ArrowRight");
+    await expect(cells.nth(6)).toBeFocused();
+    await press("ArrowRight");
+    await expect(cells.nth(7)).toBeFocused();
+    await press("ArrowDown");
+    await expect(cells.nth(14)).toBeFocused();
+    await press("ArrowUp");
+    await expect(cells.nth(7)).toBeFocused();
+    await press("ArrowLeft");
+    const weeks = (await cells.count()) / 7;
+    for (let week = 1; week < weeks; week++) await press("ArrowDown");
+    await expect(cells.last()).toBeFocused();
+    for (const key of ["ArrowRight", "ArrowDown"]) {
+      await press(key);
+      await expect(cells.last()).toBeFocused();
+    }
+    await expect(today).toHaveAttribute("aria-selected", "true");
+
+    await press("Shift+Tab");
+    await expect(nextMonth).toBeFocused();
+    await press("Enter");
+    await expect(selected).toHaveAttribute("data-month-date", /-01$/);
+    await expect(selected).not.toHaveAttribute("data-month-date", todayDate!);
+    await press("Tab");
+    await expect(selected).toBeFocused();
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
 test("the hidden sidebar's toggle stays clickable above every page header", async () => {
   const demo = await launchDemo();
   try {
