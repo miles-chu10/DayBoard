@@ -48,6 +48,16 @@ calendar layout and editing problems.
   refused (#211).
 - **The Mail summary card fits the side panel.** In narrow views, **Mark done** sits below the AI
   triage reason instead of squeezing it to a word per line (#215).
+- **Past-due tasks show in the menu-bar Month.** An open task that is past due now shows on the
+  day it was due, as a dot on the grid and in that day's list (#220).
+- **Editing an event in the repeated daylight-saving hour keeps its times.** On the night clocks
+  fall back, an event in the second 1 AM hour no longer shows an end before its start, and saving
+  no longer moves the untouched start by an hour (#221).
+- **Overnight events read clearly in Week.** The part after midnight says **Until 2:00 AM** (or
+  **Continues**) instead of repeating the previous day's start time (#222).
+- **Agenda task search ignores accents.** Searching "cafe" finds "Café supplies" (#223).
+- **Mail follow-ups open archived messages.** Choosing a due follow-up on Home opens that email
+  in Inbox even after it was archived or dropped out of the recent list (#224).
 
 ## Updating
 
