@@ -85,24 +85,19 @@ function sourceEnabled(
   return sources?.[source] !== false;
 }
 
-function eventBounds(event: CalendarEventItem): { start: Date; end: Date } | null {
-  const start = event.allDay ? startOfDay(event.start.slice(0, 10)) : new Date(event.start);
-  const end = event.allDay ? startOfDay(event.end.slice(0, 10)) : new Date(event.end);
+function eventBounds(event: CalendarEventItem): { start: number; end: number } | null {
+  const start = (
+    event.allDay ? startOfDay(event.start.slice(0, 10)) : new Date(event.start)
+  ).getTime();
+  const end = (event.allDay ? startOfDay(event.end.slice(0, 10)) : new Date(event.end)).getTime();
   // Google allows timed events whose end equals their start (a "reminder"-style point in
   // time). They are real events, so keep them; only reversed or unreadable ranges are dropped.
-  return Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start
-    ? null
-    : { start, end };
+  return Number.isNaN(start) || Number.isNaN(end) || end < start ? null : { start, end };
 }
 
-function overlapsDay(event: CalendarEventItem, date: string): boolean {
-  const bounds = eventBounds(event);
-  if (!bounds) return false;
-  const dayStart = startOfDay(date);
-  const dayEnd = endOfDay(date);
-  if (bounds.end.getTime() === bounds.start.getTime())
-    return bounds.start >= dayStart && bounds.start < dayEnd;
-  return bounds.start < dayEnd && bounds.end > dayStart;
+function overlapsDay(start: number, end: number, dayStart: number, dayEnd: number): boolean {
+  if (end === start) return start >= dayStart && start < dayEnd;
+  return start < dayEnd && end > dayStart;
 }
 
 function compareEvents(a: CalendarEventItem, b: CalendarEventItem): number {
@@ -155,16 +150,22 @@ export function buildAgenda({
     anytime: [],
   }));
   const dayByDate = new Map(agendaDays.map((day) => [day.date, day]));
-  if (sourceEnabled("calendar", sources)) {
+  if (events.length && displayedDates.length && sourceEnabled("calendar", sources)) {
+    const calendarDays = displayedDates.map((date) => ({
+      day: dayByDate.get(date),
+      start: startOfDay(date).getTime(),
+      end: endOfDay(date).getTime(),
+    }));
     for (const event of identifyCalendarEvents(events)) {
       if (
         !matchesSearch(search, event.title, event.location, event.description, event.calendarName)
       )
         continue;
+      const bounds = eventBounds(event);
+      if (!bounds) continue;
       const key = calendarEventKey(event);
-      for (const date of displayedDates) {
-        const day = dayByDate.get(date);
-        if (!day || !overlapsDay(event, date)) continue;
+      for (const { day, start, end } of calendarDays) {
+        if (!day || !overlapsDay(bounds.start, bounds.end, start, end)) continue;
         if (event.allDay) day.allDay.push(event);
         else day.timed.push({ kind: "event", key, event });
       }
@@ -211,14 +212,14 @@ function ceilToQuarterHour(date: Date): Date {
 
 function clipTimedEvent(
   event: CalendarEventItem,
-  dayStart: Date,
-  dayEnd: Date,
+  dayStart: number,
+  dayEnd: number,
 ): { start: Date; end: Date } | null {
   const bounds = eventBounds(event);
   if (!bounds || bounds.end <= dayStart || bounds.start >= dayEnd) return null;
   return {
-    start: new Date(Math.max(bounds.start.getTime(), dayStart.getTime())),
-    end: new Date(Math.min(bounds.end.getTime(), dayEnd.getTime())),
+    start: new Date(Math.max(bounds.start, dayStart)),
+    end: new Date(Math.min(bounds.end, dayEnd)),
   };
 }
 
@@ -262,11 +263,19 @@ export function getAvailableSlots(
 
   if (date < toISODate(now)) return [];
 
-  if (events.some((event) => event.allDay && overlapsDay(event, date))) return [];
+  const dayStartMs = dayStart.getTime();
+  const dayEndMs = dayEnd.getTime();
+  if (
+    events.some((event) => {
+      const bounds = event.allDay && eventBounds(event);
+      return bounds && overlapsDay(bounds.start, bounds.end, dayStartMs, dayEndMs);
+    })
+  )
+    return [];
 
   const busy = events
     .filter((event) => !event.allDay)
-    .map((event) => clipTimedEvent(event, dayStart, dayEnd))
+    .map((event) => clipTimedEvent(event, dayStartMs, dayEndMs))
     // A zero-length event marks a moment, not busy time, so it never blocks a slot.
     .filter(
       (interval): interval is { start: Date; end: Date } =>
