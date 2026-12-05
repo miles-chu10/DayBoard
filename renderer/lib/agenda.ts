@@ -23,6 +23,8 @@ export interface BuildAgendaInput {
   search?: string;
   /** Sources to include. Omitted source flags are included. */
   sources?: AgendaSources;
+  /** Also place overdue to-dos on their due date when it is in range. */
+  includeOverdueInDays?: boolean;
 }
 
 export type AgendaEntry =
@@ -139,6 +141,7 @@ export function buildAgenda({
   now,
   search = "",
   sources,
+  includeOverdueInDays = false,
 }: BuildAgendaInput): Agenda {
   const count = Math.max(0, Math.floor(days));
   const displayedDates = Array.from({ length: count }, (_, index) => addDays(startDate, index));
@@ -183,7 +186,7 @@ export function buildAgenda({
     }
     if (todo.dueDate < today) {
       overdue.push(todo);
-      continue;
+      if (!includeOverdueInDays) continue;
     }
     const day = dayByDate.get(todo.dueDate);
     if (!day) continue;
