@@ -63,7 +63,9 @@ function CalendarPeek() {
   const settings = useSettings().data;
   const now = useAgendaClock();
   const today = toISODate(now);
-  const [selected, setSelected] = useState(today);
+  const [picked, setPicked] = useState<string | null>(null);
+  const selected = picked ?? today;
+  const pick = (date: string) => setPicked(date === today ? null : date);
   const weekStart = startOfWeek(selected);
   const dates = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
 
@@ -117,7 +119,7 @@ function CalendarPeek() {
                 iconOnly
                 aria-label="Previous week"
                 title="Previous week"
-                onClick={() => setSelected(addDays(selected, -7))}
+                onClick={() => pick(addDays(selected, -7))}
               >
                 <ChevronLeft />
               </Button>
@@ -125,7 +127,7 @@ function CalendarPeek() {
                 iconOnly
                 aria-label="Next week"
                 title="Next week"
-                onClick={() => setSelected(addDays(selected, 7))}
+                onClick={() => pick(addDays(selected, 7))}
               >
                 <ChevronRight />
               </Button>
@@ -170,7 +172,7 @@ function CalendarPeek() {
                   month: "long",
                   day: "numeric",
                 })}
-                onClick={() => setSelected(date)}
+                onClick={() => pick(date)}
                 className={cn(
                   "flex flex-col items-center gap-0.5 rounded-lg py-1 text-small",
                   "focus-visible:outline-2 focus-visible:outline-accent",
