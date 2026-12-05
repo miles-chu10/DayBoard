@@ -47,7 +47,12 @@ import {
   selectedCalendarEvent,
 } from "../lib/calendar-identity";
 import { CALENDAR_OPTIONS } from "../lib/calendar-range-options";
-import { agendaSpanDays, type AgendaSearch, type AgendaSpan } from "../lib/agenda-search";
+import {
+  agendaSpanDays,
+  previousAgendaSpanStart,
+  type AgendaSearch,
+  type AgendaSpan,
+} from "../lib/agenda-search";
 import { mayShareGoogleData } from "../lib/google-data";
 import { buildBriefingPrompt } from "../lib/ai-prompts";
 import { addDays, dayHeading, formatTimeOfDay, parseISODate, toISODate } from "../lib/dates";
@@ -488,7 +493,7 @@ export function AgendaView({
                     size="small"
                     variant="transparent"
                     aria-label="Previous date"
-                    onClick={() => updateSearch({ date: addDays(startDate, -days) })}
+                    onClick={() => updateSearch({ date: previousAgendaSpanStart(span, startDate) })}
                   >
                     <ChevronLeft />
                   </Button>
