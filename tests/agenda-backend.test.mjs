@@ -95,6 +95,7 @@ export async function getGmailStatus() { return { connected: false, email: null,
 export async function connectGmail() {}
 export async function disconnectGmail() {}
 export async function createReplyDraft() { return { draftId: "draft" }; }
+export async function getMessage() { throw new Error("unexpected Gmail read"); }
 export async function getMessageBody() { return ""; }
 export async function listInbox() { return []; }
 export async function modifyMessage() {}
