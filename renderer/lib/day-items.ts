@@ -20,23 +20,17 @@ export function monthGridDays(monthStart: string): number {
   return Math.ceil((first.getDay() + length) / 7) * 7;
 }
 
-/** Local dates an event covers (all-day end dates are exclusive). */
-export function eventDays(event: CalendarEventItem): string[] {
+function eventDayBounds(event: CalendarEventItem): { start: string; end: string } {
   if (event.allDay) {
-    const days: string[] = [];
-    const end = event.end.slice(0, 10);
-    for (let day = event.start.slice(0, 10); day < end && days.length < 62; day = addDays(day, 1))
-      days.push(day);
-    return days.length ? days : [event.start.slice(0, 10)];
+    return { start: event.start.slice(0, 10), end: event.end.slice(0, 10) };
   }
   const startTime = new Date(event.start).getTime();
-  const start = toISODate(new Date(startTime));
   // An event ending exactly at midnight doesn't occupy the next day; a zero-length event
   // (end equals start) still occupies the day it starts on.
-  const end = toISODate(new Date(Math.max(startTime, new Date(event.end).getTime() - 1)));
-  const days: string[] = [];
-  for (let day = start; day <= end && days.length < 62; day = addDays(day, 1)) days.push(day);
-  return days;
+  return {
+    start: toISODate(new Date(startTime)),
+    end: toISODate(new Date(Math.max(startTime, new Date(event.end).getTime() - 1))),
+  };
 }
 
 export function groupByDay(
@@ -47,11 +41,16 @@ export function groupByDay(
   const map = new Map<string, DayItems>(
     dates.map((date) => [date, { allDay: [], timed: [], todos: [] }]),
   );
-  for (const event of events)
-    for (const day of eventDays(event)) {
-      const bucket = map.get(day);
-      if (bucket) (event.allDay ? bucket.allDay : bucket.timed).push(event);
+  for (const event of events) {
+    const { start, end } = eventDayBounds(event);
+    for (const [date, bucket] of map) {
+      if (event.allDay) {
+        if (date === start || (date > start && date < end)) bucket.allDay.push(event);
+      } else if (date >= start && date <= end) {
+        bucket.timed.push(event);
+      }
     }
+  }
   for (const todo of todos) if (todo.dueDate) map.get(todo.dueDate)?.todos.push(todo);
   for (const bucket of map.values()) {
     bucket.timed.sort((a, b) => a.start.localeCompare(b.start));
