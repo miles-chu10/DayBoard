@@ -165,6 +165,7 @@ function eventEdit(payload: unknown): UpdateEventInput {
     throw new Error(`${channel}: "timesChanged" must be a boolean`);
   const start = requiredText(input, "start", channel, 80);
   const end = requiredText(input, "end", channel, 80);
+  const calendarId = requiredText(input, "calendarId", channel, 320);
   if (allDay) {
     requireDate(start, channel, "start");
     requireDate(end, channel, "end");
@@ -172,11 +173,13 @@ function eventEdit(payload: unknown): UpdateEventInput {
   } else {
     requireDateTime(start, channel, "start");
     requireDateTime(end, channel, "end");
-    if (new Date(end).getTime() <= new Date(start).getTime())
+    const duration = new Date(end).getTime() - new Date(start).getTime();
+    // Google metadata-only updates omit both endpoints from the provider PATCH.
+    if (duration < 0 || (duration === 0 && (input.timesChanged || isAppleCalendarId(calendarId))))
       throw new Error(`${channel}: "end" must be after "start"`);
   }
   return {
-    calendarId: requiredText(input, "calendarId", channel, 320),
+    calendarId,
     eventId: requiredText(input, "eventId", channel, 320),
     title: requiredText(input, "title", channel, 300),
     description:

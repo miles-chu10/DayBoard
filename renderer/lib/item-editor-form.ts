@@ -84,17 +84,26 @@ export function itemEditKey(item: { key: string } | { calendarId: string; id: st
 
 export function eventTimesAreValid(
   fields: Pick<ItemEditorFields, "allDay" | "start" | "end">,
+  original?: CalendarEventItem | null,
 ): boolean {
   if (!fields.start || !fields.end) return false;
   if (fields.allDay) return fields.end >= fields.start;
-  return new Date(fields.end) > new Date(fields.start);
+  if (new Date(fields.end) > new Date(fields.start)) return true;
+  return (
+    original != null &&
+    original.provider !== "apple" &&
+    !original.allDay &&
+    new Date(original.start).getTime() === new Date(original.end).getTime() &&
+    !eventTimesChanged(original, fields)
+  );
 }
 
 export function itemEditorCanSave(
   kind: "task" | "reminder" | "event",
   fields: Pick<ItemEditorFields, "allDay" | "start" | "end">,
+  original?: CalendarEventItem | null,
 ): boolean {
-  return kind !== "event" || eventTimesAreValid(fields);
+  return kind !== "event" || eventTimesAreValid(fields, original);
 }
 
 export function reminderDueChanged(

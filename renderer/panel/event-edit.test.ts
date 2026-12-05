@@ -56,6 +56,24 @@ test("an empty title or an end before the start can't be saved", () => {
   assert.equal(eventDraft(item, { ...eventFields(item), end: "2026-10-20T13:00" }), null);
 });
 
+test("a location edit on a zero-length Google event keeps the provider times", () => {
+  const start = new Date(2026, 9, 20, 14, 0, 30).toISOString();
+  const item = event({ start, end: start });
+  const fields = { ...eventFields(item), location: "Room 5" };
+  assert.equal(eventFieldsChanged(item, fields), true);
+  assert.deepEqual(eventDraft(item, fields), {
+    title: item.title,
+    location: "Room 5",
+    allDay: false,
+    start,
+    end: start,
+    timesChanged: false,
+  });
+  assert.equal(eventDraft(item, { ...fields, start: "2026-10-20T15:00" }), null);
+  assert.equal(eventDraft(event(), fields), null);
+  assert.equal(eventMovedBy(item, 1), null);
+});
+
 test("moving a timed event a day keeps its clock time and length", () => {
   const item = event();
   assert.deepEqual(eventMovedBy(item, 1), {
