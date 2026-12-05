@@ -6,6 +6,7 @@ import type { MailItem, SourceResult } from "@main/shared-types";
 
 import { formatMailDate } from "../lib/dates";
 import { errorMessage, invoke, openExternal } from "../lib/ipc";
+import { useAddEmailTask } from "../lib/email-task";
 import { queryKeys, useAccounts } from "../lib/queries";
 import { TRIAGE_LABEL, type TriageResult } from "../lib/triage";
 import { SourceDot } from "./source-dot";
@@ -86,18 +87,7 @@ export function MailRow({
     onError: (error) => toast.error(`Couldn't archive: ${errorMessage(error)}`),
   });
 
-  const addTask = useMutation({
-    mutationFn: (title: string) =>
-      invoke("tasks:create", {
-        title,
-        notes: `From email: ${message.subject}\n${gmailUrl}`,
-      }),
-    onSuccess: (_data, title) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks });
-      toast.success(`Added “${title}” to Google Tasks`);
-    },
-    onError: (error) => toast.error(`Couldn't add task: ${errorMessage(error)}`),
-  });
+  const addTask = useAddEmailTask();
 
   const gmailUrl = `https://mail.google.com/mail/${email ? `?authuser=${encodeURIComponent(email)}` : ""}#all/${message.threadId}`;
   const badge = triage ? TRIAGE_LABEL[triage.category] : null;
@@ -122,7 +112,12 @@ export function MailRow({
           aria-label={`Add task: ${triage.task}`}
           title={`Add task: ${triage.task}`}
           disabled={addTask.isPending || addTask.isSuccess}
-          onClick={() => addTask.mutate(triage.task)}
+          onClick={() =>
+            addTask.mutate({
+              title: triage.task,
+              notes: `From email: ${message.subject}\n${gmailUrl}`,
+            })
+          }
         >
           <ListPlus />
         </Button>

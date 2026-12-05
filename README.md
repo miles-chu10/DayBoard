@@ -31,8 +31,7 @@ Markdown notes.
 > disk image are signed with an Apple Developer ID, notarized by Apple and stapled. DayBoard
 > updates itself from GitHub releases in the background and installs on restart or quit. See
 > [what changed in 1.3.17](docs/release-notes-1.3.17.md).
-> Google hasn't verified DayBoard yet, so Google shows an "unverified app" warning when you
-> connect and limits how many accounts can connect.
+> Google verified DayBoard's access to Google Calendar and Google Tasks on December 1, 2026.
 
 ## What you can do
 
