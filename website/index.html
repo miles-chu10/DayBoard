@@ -585,7 +585,9 @@
           <ul class="c-points rise" style="--i: 5">
             <li>
               <strong>Uses the AI you already pay for.</strong> The Assistant runs on your Claude or
-              ChatGPT subscription through Claude Code or Codex. No API key needed.
+              ChatGPT subscription through Claude Code or Codex. No API key needed for mail, Mac
+              calendars and Apple Reminders. To include Google Calendar and Google Tasks, use a
+              supported API key. <a href="/docs#ai">See AI provider options</a>.
             </li>
             <li>
               <strong>Nothing passes through us.</strong> DayBoard talks to Google and Apple
@@ -1095,8 +1097,10 @@
               <p>
                 AI stays off until you pick a provider. With each message, the Assistant sends that
                 provider a snapshot of up to 60 events, 80 open tasks and reminders, and your 30
-                latest emails (sender, subject and a short preview).
-                <a href="/docs#data">Read the data guide</a>
+                latest emails (sender, subject and a short preview). Google Calendar and Google
+                Tasks are included only with a supported API key, not through Claude Code or Codex.
+                They are never exposed through DayBoard's MCP server.
+                <a href="/docs#data">Read the data guide</a>.
               </p>
             </div>
           </div>

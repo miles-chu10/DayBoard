@@ -473,8 +473,7 @@
           <h1>Privacy, <em>plainly.</em></h1>
           <p>
             DayBoard keeps your calendar, tasks, reminders and mail between your Mac and the
-            services you connect. This page explains what goes where. Last updated November 25,
-            2026.
+            services you connect. This page explains what goes where. Last updated December 4, 2026.
           </p>
         </div>
       </header>
@@ -525,13 +524,19 @@
               features, such as the daily briefing, send the items they cover. If you turn on the
               automatic briefing, it runs the first time you open DayBoard each day, without a
               click. That provider handles the data under its own terms. Dictation sends your
-              recording to OpenAI for transcription, only when you use it.
+              recording to OpenAI for transcription, only when you use it. From version 1.3.17,
+              Google Calendar and Google Tasks are included only with an OpenAI, Anthropic, xAI,
+              Groq or OpenRouter API key, whose API terms say they don't train on your data by
+              default. OpenRouter requests require providers that don't collect data. With other
+              providers, including Claude Code and Codex, AI works without those Google items.
+              <strong>Settings → AI</strong> shows what's shared.
             </li>
             <li>
               <strong>MCP server (optional):</strong> off by default. When you turn it on, it runs
               only on your Mac, and clients need the access key shown in Settings. Apps you connect
-              to it can read your calendar, tasks, reminders and mail, make changes if you allow
-              them, and may send what they read to their own AI providers.
+              to it can read your Mac calendars, Apple Reminders, Notes and mail, make changes if
+              you allow them, and may send what they read to their own AI providers. From version
+              1.3.17, Google Calendar and Google Tasks are not exposed through MCP.
             </li>
             <li>
               <strong>Updates:</strong> beta 11 and earlier never check for updates. Starting with
@@ -589,13 +594,17 @@
               <strong>How it's used:</strong> only to show your calendar and tasks in DayBoard and
               to make the changes you ask for, such as adding, editing, completing or deleting an
               event or task, and, when you use an optional AI feature, to send the items it needs to
-              the AI provider you chose. DayBoard doesn't sell Google data, use it for advertising,
-              or use it to develop, improve or train AI models.
+              a supported AI provider as described below. DayBoard doesn't sell Google data, use it
+              for advertising, or use it to develop, improve or train AI models.
             </li>
             <li>
-              <strong>Who it's shared with:</strong> Google, and only when you use them, the AI
-              provider you chose and the apps you connect to DayBoard's MCP server. DayBoard has no
-              server that receives your Google data, and its makers can't see it.
+              <strong>Who it's shared with:</strong> Google and, when you use an optional AI feature
+              in version 1.3.17 or later, only an OpenAI, Anthropic, xAI, Groq or OpenRouter API-key
+              provider. Those API terms say they don't train on your data by default; OpenRouter
+              requests require providers that don't collect data. Google Calendar and Google Tasks
+              are withheld from other AI providers, including Claude Code and Codex, and are not
+              exposed through DayBoard's MCP server. DayBoard has no server that receives your
+              Google data, and its makers can't see it.
             </li>
             <li>
               <strong>How it's protected:</strong> DayBoard talks to Google over encrypted HTTPS

@@ -474,6 +474,23 @@
           <p>
             Set up your sources, find your way around Home, and make DayBoard work the way you do.
           </p>
+          <nav class="guide-contents" aria-label="On this page">
+            <strong>On this page</strong>
+            <ul>
+              <li><a href="#sources">Connect sources</a></li>
+              <li><a href="#home">Home</a></li>
+              <li><a href="#agenda">Agenda</a></li>
+              <li><a href="#views">Calendar and items</a></li>
+              <li><a href="#mail">Mail</a></li>
+              <li><a href="#ai">AI providers</a></li>
+              <li><a href="#notes">Notes and workspace</a></li>
+              <li><a href="#panels">Quick Capture</a></li>
+              <li><a href="#shortcuts">Keyboard shortcuts</a></li>
+              <li><a href="#mcp">MCP server</a></li>
+              <li><a href="#data">Privacy and data</a></li>
+              <li><a href="#updates">Updates</a></li>
+            </ul>
+          </nav>
         </div>
       </header>
 
@@ -581,6 +598,12 @@
             or off. ChatGPT currently connects through Codex; direct ChatGPT sign-in is not in this
             version.
           </p>
+          <p>
+            To include Google Calendar and Google Tasks in AI features, use an OpenAI, Anthropic,
+            xAI, Groq or OpenRouter API key. With Claude Code, Codex and other providers, those
+            Google items stay out of AI; your Mac calendars, Apple Reminders and mail remain
+            available. <strong>Settings → AI</strong> shows what's shared.
+          </p>
           <ul>
             <li>
               <strong>Ask Assistant:</strong> press <kbd class="kbd">⌥⌘J</kbd> to dock it beside any
@@ -682,7 +705,8 @@
           <h2 id="mcp">Connect your own AI tools (optional)</h2>
           <p>
             DayBoard can run a local MCP server while it's open, so tools like Claude Code and Codex
-            can read your day. It's off by default. Turn it on in
+            can read your Mac calendars, Apple Reminders and mail. Google Calendar and Google Tasks
+            are not exposed through MCP. It's off by default. Turn it on in
             <strong>Settings → MCP Servers</strong>. Clients need the access key shown there, and
             the server stays read-only unless you also allow changes.
           </p>
@@ -714,7 +738,11 @@
               <strong>Your AI provider:</strong> AI features send data to the provider you chose.
               With each message, the Assistant sends a snapshot of up to 60 events, 80 open tasks
               and reminders, and your 30 latest emails (sender, subject and a short preview), and it
-              can look up more as it answers. Other features send the items they cover. The
+              can look up more as it answers. Google Calendar and Google Tasks are included only
+              with an OpenAI, Anthropic, xAI, Groq or OpenRouter API key. With other providers,
+              including Claude Code and Codex, AI works without those Google items. Other features
+              send the items they cover, with the same Google-data restriction.
+              <strong>Settings → AI</strong> shows what's shared. The
               <a href="/privacy">privacy policy</a> has the details.
             </li>
             <li>
