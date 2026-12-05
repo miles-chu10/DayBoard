@@ -61,11 +61,17 @@ function endOfDay(isoDate: string): Date {
   return startOfDay(addDays(isoDate, 1));
 }
 
-function normalize(value: string): string {
+function foldSearchText(value: string): string {
   return value
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
+    .normalize("NFC")
     .toLocaleLowerCase()
+    .normalize("NFD")
+    .replace(/(?=\p{M})\p{Diacritic}/gu, "")
+    .normalize("NFC");
+}
+
+function normalize(value: string): string {
+  return foldSearchText(value)
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
@@ -85,6 +91,16 @@ function sourceEnabled(
   sources: AgendaSources | undefined,
 ): boolean {
   return sources?.[source] !== false;
+}
+
+export function searchAgendaTodos(todos: Todo[], search = "", sources?: AgendaSources): Todo[] {
+  const needle = foldSearchText(search.trim());
+  return todos.filter(
+    (todo) =>
+      !todo.completed &&
+      sourceEnabled(todo.source, sources) &&
+      foldSearchText(`${todo.title} ${todo.notes ?? ""} ${todo.listTitle}`).includes(needle),
+  );
 }
 
 function eventBounds(event: CalendarEventItem): { start: number; end: number } | null {
@@ -319,7 +335,9 @@ function titleTokens(title: string): Set<string> {
   return new Set(
     normalize(title)
       .split(" ")
-      .filter((token) => token.length > 1 && !STOP_WORDS.has(token)),
+      .filter(
+        (token) => (token.length > 1 || /\p{Script=Hangul}/u.test(token)) && !STOP_WORDS.has(token),
+      ),
   );
 }
 
