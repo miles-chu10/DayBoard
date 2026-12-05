@@ -52,11 +52,9 @@ select,
 /* Calendar grid sizes follow density. */
 :root {
   --calendar-cell: 6.5rem;
-  --calendar-hour: 3rem;
 }
 :root.density-compact {
   --calendar-cell: 5rem;
-  --calendar-hour: 2.25rem;
 }
 
 .app-sidebar [data-slot="sidebar-item-icon"],

@@ -34,7 +34,7 @@ import type { AgendaSearch, CalendarLayout } from "../lib/agenda-search";
 import { groupByDay, monthGridDays, startOfWeek, type DayItems } from "../lib/day-items";
 import { contextItemKey } from "../lib/agent-context";
 import { errorMessage, openSettings } from "../lib/ipc";
-import { layoutDay } from "../lib/week-layout";
+import { layoutDay, WEEK_HOUR_HEIGHT } from "../lib/week-layout";
 import { sourceHint } from "../components/source-gate";
 import { usePublishViewContext } from "../components/shell";
 import { addDays, formatTimeOfDay, parseISODate, toISODate } from "../lib/dates";
@@ -601,6 +601,9 @@ function WeekGrid({
   onOpen: (key: string) => void;
 }) {
   const settings = useSettings().data;
+  const density = settings?.general.density ?? "default";
+  const hourHeight = WEEK_HOUR_HEIGHT[density];
+  const hourRowStyle = { height: `${hourHeight}rem` };
   const colorOf = useEventColor();
   const morningRef = useRef<HTMLDivElement>(null);
   const hoursRef = useRef<HTMLDivElement>(null);
@@ -686,7 +689,8 @@ function WeekGrid({
               <div
                 key={hour}
                 ref={hour === 7 ? morningRef : undefined}
-                className="relative h-[var(--calendar-hour)] scroll-mt-16"
+                className="relative scroll-mt-16"
+                style={hourRowStyle}
               >
                 {hour ? (
                   <Text
@@ -706,10 +710,10 @@ function WeekGrid({
           {dates.map((date) => (
             <div key={date} className="relative border-l border-separator">
               {HOURS.map((hour) => (
-                <div key={hour} className="h-[var(--calendar-hour)] border-b border-separator/60" />
+                <div key={hour} className="border-b border-separator/60" style={hourRowStyle} />
               ))}
-              {layoutDay(byDay.get(date)!.timed, date).map(
-                ({ event, top, height, lane, lanes }) => {
+              {layoutDay(byDay.get(date)!.timed, date, density).map(
+                ({ event, y, height, cardHeight, lane, lanes }) => {
                   const past = new Date(event.end) <= now;
                   return (
                     <button
@@ -719,9 +723,8 @@ function WeekGrid({
                       aria-label={`${event.title}, ${formatTimeOfDay(event.start)} to ${formatTimeOfDay(event.end)}`}
                       className="absolute overflow-hidden rounded-md border-l-[3px] px-1.5 py-0.5 text-left text-small leading-[14px] focus-visible:outline-2 focus-visible:outline-accent"
                       style={{
-                        top: `calc(${top} * var(--calendar-hour))`,
-                        height: `calc(${height} * var(--calendar-hour) - 2px)`,
-                        minHeight: 20,
+                        top: `${y}rem`,
+                        height: `${cardHeight}rem`,
                         left: `calc(${(lane / lanes) * 100}% + 2px)`,
                         width: `calc(${100 / lanes}% - 4px)`,
                         borderLeftColor: colorOf(event),
@@ -743,7 +746,7 @@ function WeekGrid({
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-0 z-10 flex items-center"
-                  style={{ top: `calc(${nowHours} * var(--calendar-hour))` }}
+                  style={{ top: `${nowHours * hourHeight}rem` }}
                 >
                   <span className="-ml-1 size-2 rounded-full bg-support-red" />
                   <span className="h-px flex-1 bg-support-red" />
