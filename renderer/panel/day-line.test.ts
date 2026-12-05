@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { buildAgenda } from "../lib/agenda";
-import { formatTimeOfDay } from "../lib/dates";
+import { formatTimeOfDay, localDateOf } from "../lib/dates";
 import type { Todo } from "../lib/todos";
-import { dayLine, matchGroups, overdueLine, weekStrip } from "./day-line";
+import { dayLine, finishedTodos, matchGroups, overdueLine, weekStrip } from "./day-line";
 
 const now = new Date(2026, 9, 20, 12, 0);
 const at = (hour: number, minute = 0, day = 20) =>
@@ -178,4 +178,28 @@ test("search groups overdue, each matching day, then undated, listing a long eve
   );
   assert.equal(groups[1].rows[0].kind, "event");
   assert.equal(groups[1].rows[1].time, "6:00 PM");
+});
+
+test("checked off today keeps finished to-dos the open lists no longer return", () => {
+  const agenda = buildAgenda({ events: [], todos: [], startDate: "2026-10-20", days: 1, now });
+  const open = [
+    todo("ticked", { dueDate: "2026-10-20", completed: true }),
+    todo("reopened", { dueDate: "2026-10-20" }),
+  ];
+  const finished = [
+    todo("earlier", { dueDate: "2026-10-20", completed: true }),
+    todo("reopened", { dueDate: "2026-10-20", completed: true }),
+    todo("yesterday", { dueDate: "2026-10-19", completed: true }),
+  ];
+  const line = dayLine(agenda.days[0], now, finishedTodos(open, finished));
+  assert.deepEqual(
+    line.done.map((item) => item.key.split(":").pop()),
+    ["ticked", "earlier"],
+  );
+});
+
+test("an instant's local day is not its UTC day", () => {
+  const evening = new Date(2026, 11, 4, 23, 30);
+  assert.equal(localDateOf(evening.toISOString()), "2026-12-04");
+  assert.equal(localDateOf(new Date(2026, 11, 5, 0, 30).toISOString()), "2026-12-05");
 });

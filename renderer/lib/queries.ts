@@ -191,11 +191,12 @@ export function useItemLists(source: "tasks" | "reminders", enabled: boolean) {
   });
 }
 
-export function useReview() {
+export function useReview(enabled = true) {
   return useQuery({
     queryKey: queryKeys.review,
     queryFn: () => invoke<ReviewData>("review:data"),
     staleTime: 5 * 60_000,
+    enabled,
   });
 }
 

@@ -44,6 +44,12 @@ function minutesOf(hhmm: string): number {
   return hours * 60 + minutes;
 }
 
+/** Finished to-dos for the day line: those in the open lists, then the rest not already there. */
+export function finishedTodos(open: Todo[], finished: Todo[]): Todo[] {
+  const keys = new Set(open.map((todo) => todo.key));
+  return [...open, ...finished.filter((todo) => !keys.has(todo.key))];
+}
+
 /** One day as a single line of time. Nothing is capped: the panel scrolls instead. */
 export function dayLine(day: AgendaDay | undefined, now: Date, completed: Todo[] = []): DayLine {
   if (!day) return { date: toISODate(now), rows: [], nowIndex: null, done: [] };
