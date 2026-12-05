@@ -25,6 +25,7 @@ import type {
 import { effortOptions } from "../../shared/ai-effort";
 import { GOOGLE_DATA_WITHHELD_NOTICE } from "../../shared/ai-google-data";
 import { mayShareGoogleData } from "../lib/google-data";
+import { AI_LANGUAGES, type AILanguage } from "../../shared/ai-language";
 import { isAppStoreBuild } from "../../shared/app-store-build";
 import {
   applyModelChoice,
@@ -472,6 +473,27 @@ export function AITab() {
           </FieldSet>
 
           <ApiKeysSection />
+
+          <FieldSet title="Language">
+            <Field
+              label="Reply language"
+              description="Briefings, summaries, suggested tasks, reply drafts, Quick Capture and the Assistant write in this language, whatever language your email is in."
+            >
+              <SettingSelect
+                label="Reply language"
+                value={ai.replyLanguage}
+                options={[
+                  { value: "", label: "Automatic" },
+                  ...AI_LANGUAGES.map(({ id, label }) => ({ value: id, label })),
+                ]}
+                onChange={(value) =>
+                  edit((draft) => {
+                    draft.ai.replyLanguage = value as AILanguage;
+                  })
+                }
+              />
+            </Field>
+          </FieldSet>
 
           <FieldSet title="Features" description="Turn individual AI features on or off.">
             {FEATURES.map(({ feature, label, description }) => {
