@@ -478,15 +478,14 @@
       </nav>
     </header>
 
-    <main id="main">
+    <main id="main" class="action-page">
       <header class="page-head">
         <div class="wrap">
           <span class="eyebrow">Download</span>
           <h1>Get <em>DayBoard.</em></h1>
           <p>
-            The latest version is DayBoard 1.3.17. DayBoard is free, and AI is free for 14 days. The
-            app and its disk image are signed with an Apple Developer ID and notarized by Apple, and
-            the app updates itself.
+            The latest version is DayBoard 1.3.17. Free, with a 14-day AI trial and automatic
+            updates.
           </p>
           <div class="download-started" data-download-started role="status" hidden>
             <p>
@@ -503,7 +502,39 @@
         </div>
       </header>
 
-      <div class="wrap two-col">
+      <div class="wrap two-col action-layout">
+        <aside class="aside-card is-action" aria-labelledby="dl-title">
+          <span class="eyebrow">Version 1.3.17 · Apple silicon</span>
+          <h2 id="dl-title">DayBoard 1.3.17</h2>
+          <p>macOS 14 Sonoma or later. 139.5 MB disk image.</p>
+          <a
+            class="button"
+            data-download
+            href="https://github.com/miles-chu10/DayBoard/releases/download/v1.3.17/DayBoard-1.3.17-arm64.dmg"
+            >Download for Mac</a
+          >
+          <p class="fine"><a href="/changelog">Release notes</a> · Free, with a 14-day AI trial.</p>
+          <section class="pro-offer" aria-labelledby="pro-offer-title">
+            <span class="eyebrow">DayBoard Pro · Launch price</span>
+            <h3 id="pro-offer-title">$5 once <span>for AI, for good.</span></h3>
+            <ul>
+              <li>The Assistant, on the Claude or ChatGPT plan you already have</li>
+              <li>AI in Quick Capture, dictation and the daily briefing</li>
+              <li>Up to 3 Macs, with future updates included</li>
+            </ul>
+            <a
+              class="button button-quiet"
+              data-buy="download-page"
+              href="https://api.getdayboard.com/buy?from=download-page"
+              >Get DayBoard Pro</a
+            >
+            <p class="fine">
+              <span data-launch-countdown>$5 until December 31, 2026, then $9.</span> One payment,
+              14-day refunds. <a href="/pricing">What's included</a>
+            </p>
+          </section>
+        </aside>
+
         <div class="prose">
           <h2>What you need</h2>
           <ul>
@@ -619,6 +650,7 @@
 
           <h2>Check the download</h2>
           <p>
+            The app and its disk image are signed with an Apple Developer ID and notarized by Apple.
             Only install DayBoard from this page or the official
             <a href="https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.17">GitHub release</a
             >. The SHA-256 checksums for the DMG, ZIP, blockmaps and update metadata are in
@@ -629,38 +661,6 @@
             copy.
           </p>
         </div>
-
-        <aside class="aside-card is-action" aria-labelledby="dl-title">
-          <span class="eyebrow">Version 1.3.17 · Apple silicon</span>
-          <h2 id="dl-title">DayBoard 1.3.17</h2>
-          <p>macOS 14 Sonoma or later. 139.5 MB disk image.</p>
-          <a
-            class="button"
-            data-download
-            href="https://github.com/miles-chu10/DayBoard/releases/download/v1.3.17/DayBoard-1.3.17-arm64.dmg"
-            >Download for Mac</a
-          >
-          <p class="fine"><a href="/changelog">Release notes</a> · Free, with a 14-day AI trial.</p>
-          <section class="pro-offer" aria-labelledby="pro-offer-title">
-            <span class="eyebrow">DayBoard Pro · Launch price</span>
-            <h3 id="pro-offer-title">$5 once <span>for AI, for good.</span></h3>
-            <ul>
-              <li>The Assistant, on the Claude or ChatGPT plan you already have</li>
-              <li>AI in Quick Capture, dictation and the daily briefing</li>
-              <li>Up to 3 Macs, with future updates included</li>
-            </ul>
-            <a
-              class="button button-quiet"
-              data-buy="download-page"
-              href="https://api.getdayboard.com/buy?from=download-page"
-              >Get DayBoard Pro</a
-            >
-            <p class="fine">
-              <span data-launch-countdown>$5 until December 31, 2026, then $9.</span> One payment,
-              14-day refunds. <a href="/pricing">What's included</a>
-            </p>
-          </section>
-        </aside>
       </div>
     </main>
 

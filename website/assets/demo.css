@@ -1348,16 +1348,27 @@
     display: none;
   }
   .demo-nav-list {
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     padding: 6px;
-    overflow-x: auto;
-    gap: 2px;
+    overflow: visible;
+    gap: 4px;
   }
   .demo-nav-button {
+    flex-direction: column;
+    width: auto;
+    min-width: 0;
+    min-height: 54px;
+    gap: 2px;
+    padding: 4px;
+  }
+  .demo-nav-text {
+    display: block;
     flex: none;
-    width: 44px;
-    min-height: 44px;
-    padding: 0;
+    font-size: 11px;
+  }
+  .demo-nav-text small {
+    display: none;
   }
   .demo-toolbar {
     height: 48px;
