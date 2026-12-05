@@ -69,6 +69,7 @@ export function ReviewView() {
   const tasks = useTasks();
   const reminders = useReminders();
   const calendar = useCalendar();
+  const queries = [review, tasks, reminders, calendar];
   const ai = useAITask();
   const [stored, setStored] = useState(() => readStored(STORAGE_KEY, isStoredReview));
 
@@ -137,8 +138,10 @@ export function ReviewView() {
             iconOnly
             aria-label="Refresh"
             title="Refresh"
-            onClick={() => void review.refetch()}
-            disabled={review.isFetching}
+            onClick={() => {
+              for (const query of queries) void query.refetch();
+            }}
+            disabled={queries.some((query) => query.isFetching)}
           >
             <RotateCw />
           </Button>
