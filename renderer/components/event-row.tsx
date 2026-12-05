@@ -22,8 +22,6 @@ export function EventBar({
   event,
   displayDate,
   now = new Date(),
-  calendarColor = true,
-  showCalendar,
   onOpen,
   expanded,
 }: {
@@ -34,17 +32,13 @@ export function EventBar({
   onOpen?: () => void;
   /** Set when details are expanded inline under this bar. */
   expanded?: boolean;
-  /** Tint by the event's Google calendar; otherwise by the Calendar source color. */
-  calendarColor?: boolean;
-  showCalendar?: boolean;
 }) {
   const settings = useSettings().data;
   const openPrep = useOpenMeetingPrep();
   const prepOn = featureOn(settings, "meetingPrep");
   const past = !event.allDay && new Date(event.end) <= now;
   const current = !event.allDay && new Date(event.start) <= now && !past;
-  const color =
-    (calendarColor && event.calendarColor) || sourceColorVar(sourceColor(settings, "calendar"));
+  const color = event.calendarColor || sourceColorVar(sourceColor(settings, "calendar"));
   const continuationLabel =
     displayDate && !event.allDay && new Date(event.start) < parseISODate(displayDate)
       ? new Date(event.end) > parseISODate(addDays(displayDate, 1))
@@ -54,9 +48,7 @@ export function EventBar({
   const timeLabel = continuationLabel ?? compactRange(event);
   const narrowTimeLabel =
     displayDate && !event.allDay ? (continuationLabel ?? formatTimeOfDay(event.start)) : timeLabel;
-  const detail = [event.location, showCalendar ? event.calendarName : null]
-    .filter(Boolean)
-    .join(" · ");
+  const detail = event.location;
 
   function activate() {
     if (onOpen) onOpen();
@@ -178,23 +170,6 @@ export function EventBar({
           ) : null}
         </div>
       </div>
-    </div>
-  );
-}
-
-export function EventRow({
-  event,
-  dot = "source",
-  showCalendar,
-}: {
-  event: CalendarEventItem;
-  /** "calendar" colors the bar by the event's Google calendar instead of the Calendar source. */
-  dot?: "source" | "calendar";
-  showCalendar?: boolean;
-}) {
-  return (
-    <div className="px-2 py-[var(--density-bar-py)]">
-      <EventBar event={event} calendarColor={dot === "calendar"} showCalendar={showCalendar} />
     </div>
   );
 }
