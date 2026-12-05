@@ -149,26 +149,6 @@ export function LicenseUpsellActions({
   );
 }
 
-/** For call sites that want to keep their own layout and just disable a control instead of swapping it out. */
-export function useLicenseGateAction(action: () => void): {
-  run: () => void;
-  blocked: boolean;
-  disabledReason: string | undefined;
-} {
-  const { blocked, status } = useLicenseGate();
-  return {
-    run: () => {
-      if (blocked) {
-        void openSettings("license");
-        return;
-      }
-      action();
-    },
-    blocked,
-    disabledReason: blocked && status ? upsellCopy(status).description : undefined,
-  };
-}
-
 export function LicenseStatusControl() {
   const { data, isError } = useLicenseStatus();
   if (
