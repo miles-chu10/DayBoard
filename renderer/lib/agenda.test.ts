@@ -223,13 +223,15 @@ test("Agenda search finds open, visible tasks with or without accents, regardles
   );
 });
 
-test("Agenda search folds dotted capital I independently of the system locale", ({ mock }) => {
+test("Agenda search handles dotted and dotless I under the Turkish locale", ({ mock }) => {
   const toLocaleLowerCase = String.prototype.toLocaleLowerCase;
   mock.method(String.prototype, "toLocaleLowerCase", function (this: string) {
     return toLocaleLowerCase.call(this, "tr");
   });
   const task = todo({ title: "İstanbul uçuşu" });
   assert.deepEqual(searchAgendaTodos([task], "istanbul"), [task]);
+  const light = todo({ title: "IŞIK" });
+  assert.deepEqual(searchAgendaTodos([light], "ışık"), [light]);
 });
 
 test("Agenda search preserves literal punctuation in tasks and queries", () => {
