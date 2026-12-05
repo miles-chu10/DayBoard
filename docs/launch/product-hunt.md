@@ -1,23 +1,21 @@
 # DayBoard Product Hunt launch plan
 
-Launch DayBoard on Product Hunt once Google has approved the Calendar and Tasks scopes and a clean-Mac dry run passes. Nothing is scheduled. Scheduling, posting and every launch-day email or post need Miles's OK at the time.
+Launch DayBoard on Product Hunt after a clean-Mac dry run passes. Nothing is scheduled. Scheduling, posting and every launch-day email or post need Miles's OK at the time.
 
 Rewritten 2026-11-23. The first version (2026-09-23) predated notarized releases, pricing, the Sunbeam icon and the Gmail change, and several of its Product Hunt rules had gone stale.
 
 ## Where things stand
 
-| Gate                      | State on 2026-11-23                                                                                                                                                 |
+| Gate                      | Current state                                                                                                                                                        |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Signed, notarized build   | Done. Releases are Developer ID signed and notarized, and the site's installer checks both.                                                                         |
 | Purchase path             | Done. DayBoard Pro is a one-time license through Stripe, for up to 3 Macs, with a 14-day refund. Only the AI features are paid.                                     |
 | Free trial                | Done. Every new user gets AI free for 14 days with no card. The clock starts on first AI use, not on install (`shared/license.ts`).                                 |
 | Website and privacy page  | Done. `https://getdayboard.com`, with the privacy policy at `/privacy.html`.                                                                                        |
 | Gmail                     | Done without a restricted scope. Mail uses IMAP and SMTP with an app password, so Google reviews only Calendar and Tasks. See `docs/launch/google-verification.md`. |
-| Google OAuth verification | Done. Google approved the Calendar and Tasks scopes on 2026-12-01, so new users see no unverified-app warning and the 100-user cap no longer applies.               |
+| Google OAuth verification | Done. Google approved the Calendar and Tasks scopes on 2026-12-01.                                                                                                    |
 | Fresh screenshots         | Open. The sidebar and Settings changed in 1.3.13, so gallery captures must be retaken on a Mac with `npm run screenshots`.                                          |
 | Clean-Mac dry run         | Open. Download, open, Google sign-in, first AI use (trial starts), purchase, activation. Run it within a week of the launch date.                                   |
-
-Google verification is the hard gate. A launch that sends a few hundred strangers into an unverified-app warning, with a 100-user cap, wastes a day that cannot easily be repeated.
 
 ## Product Hunt rules
 
@@ -25,7 +23,7 @@ Read from Product Hunt's help pages on 2026-11-23. Recheck them when scheduling.
 
 | Rule                                                                                         | What it means for DayBoard                                               |
 | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| A launch runs 12:01 AM to midnight Pacific and can be scheduled up to 30 days ahead          | Schedule once Google approves. The maker comment goes up at 12:01 AM.    |
+| A launch runs 12:01 AM to midnight Pacific and can be scheduled up to 30 days ahead          | Schedule after the clean-Mac dry run. The maker comment goes up at 12:01 AM. |
 | Makers can launch their own product                                                          | No hunter needed.                                                        |
 | Being featured is an editorial decision; an unfeatured launch still goes live                | The homepage cannot be guaranteed.                                       |
 | Never ask for upvotes, never pay for them, no extra accounts, no giveaways tied to votes     | Emails and posts say "we're live, I'd love your feedback" with the link. |
@@ -89,7 +87,7 @@ It's Mac only for now and there's no iPhone app. What I'd most like to know: wha
 
 | Risk                                  | Mitigation                                                                            |
 | ------------------------------------- | ------------------------------------------------------------------------------------- |
-| Google sign-in warned or capped       | Verification is the hard gate. Do not schedule before approval.                       |
+| Google sign-in warns or fails         | Check Calendar and Tasks sign-in on a clean Mac before scheduling.                    |
 | "Another Electron app" criticism      | Measure launch time and memory on the release build and answer with numbers.          |
 | Confusion about paid plus open source | Plain answer: the source is free under GPL-3.0; the license pays for the AI features. |
 | Launch-day bugs                       | No feature releases in the week before. Keep a patch release path ready.              |
