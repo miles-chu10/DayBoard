@@ -10,7 +10,12 @@ import {
   getAvailableSlots,
   searchAgendaTodos,
 } from "./agenda";
-import { agendaSpanDays, validateAgendaSearch } from "./agenda-search";
+import {
+  agendaSpanDays,
+  previousAgendaSpanStart,
+  validateAgendaSearch,
+  type AgendaSpan,
+} from "./agenda-search";
 import { groupByDay, monthGridDays } from "./day-items";
 import { toISODate } from "./dates";
 import { buildTodos, type Todo } from "./todos";
@@ -84,6 +89,30 @@ test("Agenda route spans include saved relative ranges and retain the week alias
   assert.equal(validateAgendaSearch({ span: "week" }).span, "week");
   assert.equal(validateAgendaSearch({ span: "forever" }).span, undefined);
 });
+
+const previousSpanCases: [AgendaSpan, string, string, number][] = [
+  ["this-week", "2026-12-05", "2026-11-23", 7],
+  ["this-week", "2026-12-06", "2026-11-23", 7],
+  ["this-week", "2026-12-07", "2026-11-30", 7],
+  ["this-month", "2026-12-05", "2026-11-01", 30],
+  ["this-month", "2027-01-15", "2026-12-01", 31],
+  ["this-month", "2026-03-31", "2026-02-01", 28],
+  ["this-month", "2024-03-31", "2024-02-01", 29],
+  ["today", "2026-12-05", "2026-12-04", 1],
+  ["today-tomorrow", "2026-12-05", "2026-12-03", 2],
+  ["next-3-days", "2026-12-05", "2026-12-02", 3],
+  ["week", "2026-12-05", "2026-11-28", 7],
+  ["next-7-days", "2026-12-05", "2026-11-28", 7],
+  ["next-14-days", "2026-12-05", "2026-11-21", 14],
+];
+
+for (const [span, date, expectedStart, expectedDays] of previousSpanCases) {
+  test(`Previous in ${span} from ${date} starts on ${expectedStart}`, () => {
+    const start = previousAgendaSpanStart(span, date);
+    assert.equal(start, expectedStart);
+    assert.equal(agendaSpanDays(span, start), expectedDays);
+  });
+}
 
 function event(overrides: Partial<CalendarEventItem> = {}): CalendarEventItem {
   return {
