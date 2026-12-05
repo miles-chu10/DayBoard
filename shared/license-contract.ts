@@ -12,20 +12,6 @@ export interface LicenseInfo {
   expiresAt: string | null;
 }
 
-export interface ActivateLicenseRequest {
-  licenseKey: string;
-  installationId: string;
-  instanceName: string;
-}
-export interface ValidateLicenseRequest {
-  licenseKey: string;
-  instanceId?: string;
-}
-export interface DeactivateLicenseRequest {
-  licenseKey: string;
-  instanceId: string;
-}
-
 export interface ActivateResult {
   activated: boolean;
   /** True only if this request created a new activation, for safe failed-save compensation. */
@@ -61,12 +47,3 @@ export interface LicenseVerifier {
 export const LICENSE_KEY_PATTERN = /^DAYB_[A-Za-z0-9_-]{43}$/;
 export const INSTALLATION_ID_PATTERN =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
-
-export interface CheckoutStatus {
-  state: "pending" | "ready" | "failed" | "revoked";
-}
-export interface CheckoutClaim {
-  licenseKey: string;
-  /** Present when the service is also emailing the key to the checkout address, or already did. */
-  email?: "pending" | "sent";
-}
