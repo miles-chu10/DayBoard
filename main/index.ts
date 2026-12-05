@@ -63,7 +63,7 @@ const saveBeforeQuit = createSaveQuitGuard({
     });
     return result.response === 1;
   },
-  drain: async () => {
+  flushBeforeDrain: async () => {
     const window = getMainWindow();
     if (window && !window.isDestroyed() && window.isEnabled()) {
       // Don't admit more edits between the renderer's acknowledgement and native quit.
@@ -73,6 +73,8 @@ const saveBeforeQuit = createSaveQuitGuard({
       };
     }
     await flushRendererNoteDrafts();
+  },
+  drain: async () => {
     await pauseAndDrainAppOperations();
     await drainAppWrites();
   },
