@@ -198,6 +198,47 @@ test("checked off today keeps finished to-dos the open lists no longer return", 
   );
 });
 
+test("checked off today goes by the day an item was finished, not its due day", () => {
+  const agenda = buildAgenda({ events: [], todos: [], startDate: "2026-10-20", days: 1, now });
+  const finished = [
+    todo("due-today", { completed: true, completedAt: at(9) }),
+    todo("overdue", { dueDate: "2026-10-18", completed: true, completedAt: at(10) }),
+    todo("undated", { dueDate: null, completed: true, completedAt: at(11) }),
+    todo("done-yesterday", { completed: true, completedAt: at(17, 0, 19) }),
+  ];
+  const line = dayLine(agenda.days[0], now, finishedTodos([], finished));
+  assert.deepEqual(
+    line.done.map((item) => item.key),
+    ["due-today", "overdue", "undated"],
+  );
+});
+
+test("checked off today leaves out lists hidden in Settings", () => {
+  const task = (key: string, listId: string): Todo =>
+    todo(key, {
+      source: "tasks",
+      completed: true,
+      task: {
+        id: key,
+        listId,
+        listTitle: listId,
+        title: key,
+        notes: null,
+        due: "2026-10-20",
+        completed: true,
+        completedAt: null,
+      },
+    });
+  const shown = finishedTodos([], [task("work", "work"), task("home", "home")], {
+    tasks: { work: false },
+    reminders: {},
+  });
+  assert.deepEqual(
+    shown.map((item) => item.key),
+    ["home"],
+  );
+});
+
 test("an instant's local day is not its UTC day", () => {
   const evening = new Date(2026, 11, 4, 23, 30);
   assert.equal(localDateOf(evening.toISOString()), "2026-12-04");

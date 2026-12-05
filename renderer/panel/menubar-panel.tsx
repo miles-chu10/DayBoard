@@ -411,6 +411,7 @@ export function MenuBarPanel() {
           on.tasks ? review.data?.tasks : undefined,
           on.reminders ? review.data?.reminders : undefined,
         ),
+        settings?.lists,
       )
     : [];
   const ask = usePanelAsk(() => ({
@@ -526,6 +527,7 @@ export function MenuBarPanel() {
       queryKeys.calendar,
       queryKeys.mail,
       queryKeys.agenda,
+      queryKeys.review,
       queryKeys.itemLists("tasks"),
       queryKeys.itemLists("reminders"),
     ])
