@@ -6,7 +6,7 @@ and V8 security fixes.
 
 ## New since 1.3.17
 
-These two settings arrived in 1.3.18 but were left out of its notes:
+These two settings arrived in 1.3.18, but its in-app release notes left them out:
 
 - **Choose the language AI writes in.** **Settings → AI → Language → Reply language** is
   **Automatic** by default, or one of 17 languages. Briefings, summaries, triage, suggested
