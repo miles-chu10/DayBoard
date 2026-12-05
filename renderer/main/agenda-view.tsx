@@ -662,7 +662,9 @@ export function AgendaView({
                   return (
                     <SectionCard key={day.date} title={dayHeading(day.date)}>
                       {showOverdue && day.date === overdueDay ? overdueSummary : null}
-                      {entries.length ? <AgendaList entries={entries} {...listProps} /> : null}
+                      {entries.length ? (
+                        <AgendaList entries={entries} displayDate={day.date} {...listProps} />
+                      ) : null}
                       {mailByDay.get(day.date)?.length ? (
                         <MailDigest messages={mailByDay.get(day.date)!}>
                           <ListCard>
@@ -697,7 +699,7 @@ export function AgendaView({
                       ) : null}
                       {earlier.length ? (
                         <Disclosure title="Earlier" count={earlier.length}>
-                          <AgendaList entries={earlier} {...listProps} />
+                          <AgendaList entries={earlier} displayDate={day.date} {...listProps} />
                         </Disclosure>
                       ) : null}
                     </SectionCard>
