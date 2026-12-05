@@ -156,21 +156,27 @@ export function MonthView({
           </div>
         ))}
       </div>
-      <section aria-label={dayHeading(selected)} className="flex flex-col gap-1">
-        <Text as="h3" variant="small-strong" color="secondary" className="px-2">
-          {dayHeading(selected)}
-        </Text>
-        {calendar.isPending && sources.calendar !== false ? (
-          <Text as="p" variant="small" color="secondary" role="status" className="px-2">
-            Loading this month…
+      {picked ? (
+        <section aria-label={dayHeading(selected)} className="flex flex-col gap-1">
+          <Text as="h3" variant="small-strong" color="secondary" className="px-2">
+            {dayHeading(selected)}
           </Text>
-        ) : (
-          <DayRows
-            line={dayLine(picked, now, completed)}
-            empty="Nothing on this day in available sources."
-          />
-        )}
-      </section>
+          {calendar.isPending && sources.calendar !== false ? (
+            <Text as="p" variant="small" color="secondary" role="status" className="px-2">
+              Loading this month…
+            </Text>
+          ) : (
+            <DayRows
+              line={dayLine(picked, now, completed)}
+              empty="Nothing on this day in available sources."
+            />
+          )}
+        </section>
+      ) : (
+        <Text as="p" variant="small" color="secondary" className="px-2 py-1">
+          Select a day
+        </Text>
+      )}
     </section>
   );
 }
