@@ -348,6 +348,18 @@ test("buildAgenda keeps zero-length timed events, such as a Google event that st
   );
 });
 
+test("groupByDay shows the visible tail of long events without including their exclusive end", () => {
+  const allDay = event({ allDay: true, start: "2026-07-14", end: "2026-09-23" });
+  const timed = event({ start: "2026-07-14T09:00:00", end: "2026-09-23T00:00:00" });
+  const dates = ["2026-09-21", "2026-09-22", "2026-09-23"];
+  const grouped = groupByDay([allDay, timed], [], dates);
+
+  assert.deepEqual([...grouped.keys()], dates);
+  assert.deepEqual(grouped.get("2026-09-21"), { allDay: [allDay], timed: [timed], todos: [] });
+  assert.deepEqual(grouped.get("2026-09-22"), { allDay: [allDay], timed: [timed], todos: [] });
+  assert.deepEqual(grouped.get("2026-09-23"), { allDay: [], timed: [], todos: [] });
+});
+
 test("getAvailableSlots ignores zero-length events, which take up no time", () => {
   const slots = getAvailableSlots(
     [event({ id: "point", start: "2026-09-23T10:00:00", end: "2026-09-23T10:00:00" })],
