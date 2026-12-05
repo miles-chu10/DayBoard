@@ -7,6 +7,7 @@ import { isGoogleBusy } from "../../shared/google-errors";
 
 import { SourceHeading } from "../components/source-dot";
 import { formatTimeOfDay } from "../lib/dates";
+import { isRendererDemoMode } from "../lib/demo";
 import { errorMessage, invoke } from "../lib/ipc";
 import { useAccounts, useCalendars, useConnectGoogle, useItemLists } from "../lib/queries";
 import { useSettingsEditor } from "../lib/settings";
@@ -174,6 +175,7 @@ function ListSyncSettings() {
     onError: (error) => toast.error(`Couldn't sync: ${errorMessage(error)}`),
   });
   const config = settings?.listSync;
+  const demo = isRendererDemoMode();
   const choose = (lists: { id: string; title: string }[] | undefined) => [
     { value: "", label: "Choose a list" },
     ...(lists ?? []).map((list) => ({ value: list.id, label: list.title })),
@@ -190,9 +192,17 @@ function ListSyncSettings() {
         </Field>
       ) : (
         <>
-          <Field label="Sync these lists" description={listSyncSummary(status.data)}>
+          <Field
+            label="Sync these lists"
+            description={
+              demo
+                ? "Sync is off in demo mode, so the sample lists never reach your real accounts."
+                : listSyncSummary(status.data)
+            }
+          >
             <Switch
-              checked={config.enabled}
+              checked={config.enabled && !demo}
+              disabled={demo}
               onCheckedChange={(checked) =>
                 edit((draft) => {
                   draft.listSync.enabled = checked;
@@ -227,7 +237,7 @@ function ListSyncSettings() {
               }
             />
           </Field>
-          {config.enabled ? (
+          {config.enabled && !demo ? (
             <Field
               label="Sync now"
               description="Sync also runs every few minutes while DayBoard is open."
