@@ -30,9 +30,14 @@ concurrency:
 
 jobs:
   e2e:
-    name: Playwright Electron E2E (macOS)
+    name: Playwright Electron E2E (macOS) shard ${{ matrix.shard }}/${{ strategy.job-total }}
     if: github.repository == 'miles-chu10/dayboard'
     runs-on: macos-15
+    # Keep one Playwright worker per desktop: specs exercise native focus, menus and shortcuts.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     timeout-minutes: 40
     env:
       # The same public build inputs as the release test step, so the suite builds the same app.
@@ -48,12 +53,12 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci --include=dev
-      - run: npm run test:e2e -- --trace off
+      - run: npm run test:e2e -- --trace off --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Keep failure screenshots
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: macos-e2e-results
+          name: macos-e2e-results-${{ matrix.shard }}
           path: |
             test-results/
             playwright-report/
