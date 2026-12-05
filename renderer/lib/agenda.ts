@@ -331,7 +331,9 @@ function titleTokens(title: string): Set<string> {
   return new Set(
     normalize(title)
       .split(" ")
-      .filter((token) => token.length > 1 && !STOP_WORDS.has(token)),
+      .filter(
+        (token) => (token.length > 1 || /\p{Script=Hangul}/u.test(token)) && !STOP_WORDS.has(token),
+      ),
   );
 }
 

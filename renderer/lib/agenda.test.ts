@@ -416,6 +416,15 @@ test("findTimedTwin offers a same-day timed reminder's time for a Google task", 
   assert.equal(findTimedTwin({ ...twin, dueTime: null, key: "r2" }, [twin]), undefined);
 });
 
+test("findTimedTwin distinguishes titles that differ by a standalone Hangul syllable", () => {
+  const task = todo({ title: "집 청소" });
+  const twin = todo({ key: "twin", source: "reminders", title: "집 청소", dueTime: "13:30" });
+  const other = { ...twin, key: "other", title: "방 청소" };
+
+  assert.equal(findTimedTwin(task, [other]), undefined);
+  assert.equal(findTimedTwin(task, [other, twin]), twin);
+});
+
 test("buildTodos scopes Google task keys by list and provider id", () => {
   const tasks: SourceResult<TaskItem> = {
     state: "ok",
