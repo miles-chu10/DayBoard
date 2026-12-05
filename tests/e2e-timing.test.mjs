@@ -25,8 +25,16 @@ test("Electron timing reporter counts repeated launches and labels missing phase
       test("launches twice", () => {
         const first = startElectronTiming();
         first.launched();
+        first.readyCheckpoint("profileVerificationMs");
+        first.readyCheckpoint("firstWindowMs");
+        first.readyCheckpoint("domContentLoadedMs");
+        first.readyCheckpoint("contentMountedMs");
+        first.readyCheckpoint("postMountFrameMs");
         first.windowReady();
-        first.startTeardown()();
+        const teardown = first.startTeardown();
+        teardown.appClosed();
+        teardown.startProfileRemoval();
+        teardown.finish();
         startElectronTiming();
       });
       test.skip("skipped test", () => startElectronTiming());
@@ -66,6 +74,18 @@ test("Electron timing reporter counts repeated launches and labels missing phase
       assert.equal(summary[phase].medianMs, first[elapsed]);
       assert.equal(summary[phase].p90Ms, first[elapsed]);
     }
+    for (const phases of [summary.readyPhases, summary.teardownPhases]) {
+      for (const [phase, stats] of Object.entries(phases)) {
+        assert.equal(typeof first[phase], "number");
+        assert.equal(second[phase], null);
+        assert.equal(stats.count, 1);
+        assert.equal(stats.totalMs, first[phase]);
+        assert.equal(stats.medianMs, first[phase]);
+        assert.equal(stats.p90Ms, first[phase]);
+      }
+    }
+    assert.equal(Object.keys(summary.readyPhases).length, 5);
+    assert.equal(Object.keys(summary.teardownPhases).length, 2);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

@@ -2,7 +2,22 @@ import { test } from "@playwright/test";
 import type { Reporter, TestCase, TestResult } from "@playwright/test/reporter";
 
 const annotationType = "_dayboard-electron-timing";
-const phases = ["launchMs", "windowReadyMs", "teardownMs"] as const;
+const readyPhases = [
+  "profileVerificationMs",
+  "firstWindowMs",
+  "domContentLoadedMs",
+  "contentMountedMs",
+  "postMountFrameMs",
+] as const;
+const teardownPhases = ["appCloseMs", "profileRemovalMs"] as const;
+const phases = [
+  "launchMs",
+  "windowReadyMs",
+  "teardownMs",
+  ...readyPhases,
+  ...teardownPhases,
+] as const;
+export type ReadyPhase = (typeof readyPhases)[number];
 type Phase = (typeof phases)[number];
 type Timings = Partial<Record<Phase, number>>;
 
@@ -14,6 +29,7 @@ export function startElectronTiming() {
   const timings: Timings = {};
   const started = performance.now();
   let launchedAt = started;
+  let lastReadyCheckpoint = started;
   const record = (phase: Phase, duration: number) => {
     timings[phase] = duration;
     annotation.description = JSON.stringify(timings);
@@ -21,14 +37,33 @@ export function startElectronTiming() {
   return {
     launched() {
       launchedAt = performance.now();
+      lastReadyCheckpoint = launchedAt;
       record("launchMs", launchedAt - started);
+    },
+    readyCheckpoint(phase: ReadyPhase) {
+      const now = performance.now();
+      record(phase, now - lastReadyCheckpoint);
+      lastReadyCheckpoint = now;
     },
     windowReady() {
       record("windowReadyMs", performance.now() - launchedAt);
     },
     startTeardown() {
       const closingAt = performance.now();
-      return () => record("teardownMs", performance.now() - closingAt);
+      let removingAt: number | undefined;
+      return {
+        appClosed() {
+          record("appCloseMs", performance.now() - closingAt);
+        },
+        startProfileRemoval() {
+          removingAt = performance.now();
+        },
+        finish() {
+          const now = performance.now();
+          if (removingAt !== undefined) record("profileRemovalMs", now - removingAt);
+          record("teardownMs", now - closingAt);
+        },
+      };
     },
   };
 }
@@ -103,6 +138,10 @@ export default class ElectronTimingReporter implements Reporter {
         launch: phaseSummary("launchMs"),
         windowReady: phaseSummary("windowReadyMs"),
         teardown: phaseSummary("teardownMs"),
+        readyPhases: Object.fromEntries(readyPhases.map((phase) => [phase, phaseSummary(phase)])),
+        teardownPhases: Object.fromEntries(
+          teardownPhases.map((phase) => [phase, phaseSummary(phase)]),
+        ),
         startupTestTimePct: share(startupMs),
       }),
     );
