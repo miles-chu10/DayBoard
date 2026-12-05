@@ -6,9 +6,9 @@ const read = (name) => readFile(new URL(`../website/${name}`, import.meta.url), 
 
 // Verified against the downloaded release DMG, its GitHub digest and SHA256SUMS.txt.
 const publishedDmg = {
-  version: "1.3.17",
-  bytes: "139,455,615",
-  sha256: "82f0072893f0ae4aeb0b9e9874cf3005c4b8496eeeb68720c61802ed1fbe3b5d",
+  version: "1.3.18",
+  bytes: "139,476,789",
+  sha256: "af09fe766bb1e547906b331657e3fba255b567e82c6e7fd98ec78bab8e2f9550",
 };
 
 const dmgLinks = (text) => [
@@ -36,6 +36,7 @@ const currentVersionCopy = {
     /DayBoard (\d+\.\d+\.\d+) · (?:Limited access · )?Apple silicon/g,
     /What's available in DayBoard (\d+\.\d+\.\d+) and/g,
     /Shipped in DayBoard (\d+\.\d+\.\d+)\./g,
+    /New in (\d+\.\d+\.\d+)/g,
     /DayBoard (\d+\.\d+\.\d+) for Apple silicon/g,
     /DayBoard (\d+\.\d+\.\d+) · [\d.]+ MB/g,
     /"softwareVersion": "(\d+\.\d+\.\d+)"/g,
@@ -46,6 +47,7 @@ const currentVersionCopy = {
     /The latest version is DayBoard (\d+\.\d+\.\d+)\./g,
     /Version (\d+\.\d+\.\d+) · Apple silicon/g,
     /<h2 id="dl-title">DayBoard (\d+\.\d+\.\d+)<\/h2>/g,
+    /<h2>New in (\d+\.\d+\.\d+)<\/h2>/g,
     /releases\/tag\/v([^"]+)"/g,
     /releases\/download\/v([^/]+)\/SHA256SUMS\.txt/g,
   ],
