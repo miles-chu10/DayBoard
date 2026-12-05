@@ -4,6 +4,7 @@ import test from "node:test";
 import type { CalendarEventItem, SourceResult, TaskItem } from "@main/shared-types";
 
 import {
+  agendaDaySections,
   buildAgenda,
   findRelatedTodos,
   findTimedTwin,
@@ -586,4 +587,106 @@ test("groupByDay orders timed events by instant across offsets", () => {
   });
   const day = toISODate(new Date(earlier.start));
   assert.deepEqual(groupByDay([later, earlier], [], [day]).get(day)?.timed, [earlier, later]);
+});
+
+test("agendaDaySections keeps past days inline, preserves today's Earlier disclosure, and excludes ended events from empty", () => {
+  const agenda = buildAgenda({
+    events: [
+      event({
+        id: "past",
+        title: "Team offsite planning",
+        start: "2026-09-20T10:00:00",
+        end: "2026-09-20T12:00:00",
+      }),
+      event({
+        id: "today-ended",
+        title: "Morning standup",
+        start: "2026-09-22T09:30:00",
+        end: "2026-09-22T09:45:00",
+      }),
+      event({
+        id: "today-upcoming",
+        title: "Design review",
+        start: "2026-09-22T11:00:00",
+        end: "2026-09-22T12:00:00",
+      }),
+      event({
+        id: "future",
+        title: "Dentist",
+        start: "2026-09-23T14:00:00",
+        end: "2026-09-23T15:00:00",
+      }),
+    ],
+    todos: [
+      todo({
+        key: "today-timed",
+        source: "reminders",
+        dueDate: "2026-09-22",
+        dueTime: "09:00",
+      }),
+    ],
+    startDate: "2026-09-20",
+    days: 4,
+    now,
+  });
+
+  // Past day with ended event: shown inline (not under Earlier) and not empty.
+  const pastWithEvent = agendaDaySections(agenda.days[0], now);
+  assert.equal(pastWithEvent.empty, false);
+  assert.deepEqual(pastWithEvent.earlier, []);
+  assert.deepEqual(
+    pastWithEvent.active.map((entry) => (entry.kind === "event" ? entry.event.title : "")),
+    ["Team offsite planning"],
+  );
+
+  // Truly empty past day: remains empty.
+  const pastEmpty = agendaDaySections(agenda.days[1], now);
+  assert.equal(pastEmpty.empty, true);
+  assert.deepEqual(pastEmpty.earlier, []);
+  assert.deepEqual(pastEmpty.active, []);
+
+  // Today: ended events go to Earlier; timed reminders and upcoming events stay active.
+  const todayMixed = agendaDaySections(agenda.days[2], now);
+  assert.equal(todayMixed.empty, false);
+  assert.deepEqual(
+    todayMixed.earlier.map((entry) => (entry.kind === "event" ? entry.event.title : "")),
+    ["Morning standup"],
+  );
+  assert.deepEqual(
+    todayMixed.active.map((entry) => (entry.kind === "event" ? entry.event.title : entry.todo.key)),
+    ["today-timed", "Design review"],
+  );
+
+  // Future day: all timed events stay active.
+  const futureDay = agendaDaySections(agenda.days[3], now);
+  assert.equal(futureDay.empty, false);
+  assert.deepEqual(futureDay.earlier, []);
+  assert.deepEqual(
+    futureDay.active.map((entry) => (entry.kind === "event" ? entry.event.title : "")),
+    ["Dentist"],
+  );
+
+  // Today with only ended events: keeps Earlier disclosure and is NOT empty.
+  const lateNow = new Date("2026-09-22T20:00:00");
+  const todayOnlyEnded = buildAgenda({
+    events: [
+      event({
+        id: "today-only",
+        title: "Morning standup",
+        start: "2026-09-22T09:30:00",
+        end: "2026-09-22T09:45:00",
+      }),
+    ],
+    todos: [],
+    startDate: "2026-09-22",
+    days: 1,
+    now: lateNow,
+  });
+  const lateSections = agendaDaySections(todayOnlyEnded.days[0], lateNow);
+  assert.equal(lateSections.empty, false);
+  assert.deepEqual(lateSections.active, []);
+  assert.deepEqual(
+    lateSections.earlier.map((entry) => (entry.kind === "event" ? entry.event.title : "")),
+    ["Morning standup"],
+  );
 });

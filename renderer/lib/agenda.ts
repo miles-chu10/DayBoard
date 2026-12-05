@@ -44,6 +44,32 @@ export interface Agenda {
   undated: Todo[];
 }
 
+export interface AgendaDaySections {
+  /** Timed events that ended earlier today, tucked under "Earlier". */
+  earlier: AgendaEntry[];
+  /** Timed entries shown inline: upcoming/live today, or all timed entries on other days. */
+  active: AgendaEntry[];
+  /** True when the day has no events or to-dos (including ended events). */
+  empty: boolean;
+}
+
+/**
+ * Splits a day's timed items for Agenda and Schedule views. Ended events collapse into
+ * "Earlier" only on today; past dates show their events inline, and ended events still
+ * count as content so the empty-state hint is not shown above them.
+ */
+export function agendaDaySections(day: AgendaDay, now: Date): AgendaDaySections {
+  const isToday = day.date === toISODate(now);
+  const earlier = isToday
+    ? day.timed.filter((entry) => entry.kind === "event" && new Date(entry.event.end) <= now)
+    : [];
+  const active = isToday
+    ? day.timed.filter((entry) => entry.kind !== "event" || new Date(entry.event.end) > now)
+    : day.timed;
+  const empty = !day.allDay.length && !day.timed.length && !day.anytime.length;
+  return { earlier, active, empty };
+}
+
 export interface AvailableSlot {
   /** Local Date objects; each slot has exactly the requested duration. */
   start: Date;
