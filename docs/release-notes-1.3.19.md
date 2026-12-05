@@ -32,11 +32,16 @@ These two settings arrived in 1.3.18, but its in-app release notes left them out
   **Until 1:30 AM** (or **Continues**), as Week already does (#246).
 - **Past days in Schedule show their events.** A past day with ended events lists them instead of
   saying nothing is scheduled (#248).
+- **Refresh in Weekly Review updates everything.** **Refresh** now updates the Overdue count,
+  Slipped items and upcoming events, not only what you finished (#251).
 - **Opening a task's details is lighter.** DayBoard loads calendar availability only when you
   choose **Plan** (#245).
 
 ## Security
 
+- **Google data goes only to the AI provider that runs a request.** If you switch AI provider
+  while the Assistant is answering, its Google Calendar and Google Tasks lookups follow the provider
+  actually answering, and a request prepared for one provider isn't sent to another (#249).
 - **Electron 44.12.1.** Brings Chromium and V8 security fixes and a fix for a possible hang on
   quit on macOS (#228).
 
