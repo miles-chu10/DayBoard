@@ -1,6 +1,6 @@
 import type { CalendarEventItem, Density } from "@main/shared-types";
 
-import { addDays, parseISODate } from "./dates";
+import { addDays, formatTimeOfDay, parseISODate } from "./dates";
 
 // Week grid dimensions in rem.
 export const WEEK_HOUR_HEIGHT = { default: 3, compact: 2.25 };
@@ -27,8 +27,16 @@ export function layoutDay(events: CalendarEventItem[], date: string, density: De
   const hourHeight = WEEK_HOUR_HEIGHT[density];
   const items = events
     .map((event) => {
-      const start = Math.max(new Date(event.start).getTime(), dayStart);
-      const end = Math.min(Math.max(new Date(event.end).getTime(), start + 15 * 60_000), dayEnd);
+      const eventStart = new Date(event.start).getTime();
+      const eventEnd = new Date(event.end).getTime();
+      const start = Math.max(eventStart, dayStart);
+      const end = Math.min(Math.max(eventEnd, start + 15 * 60_000), dayEnd);
+      const continuationLabel =
+        eventStart < dayStart
+          ? eventEnd > dayEnd
+            ? "Continues"
+            : `Until ${formatTimeOfDay(event.end)}`
+          : undefined;
       const top = clockHours(start, dayStart, dayEnd);
       const endHour = clockHours(end, dayStart, dayEnd);
       // An event inside the hour a clock change skips or repeats still gets a visible height.
@@ -36,7 +44,7 @@ export function layoutDay(events: CalendarEventItem[], date: string, density: De
       const y = top * hourHeight;
       const cardHeight = Math.max(height * hourHeight - CARD_GAP, MIN_CARD_HEIGHT);
       const bottom = Math.max(endHour * hourHeight, y + cardHeight);
-      return { event, top, height, cardHeight, y, bottom, lane: 0, lanes: 1 };
+      return { event, continuationLabel, top, height, cardHeight, y, bottom, lane: 0, lanes: 1 };
     })
     .sort((a, b) => a.y - b.y || b.bottom - a.bottom);
   let cluster: typeof items = [];

@@ -68,6 +68,25 @@ test("overnight events are clipped to the day and overlapping ones share the wid
 });
 
 for (const density of ["default", "compact"] as const) {
+  test(`overnight Week cards label the continuation at ${density} density`, () => {
+    const overnight = event("overnight", "2026-06-09T22:00:00-07:00", "2026-06-10T02:00:00-07:00");
+    const midnight = event("midnight", "2026-06-10T00:00:00-07:00", "2026-06-10T03:00:00-07:00");
+    const multiDay = event("multi-day", overnight.start, "2026-06-11T02:00:00-07:00");
+    const [firstDay] = layoutDay([overnight], "2026-06-09", density);
+    const [nextDay] = layoutDay([overnight], "2026-06-10", density);
+    const [startsAtMidnight] = layoutDay([midnight], "2026-06-10", density);
+    const [middleDay] = layoutDay([multiDay], "2026-06-10", density);
+    const endTime = new Date(overnight.end).toLocaleTimeString([], {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+
+    assert.equal(firstDay.continuationLabel, undefined);
+    assert.equal(nextDay.continuationLabel, `Until ${endTime}`);
+    assert.equal(startsAtMidnight.continuationLabel, undefined);
+    assert.equal(middleDay.continuationLabel, "Continues");
+  });
+
   test(`back-to-back 15-minute events have separate lanes at ${density} density`, () => {
     const items = layoutDay(
       [

@@ -758,14 +758,17 @@ function WeekGrid({
                 <div key={hour} className="border-b border-separator/60" style={hourRowStyle} />
               ))}
               {layoutDay(byDay.get(date)!.timed, date, density).map(
-                ({ event, y, height, cardHeight, lane, lanes }) => {
+                ({ event, continuationLabel, y, height, cardHeight, lane, lanes }) => {
                   const past = new Date(event.end) <= now;
+                  const startTime = formatTimeOfDay(event.start);
+                  const timeLabel =
+                    continuationLabel ?? `${startTime} to ${formatTimeOfDay(event.end)}`;
                   return (
                     <button
                       key={eventKey(event)}
                       type="button"
                       onClick={() => onOpen(eventKey(event))}
-                      aria-label={`${event.title}, ${formatTimeOfDay(event.start)} to ${formatTimeOfDay(event.end)}`}
+                      aria-label={`${event.title}, ${timeLabel}`}
                       className="absolute overflow-hidden rounded-md border-l-[3px] px-1.5 py-0.5 text-left text-small leading-[14px] focus-visible:outline-2 focus-visible:outline-accent"
                       style={{
                         top: `${y}rem`,
@@ -780,7 +783,7 @@ function WeekGrid({
                       <span className="block truncate font-medium">{event.title}</span>
                       {height >= 1 ? (
                         <span className="block truncate text-secondary tabular-nums">
-                          {formatTimeOfDay(event.start)}
+                          {continuationLabel ?? startTime}
                         </span>
                       ) : null}
                     </button>
