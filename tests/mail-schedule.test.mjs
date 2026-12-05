@@ -7,13 +7,18 @@ const { createMailSchedule, parseScheduleFile } = await loadTs("main/services/ma
 
 const HOUR = 3_600_000;
 
-function harness({ scope = "google:a", replies = new Set(), failUnsnooze = false } = {}) {
+function harness({
+  scope = "google:a",
+  replies = new Set(),
+  failUnsnooze = false,
+  failHasReply = false,
+} = {}) {
   let now = 1_000_000;
   let stored = null;
   const timers = new Map();
   let nextHandle = 1;
   const events = { changes: 0, due: [], unsnoozed: [] };
-  const state = { scope, failUnsnooze, failWrite: false };
+  const state = { scope, failUnsnooze, failHasReply, failWrite: false };
   const schedule = createMailSchedule({
     read: async () => stored,
     write: async (text) => {
@@ -26,7 +31,10 @@ function harness({ scope = "google:a", replies = new Set(), failUnsnooze = false
       if (state.failUnsnooze) throw new Error("offline");
       events.unsnoozed.push(entry.messageId);
     },
-    hasReply: async (entry) => replies.has(entry.threadId),
+    hasReply: async (entry) => {
+      if (state.failHasReply) throw new Error("offline");
+      return replies.has(entry.threadId);
+    },
     onChange: () => events.changes++,
     onDue: (entry) => events.due.push(`${entry.kind}:${entry.messageId}`),
     timers: {
@@ -250,4 +258,49 @@ test("a failed save after a due check keeps the timers running and is retried", 
   assert.doesNotMatch(h.stored(), /"first"/);
   await h.advance(HOUR);
   assert.deepEqual(h.events.unsnoozed, ["first", "later"]);
+});
+
+test("a due follow-up retries a failed reply check after 60s and clears on recovery", async () => {
+  const replies = new Set();
+  const h = harness({ replies });
+  await h.schedule.start();
+  await h.schedule.add(entry("follow-up", "m-retry", h.now(), h.now() + 1000));
+  await h.advance(1000);
+  assert.deepEqual(h.events.due, ["follow-up:m-retry"]);
+  assert.deepEqual(h.timerWaits(), [HOUR]);
+
+  // Transient Gmail failure on the hourly poll should schedule a 60s retry, not wait another hour.
+  h.state.failHasReply = true;
+  replies.add("t-m-retry");
+  await h.advance(HOUR);
+  assert.equal((await h.schedule.list()).length, 1);
+  assert.deepEqual(h.timerWaits(), [60_000]);
+
+  h.state.failHasReply = false;
+  await h.advance(60_000);
+  assert.deepEqual(await h.schedule.list(), []);
+  assert.deepEqual(h.events.due, ["follow-up:m-retry"]);
+  assert.deepEqual(h.timerWaits(), []);
+});
+
+test("a due follow-up backs off on repeated reply-check errors and returns to hourly polling without re-notifying", async () => {
+  const h = harness();
+  await h.schedule.start();
+  await h.schedule.add(entry("follow-up", "m-backoff", h.now(), h.now() + 1000));
+  await h.advance(1000);
+  assert.deepEqual(h.events.due, ["follow-up:m-backoff"]);
+  assert.deepEqual(h.timerWaits(), [HOUR]);
+
+  h.state.failHasReply = true;
+  await h.advance(HOUR);
+  assert.deepEqual(h.timerWaits(), [60_000]);
+  await h.advance(60_000);
+  assert.deepEqual(h.timerWaits(), [120_000]);
+
+  h.state.failHasReply = false;
+  await h.advance(120_000);
+  const [stillDue] = await h.schedule.list();
+  assert.equal(stillDue.due, true);
+  assert.deepEqual(h.events.due, ["follow-up:m-backoff"]);
+  assert.deepEqual(h.timerWaits(), [HOUR]);
 });
