@@ -93,6 +93,34 @@ test("an end-only edit keeps the original start in the second repeated hour", ()
   }
 });
 
+const repeatedHourEdits = [
+  { field: "end", clock: "01:50", instant: "2026-11-01T09:50:00.000Z" },
+  { field: "start", clock: "01:20", instant: "2026-11-01T09:20:00.000Z" },
+] as const;
+
+for (const { field, clock, instant } of repeatedHourEdits) {
+  test(`an edited ${field} stays in the second repeated hour`, () => {
+    const previousTimezone = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles";
+    try {
+      const item = event({ start: "2026-11-01T09:15:00Z", end: "2026-11-01T09:45:00Z" });
+      const draft = eventDraft(item, { ...eventFields(item), [field]: `2026-11-01T${clock}` });
+      assert.deepEqual(draft, {
+        title: item.title,
+        location: item.location,
+        allDay: false,
+        start: item.start,
+        end: item.end,
+        [field]: instant,
+        timesChanged: true,
+      });
+    } finally {
+      if (previousTimezone === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTimezone;
+    }
+  });
+}
+
 test("an empty title or an end before the start can't be saved", () => {
   const item = event();
   assert.equal(eventDraft(item, { ...eventFields(item), title: " " }), null);

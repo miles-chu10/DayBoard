@@ -31,9 +31,16 @@ export function localDateTimeInput(iso: string): string {
   return new Date(date.getTime() - offset).toISOString().slice(0, 16);
 }
 
-function originalTimedInput(value: string, original?: string): string | undefined {
-  // A datetime-local value cannot distinguish the two occurrences of a repeated hour.
-  return original !== undefined && localDateTimeInput(original) === value ? original : undefined;
+function timedInputWithOriginalOffset(value: string, original?: string): string | undefined {
+  if (original === undefined) return undefined;
+  if (localDateTimeInput(original) === value) return original;
+
+  // Keep the original occurrence if that offset still produces the requested wall time.
+  const date = new Date(value);
+  const offsetDelta = new Date(original).getTimezoneOffset() - date.getTimezoneOffset();
+  if (!offsetDelta) return undefined;
+  const candidate = new Date(date.getTime() + offsetDelta * 60_000).toISOString();
+  return localDateTimeInput(candidate) === value ? candidate : undefined;
 }
 
 /** Google Calendar descriptions are HTML. The editor deliberately offers plain text. */
@@ -90,8 +97,10 @@ export function eventTimesAreValid(
   if (!fields.start || !fields.end) return false;
   if (fields.allDay) return fields.end >= fields.start;
   const timedEvent = original?.allDay === false ? original : undefined;
-  const start = new Date(originalTimedInput(fields.start, timedEvent?.start) ?? fields.start);
-  const end = new Date(originalTimedInput(fields.end, timedEvent?.end) ?? fields.end);
+  const start = new Date(
+    timedInputWithOriginalOffset(fields.start, timedEvent?.start) ?? fields.start,
+  );
+  const end = new Date(timedInputWithOriginalOffset(fields.end, timedEvent?.end) ?? fields.end);
   if (end > start) return true;
   return (
     original != null &&
@@ -141,8 +150,11 @@ export function eventTimeUpdate(
   const timedEvent = original.allDay ? undefined : original;
   return {
     start:
-      originalTimedInput(fields.start, timedEvent?.start) ?? new Date(fields.start).toISOString(),
-    end: originalTimedInput(fields.end, timedEvent?.end) ?? new Date(fields.end).toISOString(),
+      timedInputWithOriginalOffset(fields.start, timedEvent?.start) ??
+      new Date(fields.start).toISOString(),
+    end:
+      timedInputWithOriginalOffset(fields.end, timedEvent?.end) ??
+      new Date(fields.end).toISOString(),
     timesChanged,
   };
 }
