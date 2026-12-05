@@ -1,7 +1,9 @@
 import type { DayboardBridge } from "../shared/bridge-protocol";
-import type { AppSettings } from "../main/shared-types";
+import type { AppSettings, MailScheduleEntry } from "../main/shared-types";
 import { expect, test, type Page } from "@playwright/test";
-import { launchDemo, waitUntilClearOfMidnight } from "./fixtures";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
+import { createTestProfile, launchDemo, waitUntilClearOfMidnight } from "./fixtures";
 
 function sidebarItem(page: Page, title: string) {
   return page
@@ -9,6 +11,55 @@ function sidebarItem(page: Page, title: string) {
     .filter({ has: page.getByText(title, { exact: true }) })
     .first();
 }
+
+test("a due follow-up opens an archived email from Home", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  const profile = await createTestProfile();
+  const now = Date.now();
+  const entry: MailScheduleEntry = {
+    kind: "follow-up",
+    messageId: "m-archived",
+    threadId: "m-archived",
+    from: "Taylor Brooks",
+    fromEmail: "taylor@example.com",
+    subject: "October project handoff",
+    createdAt: now - 4 * 86_400_000,
+    dueAt: now - 86_400_000,
+    due: true,
+  };
+  await writeFile(
+    path.join(profile, "demo-mail-schedule.json"),
+    JSON.stringify({ version: 1, accounts: { demo: [entry] } }),
+  );
+  await writeFile(
+    path.join(profile, "demo-settings.json"),
+    JSON.stringify({ general: { detailView: "sidebar" } }),
+  );
+
+  const { page, errors, close } = await launchDemo(profile);
+  try {
+    await page
+      .getByRole("region", { name: "Needs you" })
+      .getByRole("button", { name: /^Taylor Brooks: October project handoff, No reply in 3 days/ })
+      .click();
+    await expect(sidebarItem(page, "Inbox")).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("button", { name: "Open email from Priya Shah" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open email from Taylor Brooks" })).toHaveCount(
+      0,
+    );
+
+    const detail = page.getByRole("region", { name: "October project handoff details" });
+    try {
+      await expect(detail).toContainText("Could you confirm who is taking over the rollout?");
+    } finally {
+      await page.screenshot({ path: testInfo.outputPath("archived-follow-up.png") });
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
 
 test("Home greets, ranks what needs you, suggests tasks from mail and shows the Agenda", async ({
   playwright: _playwright,

@@ -120,7 +120,6 @@ export function AgendaDetailDialog({
   const toggle = useToggleTodo();
   const agenda = useAgendaState();
   const [date, setDate] = useState(initialDate);
-  const range = useCalendarRange(date, 1);
   const clock = useAgendaClock();
   const plannerNow = clock.getTime() >= now.getTime() ? clock : now;
   const [planning, setPlanning] = useState(false);
@@ -133,6 +132,8 @@ export function AgendaDetailDialog({
   const todoSourceOn = sourceOn(settings, todo.source);
   const mailOn = sourceOn(settings, "mail");
   const calendarOn = sourceOn(settings, "calendar");
+  const canPlan = calendarOn && Boolean(todoRef);
+  const range = useCalendarRange(date, 1, planning && canPlan);
   const assistantOn = featureOn(settings, "assistant");
   const focusKeys = agenda.data?.focusKeys ?? [];
   const groupKeys = linkedGroupKeys(agenda.data?.duplicateLinks, todo.key);
@@ -226,8 +227,7 @@ export function AgendaDetailDialog({
   );
   const selectedEnd = selectedStart ? new Date(selectedStart.getTime() + duration * 60_000) : null;
   const planningAvailable =
-    Boolean(todoRef) &&
-    calendarOn &&
+    canPlan &&
     range.data?.state === "ok" &&
     range.data.coverage?.complete === true &&
     !range.data.refreshError &&
@@ -302,6 +302,12 @@ export function AgendaDetailDialog({
     void navigate({ to: "/assistant", search: { prompt } });
   }
 
+  const planUnavailable = !calendarOn
+    ? "Calendar is turned off in Settings."
+    : !todoRef
+      ? "This task cannot be scheduled because its provider reference is unavailable."
+      : null;
+  const availabilityLoading = canPlan && range.isPending;
   const coverageProblem = range.isError
     ? errorMessage(range.error)
     : range.data?.state !== "ok"
@@ -563,24 +569,27 @@ export function AgendaDetailDialog({
             Plan on calendar
           </Text>
           {!planning ? (
-            <Button size="small" onClick={() => setPlanning(true)} disabled={!planningAvailable}>
+            <Button size="small" onClick={() => setPlanning(true)} disabled={!canPlan}>
               <CalendarPlus />
               Plan
             </Button>
           ) : null}
         </div>
-        {!planning && coverageProblem ? (
+        {!planning && planUnavailable ? (
           <Text variant="small" color="secondary">
-            {coverageProblem}
+            {planUnavailable}
           </Text>
         ) : null}
         {planning ? (
           <>
-            {coverageProblem ? <Callout color="orange">{coverageProblem}</Callout> : null}
-            {!todoRef ? (
-              <Callout color="orange">
-                This task cannot be scheduled because its provider reference is unavailable.
-              </Callout>
+            {planUnavailable ? (
+              <Callout color="orange">{planUnavailable}</Callout>
+            ) : availabilityLoading ? (
+              <Text variant="small" color="secondary" role="status">
+                Loading calendar availability…
+              </Text>
+            ) : coverageProblem ? (
+              <Callout color="orange">{coverageProblem}</Callout>
             ) : null}
             <Field label="Date" orientation="vertical">
               <Input

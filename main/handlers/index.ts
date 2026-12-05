@@ -16,6 +16,7 @@ import { registerLicenseHandlers } from "./license.js";
 import { registerMeetingNotesHandlers } from "./meeting-notes.js";
 import { registerAgentHandlers } from "./agent.js";
 import { registerListSyncHandlers } from "./list-sync.js";
+import { registerNoteDraftHandlers } from "./note-drafts.js";
 import { assertLicenseAccess } from "../services/license/index.js";
 import { copyFeedbackAddress, openFeedbackEmail } from "../services/feedback.js";
 import { setLicenseAccessGuard } from "../platform/ipc.js";
@@ -79,6 +80,7 @@ export function registerHandlers(): void {
   registerMeetingNotesHandlers();
   registerAgentHandlers();
   registerListSyncHandlers();
+  registerNoteDraftHandlers();
 
   logger.info("handlers", "✓ IPC handlers registered");
 }

@@ -51,6 +51,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 /** Events as tinted bars first, then tasks and reminders as checklist rows (KiteTasks layout). */
 export function AgendaList({
   entries,
+  displayDate,
   now,
   focusKeys,
   onOpen,
@@ -60,6 +61,7 @@ export function AgendaList({
   renderExpanded,
 }: {
   entries: AgendaEntry[];
+  displayDate?: string;
   now: Date;
   focusKeys: string[];
   onOpen: (todo: Todo) => void;
@@ -87,6 +89,7 @@ export function AgendaList({
             <Fragment key={key}>
               <EventBar
                 event={event}
+                displayDate={displayDate}
                 now={now}
                 onOpen={onOpenEvent ? () => onOpenEvent(event, key) : undefined}
                 expanded={renderExpanded ? expandedKey === key : undefined}

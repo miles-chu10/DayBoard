@@ -2,7 +2,14 @@ import type { CalendarEventItem } from "@main/shared-types";
 
 import type { Agenda, AgendaDay } from "../lib/agenda";
 import { calendarEventKey } from "../lib/calendar-identity";
-import { formatClock, formatTimeOfDay, parseISODate, relativeDue, toISODate } from "../lib/dates";
+import {
+  formatClock,
+  formatTimeOfDay,
+  localDateOf,
+  parseISODate,
+  relativeDue,
+  toISODate,
+} from "../lib/dates";
 import type { Todo } from "../lib/todos";
 
 export type DayRow =
@@ -42,6 +49,31 @@ export interface DayLine {
 function minutesOf(hhmm: string): number {
   const [hours, minutes] = hhmm.split(":").map(Number);
   return hours * 60 + minutes;
+}
+
+/** List visibility from Settings → Sources: a list set to false is hidden. */
+export interface ListVisibility {
+  tasks: Record<string, boolean>;
+  reminders: Record<string, boolean>;
+}
+
+/**
+ * Finished to-dos for the day line: those in the open lists, then the rest not already there.
+ * The finished history covers every list, so lists hidden in Settings are dropped here, as the
+ * open lists already are.
+ */
+export function finishedTodos(open: Todo[], finished: Todo[], lists?: ListVisibility): Todo[] {
+  const keys = new Set(open.map((todo) => todo.key));
+  const shown = (todo: Todo) => {
+    const listId = todo.task?.listId ?? todo.reminder?.listId;
+    return !listId || (todo.task ? lists?.tasks : lists?.reminders)?.[listId] !== false;
+  };
+  return [...open, ...finished.filter((todo) => !keys.has(todo.key) && shown(todo))];
+}
+
+/** The day a finished to-do belongs to: the local day it was checked off, else its due day. */
+function finishedOn(todo: Todo): string | null {
+  return todo.completedAt ? localDateOf(todo.completedAt) : todo.dueDate;
 }
 
 /** One day as a single line of time. Nothing is capped: the panel scrolls instead. */
@@ -96,7 +128,7 @@ export function dayLine(day: AgendaDay | undefined, now: Date, completed: Todo[]
     date: day.date,
     rows,
     nowIndex: isToday && timed ? before : null,
-    done: completed.filter((todo) => todo.completed && todo.dueDate === day.date),
+    done: completed.filter((todo) => todo.completed && finishedOn(todo) === day.date),
   };
 }
 

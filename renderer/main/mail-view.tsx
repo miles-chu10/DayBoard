@@ -1,5 +1,6 @@
 import { DetailsLayout } from "../components/details-layout";
 import { useEffect, useRef, useState } from "react";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { isTypingTarget, stepRow } from "../lib/shortcuts";
 import { useCompose } from "../components/compose-dialog";
@@ -25,8 +26,9 @@ import { SourceHeading } from "../components/source-dot";
 import { SourceGate } from "../components/source-gate";
 import { HistoryNav } from "../components/history-nav";
 import { WindowActions } from "../components/view-actions";
-import { useMail } from "../lib/queries";
-import { autoTriageOn, featureOn, useSettings } from "../lib/settings";
+import { errorMessage, invoke } from "../lib/ipc";
+import { queryKeys, useMail } from "../lib/queries";
+import { autoTriageOn, featureOn, sourceOn, useSettings } from "../lib/settings";
 import { useAutoTriage, useTriage, type TriageCategory } from "../lib/triage";
 import { contextItemKey } from "../lib/agent-context";
 import { usePublishViewContext } from "../components/shell";
@@ -91,7 +93,16 @@ export function MailView() {
   const countFor = (category: TriageCategory) =>
     messages?.filter((message) => triage.map[message.id]?.category === category).length ?? 0;
   const activeFilter: MailFilter = triageOn ? filter : "all";
-  const selected = messages?.find((message) => message.id === selectedId);
+  const inboxMessage = messages?.find((message) => message.id === selectedId);
+  const fallbackId =
+    selectedId === requestedId && !inboxMessage && !mail.isPending && sourceOn(settings, "mail")
+      ? requestedId
+      : undefined;
+  const fallback = useQuery({
+    queryKey: [...queryKeys.mail, "message", fallbackId],
+    queryFn: fallbackId ? () => invoke<MailItem>("mail:getMessage", { id: fallbackId }) : skipToken,
+  });
+  const selected = inboxMessage ?? fallback.data;
   usePublishViewContext({
     view: "mail",
     title: "Inbox",
@@ -102,6 +113,10 @@ export function MailView() {
     setSelectedId((current) => (current === message.id ? undefined : message.id));
   }
 
+  function closeMail(id: string) {
+    setSelectedId((current) => (current === id ? undefined : current));
+  }
+
   function renderDetail(presentation: "dialog" | "panel") {
     if (!selected) return null;
     return (
@@ -110,7 +125,7 @@ export function MailView() {
         message={selected}
         triage={triageOn ? triage.map[selected.id] : undefined}
         presentation={presentation}
-        onClose={() => setSelectedId(undefined)}
+        onClose={() => closeMail(selected.id)}
         onReply={setReplyTo}
       />
     );
@@ -175,7 +190,16 @@ export function MailView() {
           }
         >
           <div className="flex flex-col gap-[var(--density-page-gap)] px-6 pb-8 pt-1 w-full max-w-5xl mx-auto">
-            <div data-inline-details />
+            <div data-inline-details>
+              {detailView === "inline" && fallbackId ? renderDetail("panel") : null}
+            </div>
+            {fallbackId && fallback.isPending ? (
+              <Status variant="loading">Loading email…</Status>
+            ) : fallbackId && fallback.isError ? (
+              <Callout color="red" role="alert">
+                Couldn't open email: {errorMessage(fallback.error)}
+              </Callout>
+            ) : null}
             <SourceGate query={mail} label="Gmail inbox">
               {(items) => {
                 const filtered =
@@ -239,6 +263,7 @@ export function MailView() {
                               triage={triageOn ? triage.map[message.id] : undefined}
                               onReply={setReplyTo}
                               onOpen={toggleOpen}
+                              onArchive={closeMail}
                               selected={selectedId === message.id}
                               oneLine={settings?.general.mailRows !== "preview"}
                             />

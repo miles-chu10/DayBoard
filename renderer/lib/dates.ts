@@ -6,6 +6,11 @@ export function toISODate(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** The local calendar day of an instant. An ISO instant's first ten characters are its UTC day. */
+export function localDateOf(instant: string): string {
+  return toISODate(new Date(instant));
+}
+
 export function todayISO(): string {
   return toISODate(new Date());
 }
@@ -34,10 +39,6 @@ export function formatTimeOfDay(iso: string): string {
 
 export function shortDate(iso: string): string {
   return parseISODate(iso).toLocaleDateString([], { month: "short", day: "numeric" });
-}
-
-export function longToday(): string {
-  return new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
 }
 
 export function dayHeading(iso: string): string {
@@ -110,12 +111,6 @@ export function eventTimeRange(event: CalendarEventItem): string {
   return event.allDay
     ? "All day"
     : `${formatTimeOfDay(event.start)} – ${formatTimeOfDay(event.end)}`;
-}
-
-export function isEventNow(event: CalendarEventItem): boolean {
-  if (event.allDay) return false;
-  const now = Date.now();
-  return new Date(event.start).getTime() <= now && now < new Date(event.end).getTime();
 }
 
 export function isEventPast(event: CalendarEventItem): boolean {

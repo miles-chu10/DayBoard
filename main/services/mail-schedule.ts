@@ -127,9 +127,11 @@ export function createMailSchedule(deps: {
     timers.clearTimeout(handle);
     handle = undefined;
     if (!running) return;
-    const waiting = list
-      .filter((entry) => !entry.due)
-      .map((entry) => Math.max(entry.dueAt, retries.get(entry)?.at ?? 0));
+    const waiting = list.flatMap((entry) => {
+      const retryAt = retries.get(entry)?.at;
+      if (!entry.due) return [Math.max(entry.dueAt, retryAt ?? 0)];
+      return retryAt === undefined ? [] : [retryAt];
+    });
     const hasDue = list.some((entry) => entry.due);
     if (!waiting.length && !hasDue && !unsaved) return;
     let wait = waiting.length ? Math.min(...waiting) - deps.now() : MAX_WAIT;

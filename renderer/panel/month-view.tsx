@@ -52,6 +52,7 @@ export function MonthView({
     days: MONTH_GRID_DAYS,
     now,
     sources,
+    includeOverdueInDays: true,
   });
   const marks = dayMarks(agenda);
   const picked = agenda.days.find((day) => day.date === selected);

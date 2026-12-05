@@ -42,6 +42,7 @@ import {
   useItemLists,
   useMail,
   useReminders,
+  useReview,
   useTasks,
   useToggleTodo,
 } from "../lib/queries";
@@ -53,7 +54,14 @@ import { useAgendaClock } from "../lib/use-agenda-clock";
 import { panelAiCapture, type CaptureRecordView } from "./capture-panel-state";
 import { chooseTarget, targetOptions } from "./capture-target";
 import { CatchUp } from "./catch-up";
-import { dayLine, matchGroups, overdueLine, weekStrip, type StripDay } from "./day-line";
+import {
+  dayLine,
+  finishedTodos,
+  matchGroups,
+  overdueLine,
+  weekStrip,
+  type StripDay,
+} from "./day-line";
 import { afterRejection } from "./menubar-capture";
 import { MenuBarTasks } from "./menubar-tasks";
 import { MonthView } from "./month-view";
@@ -394,6 +402,18 @@ export function MenuBarPanel() {
     planning.data?.duplicateLinks,
     on,
   );
+  // The open lists leave out finished items, so "Checked off today" reads them from the review.
+  const review = useReview(prefs.completed && (on.tasks || on.reminders));
+  const completed = prefs.completed
+    ? finishedTodos(
+        todos,
+        buildTodos(
+          on.tasks ? review.data?.tasks : undefined,
+          on.reminders ? review.data?.reminders : undefined,
+        ),
+        settings?.lists,
+      )
+    : [];
   const ask = usePanelAsk(() => ({
     todos,
     todosAvailable: tasks.data?.state === "ok" || reminders.data?.state === "ok",
@@ -451,7 +471,7 @@ export function MenuBarPanel() {
   const line = dayLine(
     agenda.days.find((day) => day.date === selected),
     now,
-    prefs.completed ? todos : [],
+    completed,
   );
   const overdue = overdueLine(agenda, now);
   const query = text.trim();
@@ -507,6 +527,7 @@ export function MenuBarPanel() {
       queryKeys.calendar,
       queryKeys.mail,
       queryKeys.agenda,
+      queryKeys.review,
       queryKeys.itemLists("tasks"),
       queryKeys.itemLists("reminders"),
     ])
@@ -751,12 +772,7 @@ export function MenuBarPanel() {
                   </Text>
                 )
               ) : view === "month" ? (
-                <MonthView
-                  todos={todos}
-                  sources={on}
-                  now={now}
-                  completed={prefs.completed ? todos : []}
-                />
+                <MonthView todos={todos} sources={on} now={now} completed={completed} />
               ) : (
                 <>
                   {selected === today ? (

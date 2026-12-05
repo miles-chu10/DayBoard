@@ -54,6 +54,7 @@ export function MailRow({
   triage,
   onReply,
   onOpen,
+  onArchive,
   selected,
   compact,
   oneLine,
@@ -62,6 +63,7 @@ export function MailRow({
   triage?: TriageResult;
   onReply: (message: MailItem) => void;
   onOpen?: (message: MailItem) => void;
+  onArchive?: (id: string) => void;
   selected?: boolean;
   compact?: boolean;
   /** Inbox layout: sender, subject, chip and time on one line; actions replace the time on hover. */
@@ -74,6 +76,7 @@ export function MailRow({
   const archive = useMutation({
     mutationFn: () => invoke("mail:archive", { id: message.id }),
     onSuccess: () => {
+      onArchive?.(message.id);
       queryClient.setQueryData<SourceResult<MailItem>>(queryKeys.mail, (prev) =>
         prev?.state === "ok"
           ? {
