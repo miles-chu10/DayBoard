@@ -238,6 +238,7 @@ Developer ID signing, notarization, merchant verification, and update installati
 
 ## Project documentation
 
+- [Architecture](docs/ARCHITECTURE.md) — desktop components, web services, and release delivery.
 - [Release guide](docs/RELEASE.md) — build modes, configuration, signing, updates, and verification.
 - [Automated releases](docs/AUTOMATED_RELEASES.md) — release workflow setup.
 - [Project plan](docs/EXECPLAN.md) and [handoff](HANDOFF.md) — implementation status and remaining work.
