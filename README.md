@@ -40,10 +40,12 @@ Markdown notes.
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | **Home**                      | Needs you, tasks suggested from mail, meetings and your tasks for today or this week.                                                  |
 | **Agenda**                    | Today or the next 7 days of tasks, reminders, and events, with overdue items, search, source filters, and a daily brief.               |
-| **Calendar**                  | Week and month views, plus editing for event titles, descriptions, times, and locations.                                               |
+| **Calendar**                  | Google Calendar and iCloud Calendars in week and month views, with editing for titles, descriptions, times, and locations.             |
 | **Tasks & Reminders**         | Create, complete, edit, and delete items in their original source. Link duplicates to show them once in the Agenda.                    |
 | **Inbox & Subscriptions**     | Triage, compose and send with an undo window, snooze, follow-up reminders and newsletter management.                                   |
 | **Assistant beside any page** | Open with ⌥⌘J for help with the current item; ⌥⌘K opens a calendar peek in the same pane. Search and continue saved conversations.     |
+| **Menu bar & Quick Capture**  | Today's day line in the menu bar, editable in place; Quick Capture adds a task, reminder or event from any app with a global shortcut. |
+| **Meetings**                  | An Up Next card, optional alerts before meetings, and meeting notes from Granola through its MCP server.                               |
 | **Notes**                     | Local Markdown notes with live preview, searchable with ⌘K. Save an Assistant chat as a note.                                          |
 | **Navigation**                | ⌘K searches items and runs actions; tabs remember separate views. Reorder or hide sidebar entries, and press ? for shortcuts.          |
 | **Memory & activity**         | Manage optional preferences, confirm suggested memories, and inspect local AI usage and MCP tool activity.                             |
@@ -62,7 +64,7 @@ The current packaged app requires **an Apple Silicon Mac running macOS 14 or lat
    it once; your DayBoard data stays in place.
 2. **Connect your sources.** On first launch, a short welcome walks you through signing in with
    Google for Tasks and Calendar, connecting Gmail with an app password from your Google account,
-   and allowing Apple Reminders. Skip anything and do it later
+   and allowing Apple Reminders and iCloud Calendars. Skip anything and do it later
    in **Settings → Sources**; **Help → Welcome to DayBoard…** shows the welcome again.
 3. **Choose your AI provider**, if you want AI features, in the welcome or **Settings → AI**. Each
    AI feature can be turned off.
@@ -95,9 +97,17 @@ the selected occurrence, never the whole series.
 
 ### Optional AI and MCP
 
-AI uses a provider you explicitly select and configure. You can also choose signed-in
-[Claude Code](https://claude.com/claude-code) or [Codex CLI](https://github.com/openai/codex)
-installations as providers. Provider access and AI usage are separate from an app purchase.
+AI uses a provider you explicitly select and configure in **Settings → AI**: a subscription account
+(Claude through [Claude Code](https://claude.com/claude-code), ChatGPT through
+[Codex CLI](https://github.com/openai/codex), Google AI through the Antigravity CLI, or SuperGrok/X
+through xAI's Grok Build CLI), signed in through your browser with no API key, or an API key for
+OpenAI, Anthropic, Google, xAI, Mistral, DeepSeek, Groq, or OpenRouter. Provider access and AI usage
+are separate from an app purchase.
+
+Google Calendar and Google Tasks data is sent only to providers whose terms say they don't train on
+API data: an OpenAI, Anthropic, xAI, Groq, or OpenRouter API key (OpenRouter requests are limited to
+providers that don't collect data). With any other provider, AI features see your iCloud Calendars
+and Apple Reminders but leave Google Calendar and Google Tasks out.
 
 Assistant conversations are saved locally per account, with separate demo history. **New chat** keeps
 the previous conversation; **Import Previous Chat** preserves the conversation retained by an older
@@ -182,8 +192,9 @@ you connect that source.
 | `npm run screenshots`     | Regenerate both screenshot galleries from a disposable demo profile.                 |
 | `npm run package:preview` | Create a local ad-hoc-signed DMG and update ZIP, without notarization or publishing. |
 
-GitHub CI runs formatting, type checking, lint, offline app tests, and separate billing tests on
-pull requests and pushes to `main`. Native app and packaged-build checks run on macOS.
+GitHub CI runs formatting, type checking, lint, offline app tests, a macOS packaging check, and
+separate billing tests on pull requests and pushes to `main`. Pull requests that touch the app also
+run the full Electron E2E suite on macOS. See [GitHub workflows](docs/github-workflows.md).
 
 ### Repository layout
 
@@ -198,6 +209,8 @@ pull requests and pushes to `main`. Native app and packaged-build checks run on 
 | [`tests/`](tests/) and [`e2e/`](e2e/)                           | Offline fixtures and isolated Electron tests.           |
 | [`billing/`](billing/)                                          | Separate Stripe Checkout and license service.           |
 | [`website/`](website/) and [`website-worker/`](website-worker/) | Product site and site hosting.                          |
+| [`support-mail-worker/`](support-mail-worker/)                  | Mail handling for support@getdayboard.com.              |
+| [`scripts/`](scripts/)                                          | Build, packaging, release and screenshot scripts.       |
 | [`brand/`](brand/)                                              | App icon sources and regeneration instructions.         |
 
 ### Demo and test isolation
@@ -221,8 +234,8 @@ This setting is embedded at build time; changing a user's runtime environment do
 Strict official-release packaging rejects community mode.
 
 Configured official builds are free except for AI. **DayBoard Pro** ($5, once) unlocks the AI
-assistant, AI actions, transcription and Quick Capture; tasks, reminders, calendar, mail, linked
-duplicates and settings stay free. AI has a **14-day trial** that starts the first time you use it.
+assistant, AI actions, transcription and Quick Capture's AI parsing; tasks, reminders, calendar,
+mail, linked duplicates, manual Quick Capture and settings stay free. AI has a **14-day trial** that starts the first time you use it.
 License activation is in Settings, with a **30-day offline validation grace period**. Demo and
 unconfigured preview builds do not open the personal license store or make licensing requests.
 **AI model usage is not included in the purchase**: AI runs on your own provider account.
