@@ -113,6 +113,10 @@ export function MailView() {
     setSelectedId((current) => (current === message.id ? undefined : message.id));
   }
 
+  function closeMail(id: string) {
+    setSelectedId((current) => (current === id ? undefined : current));
+  }
+
   function renderDetail(presentation: "dialog" | "panel") {
     if (!selected) return null;
     return (
@@ -121,7 +125,7 @@ export function MailView() {
         message={selected}
         triage={triageOn ? triage.map[selected.id] : undefined}
         presentation={presentation}
-        onClose={() => setSelectedId(undefined)}
+        onClose={() => closeMail(selected.id)}
         onReply={setReplyTo}
       />
     );
@@ -259,6 +263,7 @@ export function MailView() {
                               triage={triageOn ? triage.map[message.id] : undefined}
                               onReply={setReplyTo}
                               onOpen={toggleOpen}
+                              onArchive={closeMail}
                               selected={selectedId === message.id}
                               oneLine={settings?.general.mailRows !== "preview"}
                             />

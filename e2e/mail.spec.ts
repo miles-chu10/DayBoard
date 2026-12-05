@@ -15,6 +15,37 @@ async function openInbox(page: Page) {
   await expect(sidebarItem(page, "Inbox")).toHaveAttribute("aria-current", "page");
 }
 
+test("archiving a Home-opened email from its Inbox row closes the detail", async () => {
+  const profile = await createTestProfile();
+  await writeFile(
+    path.join(profile, "demo-settings.json"),
+    JSON.stringify({ general: { detailView: "sidebar" } }),
+  );
+  const { app, page, close } = await launchDemo(profile);
+  try {
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler("mail:archive");
+      ipcMain.handle("mail:archive", (_event, { id }) => {
+        if (id !== "m6") throw new Error("Expected to archive Sam's email");
+      });
+    });
+
+    await page
+      .getByRole("region", { name: "Needs you" })
+      .getByRole("button", { name: /^Sam Patel: Lunch today\?/ })
+      .click();
+    const detail = page.getByRole("region", { name: "Lunch today? details" });
+    await expect(detail).toContainText("Still good for 12:30?");
+
+    const row = page.getByRole("button", { name: "Open email from Sam Patel" });
+    await row.getByRole("button", { name: "Archive", exact: true }).click();
+    await expect(row).toHaveCount(0);
+    await expect(detail.or(page.getByText("Loading email…", { exact: true }))).toHaveCount(0);
+  } finally {
+    await close();
+  }
+});
+
 test("Inbox shows triage chips and a summary card; E marks done, J and K move", async ({
   playwright: _playwright,
 }, testInfo) => {
