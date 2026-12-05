@@ -84,8 +84,8 @@ dmg:
 electronDownload:
   unsafelyDisableChecksums: false
   checksums:
-    electron-v44.10.0-darwin-arm64.zip: 8e9f6041d3aa62229332b033d0390fd213a9b10cd078163f3f5fe988ee91baf7
-    electron-v44.10.0-mas-arm64.zip: b05139de1e28bb05a449eeb0da1ec6a0c382a503a3af54dec9f5cff2bc1be164
+    electron-v44.12.1-darwin-arm64.zip: 9fa0d6cb2a4472492dc754281a99ea09912c82c8461d48ec668b88d983c14c9c
+    electron-v44.12.1-mas-arm64.zip: 318eb18faf24e6843978eb5ce0b82fce452d3217ce5a4fc4fde3b0cbf49e1851
 # Release feed for electron-updater. Config only: `npm run dist` passes --publish never.
 publish:
   provider: github
