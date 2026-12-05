@@ -40,7 +40,7 @@ import { SourceIcon } from "../components/source-dot";
 import { UpNextCard } from "../components/up-next-card";
 import { ViewActions } from "../components/view-actions";
 import { HistoryNav } from "../components/history-nav";
-import { buildAgenda, searchAgendaTodos } from "../lib/agenda";
+import { agendaDaySections, buildAgenda, searchAgendaTodos } from "../lib/agenda";
 import {
   calendarEventKey,
   identifyCalendarEvents,
@@ -647,13 +647,7 @@ export function AgendaView({
                   ? overdueSummary
                   : null}
                 {agenda.days.map((day) => {
-                  const earlier = day.timed.filter(
-                    (entry) => entry.kind === "event" && new Date(entry.event.end) <= now,
-                  );
-                  const active = day.timed.filter(
-                    (entry) => entry.kind !== "event" || new Date(entry.event.end) > now,
-                  );
-                  const empty = !day.allDay.length && !active.length && !day.anytime.length;
+                  const { earlier, active, empty } = agendaDaySections(day, now);
                   const entries = [
                     ...day.allDay.map(eventEntry),
                     ...active,
