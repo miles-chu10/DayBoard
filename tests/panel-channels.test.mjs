@@ -39,6 +39,7 @@ test("panel allow-list is exactly the reviewed set", () => {
     "reminders:lists",
     "reminders:setCompleted",
     "reminders:update",
+    "review:data",
     "settings:get",
     "tasks:create",
     "tasks:delete",

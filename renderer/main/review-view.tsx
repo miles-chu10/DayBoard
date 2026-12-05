@@ -12,7 +12,7 @@ import { WindowActions } from "../components/view-actions";
 import { useAITask } from "../lib/ai";
 import { mayShareGoogleData } from "../lib/google-data";
 import { REVIEW_SYSTEM, buildWeeklyReviewPrompt } from "../lib/ai-prompts";
-import { formatTimeOfDay, shortDate, todayISO } from "../lib/dates";
+import { formatTimeOfDay, localDateOf, shortDate, todayISO } from "../lib/dates";
 import { useCalendar, useReminders, useReview, useTasks } from "../lib/queries";
 import { featureOn, useSettings } from "../lib/settings";
 import { readStored, writeStored } from "../lib/storage";
@@ -128,7 +128,7 @@ export function ReviewView() {
       viewportClassName="[&>div]:block!"
       title="Weekly Review"
       subtitle={
-        data ? `${shortDate(data.since.slice(0, 10))} – ${shortDate(today)}` : "Past 7 days"
+        data ? `${shortDate(localDateOf(data.since))} – ${shortDate(today)}` : "Past 7 days"
       }
       actions={
         <>
@@ -179,7 +179,7 @@ export function ReviewView() {
               <>
                 {stored && !ai.isRunning ? (
                   <Text variant="small" color="tertiary">
-                    {`${shortDate(stored.generatedAt.slice(0, 10))}, ${formatTimeOfDay(stored.generatedAt)}`}
+                    {`${shortDate(localDateOf(stored.generatedAt))}, ${formatTimeOfDay(stored.generatedAt)}`}
                   </Text>
                 ) : null}
                 {ai.isRunning ? (
@@ -236,7 +236,7 @@ export function ReviewView() {
                   </div>
                   {todo.completedAt ? (
                     <Text variant="small" color="tertiary" className="shrink-0 tabular-nums">
-                      {shortDate(todo.completedAt.slice(0, 10))}
+                      {shortDate(localDateOf(todo.completedAt))}
                     </Text>
                   ) : null}
                 </div>

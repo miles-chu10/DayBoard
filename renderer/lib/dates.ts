@@ -6,6 +6,11 @@ export function toISODate(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** The local calendar day of an instant. An ISO instant's first ten characters are its UTC day. */
+export function localDateOf(instant: string): string {
+  return toISODate(new Date(instant));
+}
+
 export function todayISO(): string {
   return toISODate(new Date());
 }
