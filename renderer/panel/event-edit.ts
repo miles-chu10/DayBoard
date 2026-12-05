@@ -37,14 +37,23 @@ export function eventFields(event: CalendarEventItem): EventFields {
 
 /** The update for an event's edited fields, or null while the title or times can't be saved. */
 export function eventDraft(event: CalendarEventItem, fields: EventFields): EventDraft | null {
-  if (!fields.title.trim() || !eventTimesAreValid(fields)) return null;
+  if (!fields.title.trim() || !eventTimesAreValid(fields, event)) return null;
+  const timesChanged = eventTimesChanged(event, fields);
   return {
     title: fields.title.trim(),
     location: fields.location,
     allDay: fields.allDay,
-    start: fields.allDay ? fields.start : dateTimeInputToIso(fields.start),
-    end: fields.allDay ? nextCalendarDate(fields.end) : dateTimeInputToIso(fields.end),
-    timesChanged: eventTimesChanged(event, fields),
+    start: !timesChanged
+      ? event.start
+      : fields.allDay
+        ? fields.start
+        : dateTimeInputToIso(fields.start),
+    end: !timesChanged
+      ? event.end
+      : fields.allDay
+        ? nextCalendarDate(fields.end)
+        : dateTimeInputToIso(fields.end),
+    timesChanged,
   };
 }
 

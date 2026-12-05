@@ -1,4 +1,5 @@
 import type { RequestUsage } from "../shared/ai-usage.js";
+import type { AILanguage } from "../shared/ai-language.js";
 
 // Types shared by the backend handlers and the renderer (renderer imports these type-only).
 
@@ -98,6 +99,8 @@ export interface AppSettings {
     undoSendSeconds: UndoSendSeconds;
     /** Default for "Remind me if no reply". */
     followUpDays: number;
+    /** Where tasks made from an email (suggested tasks, Add task) are saved. */
+    tasksTo: EmailTaskTarget;
   };
   calendar: {
     range: CalendarRange;
@@ -164,11 +167,15 @@ export interface AppSettings {
     assistantPermission: AssistantPermission;
     /** Saved preferences go into Assistant and reply-draft prompts, and edits to drafts teach new ones. */
     memory: boolean;
+    /** Language every AI reply is written in (shared/ai-language.ts); "" leaves it to the model. */
+    replyLanguage: AILanguage;
     features: Record<AIFeature, boolean>;
   };
   /** Quick Capture panel, menu-bar Agenda and meeting helpers. */
   system: SystemSettings;
 }
+
+export type EmailTaskTarget = "tasks" | "reminders";
 
 export type NotifyMinutesBefore = 1 | 2 | 5 | 10;
 export type UndoSendSeconds = 0 | 5 | 10 | 20 | 30;

@@ -25,14 +25,14 @@ Variables:
 | `APPLE_API_KEY_ID` | Notarization API key ID                 |
 | `APPLE_API_ISSUER` | Notarization team API issuer UUID       |
 
-Tag releases build with licensing on (`DAYBOARD_LICENSE=on`). The workflow itself sets the live license service `https://api.getdayboard.com`, the live product `prod_VZ5SiyzDZ4ASHs` and the `live` environment; they are not repository variables. AI is behind DayBoard Pro with a 14-day trial and everything else stays free; see "Launch: licensing on" in `RELEASE.md`. Checkout and Google waitlist restrictions are unchanged. Signing and release approvals still apply to every beta. This automation does not create Stripe products, deploy the billing backend or website, merge the app PR or upload existing unsigned previews.
+Tag releases build with licensing on (`DAYBOARD_LICENSE=on`). The workflow itself sets the live license service `https://api.getdayboard.com`, the live product `prod_VZ5SiyzDZ4ASHs` and the `live` environment; they are not repository variables. AI is behind DayBoard Pro with a 14-day trial and everything else stays free; see "Launch: licensing on" in `RELEASE.md`. Signing and release approvals still apply to every beta. This automation does not create Stripe products, deploy the billing backend or website, merge the app PR or upload existing unsigned previews.
 
 ## Release process
 
 1. Merge and review the app version on `main`; update `package.json` and its lockfile version together.
 2. Push a matching `v…` tag on that commit. The tag is the explicit release trigger.
 3. CI runs typecheck, formatting, lint, app/native/billing tests and credential-free Electron E2E.
-4. CI builds with the approved app configuration, forces Developer ID signing, and notarizes and staples both the app and the signed DMG. Because stapling changes the DMG, it regenerates the DMG blockmap and update metadata before checksumming the final assets. It verifies the app, the copies inside both download formats, and the DMG's signature, stapled ticket and Gatekeeper assessment. Packaged demo tests run before upload.
+4. CI builds with the approved app configuration, forces Developer ID signing, and notarizes and staples both the app and the signed DMG. Because stapling changes the DMG, it regenerates the DMG blockmap and update metadata before checksumming the final assets. It verifies the app, the copies inside both download formats, and the DMG's signature, stapled ticket and Gatekeeper assessment, and reads the Electron fuses back from each of those three apps. Packaged demo tests run before upload.
 5. A separate publishing job without Apple/Google credentials verifies file hashes, uploads all downloads into a draft release, and publishes it only after uploads finish. Missing configuration, signing/notarization failures or failing checks produce **no public release**. There is no unsigned fallback.
 
 Published releases are immutable to this workflow: reruns refuse to replace them. A failed upload can resume only the workflow-created draft with the same source SHA; unrelated/manual drafts are preserved. Keep older assets available for installed users' updates.

@@ -7,6 +7,7 @@ import type { MailItem, SourceResult } from "@main/shared-types";
 
 import { formatMailDate } from "../lib/dates";
 import { errorMessage, invoke, openExternal } from "../lib/ipc";
+import { useAddEmailTask } from "../lib/email-task";
 import { queryKeys, useAccounts } from "../lib/queries";
 import { TRIAGE_LABEL, type TriageResult } from "../lib/triage";
 import { DetailPanel } from "./detail-panel";
@@ -72,18 +73,7 @@ export function MailDetail({
     onError: (error) => toast.error(`Couldn't archive: ${errorMessage(error)}`),
   });
 
-  const addTask = useMutation({
-    mutationFn: (title: string) =>
-      invoke("tasks:create", {
-        title,
-        notes: `From email: ${message.subject}\n${gmailUrl}`,
-      }),
-    onSuccess: (_data, title) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks });
-      toast.success(`Added “${title}” to Google Tasks`);
-    },
-    onError: (error) => toast.error(`Couldn't add task: ${errorMessage(error)}`),
-  });
+  const addTask = useAddEmailTask();
 
   const [snoozeOpen, setSnoozeOpen] = useState(false);
 
@@ -115,22 +105,29 @@ export function MailDetail({
   }, []);
 
   const content = (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
       {triage ? (
         <section
           aria-label="Summary"
-          className="flex items-start gap-3 rounded-xl border border-separator bg-well px-3 py-2.5"
+          className="flex flex-col gap-2.5 rounded-xl border border-separator bg-well px-3 py-2.5 @[20rem]:flex-row @[20rem]:items-start @[20rem]:gap-3"
         >
-          <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <Text variant="strong">{badge?.label}</Text>
-            {triage.reason ? (
-              <Text color="secondary" className="break-words">
-                {triage.reason}
-              </Text>
-            ) : null}
+          <div className="flex min-w-0 flex-1 items-start gap-2.5 @[20rem]:gap-3">
+            <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <Text variant="strong">{badge?.label}</Text>
+              {triage.reason ? (
+                <Text color="secondary" className="break-words">
+                  {triage.reason}
+                </Text>
+              ) : null}
+            </div>
           </div>
-          <Button size="small" disabled={archive.isPending} onClick={() => archive.mutate()}>
+          <Button
+            size="small"
+            className="shrink-0 self-start"
+            disabled={archive.isPending}
+            onClick={() => archive.mutate()}
+          >
             Mark done
             <Kbd>E</Kbd>
           </Button>
@@ -178,7 +175,12 @@ export function MailDetail({
             size="small"
             variant="transparent"
             disabled={addTask.isPending || addTask.isSuccess}
-            onClick={() => addTask.mutate(triage.task)}
+            onClick={() =>
+              addTask.mutate({
+                title: triage.task,
+                notes: `From email: ${message.subject}\n${gmailUrl}`,
+              })
+            }
           >
             <ListPlus />
             Add task

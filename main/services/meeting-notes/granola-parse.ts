@@ -1,5 +1,6 @@
-// Reads Granola's MCP tool output (list_meetings / get_meetings), which is text with XML-like
-// <meeting> elements. Built from the tools' public output shape; tolerant of extra attributes.
+// Reads Granola's MCP tool output (list_meetings / search_meetings / get_meetings), which is text
+// with XML-like <meeting> elements. Built from the tools' public output shape; tolerant of extra
+// attributes.
 
 export interface GranolaMeeting {
   id: string;
@@ -38,6 +39,8 @@ function httpsUrl(value: string | undefined): string | null {
 }
 
 export function parseGranolaMeetings(text: string): GranolaMeeting[] {
+  // search_meetings gives links once, as url_template on <meetings_data>, not per meeting.
+  const template = attributes(/<meetings_data\s([^>]*)>/.exec(text)?.[1] ?? "").url_template;
   const meetings: GranolaMeeting[] = [];
   for (const match of text.matchAll(/<meeting\s([^>]*)>/g)) {
     const attrs = attributes(match[1]);
@@ -46,10 +49,15 @@ export function parseGranolaMeetings(text: string): GranolaMeeting[] {
       id: attrs.id,
       title: attrs.title ?? "",
       meetingAt: attrs.meeting_at ?? null,
-      url: httpsUrl(attrs.url),
+      url: httpsUrl(attrs.url ?? template?.replace("{id}", attrs.id)),
     });
   }
   return meetings;
+}
+
+/** search_meetings pages its results; a list with more pages may miss the meeting. */
+export function granolaHasMore(text: string): boolean {
+  return attributes(/<pagination\s([^>]*)>/.exec(text)?.[1] ?? "").has_more === "true";
 }
 
 /** The summary of one meeting in get_meetings output, or that meeting's text without tags. */

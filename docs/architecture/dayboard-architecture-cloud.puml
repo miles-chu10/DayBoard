@@ -1,0 +1,37 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+title DayBoard web services and release delivery
+
+Person(user, "Visitor / Mac user")
+System_Ext(stripe, "Stripe", "Hosted checkout and payment events")
+System_Ext(resend, "Resend", "Delivery for license and update emails")
+System_Ext(supportInbox, "Support inbox", "Receives forwarded feedback")
+System_Ext(feedbackRoutine, "Claude feedback routine", "Labels support mail and drafts a reply; never sends it")
+System_Ext(actions, "GitHub Actions", "Builds, signs, notarizes and verifies macOS packages")
+System_Ext(releases, "GitHub Releases", "Verified DMG, update ZIP and release metadata")
+
+System_Boundary(dayboard, "DayBoard") {
+  Container(site, "Product website", "Cloudflare Worker & static assets", "Serves website/ as-is through website-worker/")
+  Container(desktop, "DayBoard desktop", "Electron app", "Includes the license client and updater; see desktop diagram")
+  Container(billing, "Billing & licensing", "Cloudflare Worker · billing/", "Checkout and receipts, license activation and validation, optional usage check-ins and update subscriptions")
+  ContainerDb(d1, "Billing database", "Cloudflare D1", "Orders, licenses, activations, subscriptions and delivery state")
+  Container(support, "Support mail", "Cloudflare Email Routing Worker", "Forwards inbound feedback before optionally starting triage")
+}
+
+Rel_D(user, site, "Browses the site")
+Rel_D(user, desktop, "Uses the app")
+Rel(site, billing, "Links to checkout")
+Rel(site, releases, "Links to DMG downloads")
+Rel(desktop, billing, "Activates and validates licenses; optionally checks in", "HTTPS")
+Rel(desktop, releases, "Checks for and downloads in-app updates", "electron-updater")
+Rel_D(actions, releases, "Publishes verified artifacts")
+Rel_D(billing, d1, "Reads and writes")
+BiRel_D(billing, stripe, "Checkout sessions and payment webhooks", "HTTPS")
+Rel_D(billing, resend, "Sends license and update emails", "HTTPS")
+Rel(desktop, support, "Send Feedback opens an addressed draft", "User sends email")
+Rel_D(support, supportInbox, "Forwards email")
+Rel_D(support, feedbackRoutine, "Triggers triage for human mail", "HTTPS")
+
+@enduml

@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { Notification } from "electron";
 
+import { languagePrompt } from "../../shared/ai-language.js";
 import { describeCapture, parseCaptureTarget, type ItemDraft } from "../../shared/capture.js";
 import {
   createCalendarEvent,
@@ -51,8 +52,10 @@ const service = createCaptureService({
   getSettings,
   getAccounts: getAccountsStatus,
   assertAiAccess,
-  complete: (system, prompt) =>
-    completeCapture((signal) => runCompletion({ system, prompt, signal })),
+  complete: async (system, prompt) => {
+    const withLanguage = system + languagePrompt((await getSettings()).ai.replyLanguage);
+    return completeCapture((signal) => runCompletion({ system: withLanguage, prompt, signal }));
+  },
   create: {
     task: (draft, listId) =>
       createTask({ ...draftInput(draft), due: draft.date || undefined, listId }),

@@ -1,6 +1,11 @@
-import type { CalendarEventItem } from "@main/shared-types";
+import type { CalendarEventItem, Density } from "@main/shared-types";
 
 import { addDays, parseISODate } from "./dates";
+
+// Week grid dimensions in rem.
+export const WEEK_HOUR_HEIGHT = { default: 3, compact: 2.25 };
+const MIN_CARD_HEIGHT = 1.25;
+const CARD_GAP = 0.125;
 
 /** Hours on the clock face since local midnight of `dayStart`, which a DST change can't shift. */
 function clockHours(time: number, dayStart: number, dayEnd: number): number {
@@ -14,18 +19,26 @@ function clockHours(time: number, dayStart: number, dayEnd: number): number {
  * Places a day's timed events on the 24 hour-rows of the week grid, overlapping ones side by
  * side (greedy lanes per overlapping cluster). `top` and `height` are in hour-rows, read from
  * the clock rather than elapsed time, so events line up with the hour labels on the days
- * clocks change.
+ * clocks change. Lanes also account for the minimum rendered card height.
  */
-export function layoutDay(events: CalendarEventItem[], date: string) {
+export function layoutDay(events: CalendarEventItem[], date: string, density: Density = "default") {
   const dayStart = parseISODate(date).getTime();
   const dayEnd = parseISODate(addDays(date, 1)).getTime();
+  const hourHeight = WEEK_HOUR_HEIGHT[density];
   const items = events
     .map((event) => {
       const start = Math.max(new Date(event.start).getTime(), dayStart);
       const end = Math.min(Math.max(new Date(event.end).getTime(), start + 15 * 60_000), dayEnd);
-      return { event, start, end, lane: 0, lanes: 1 };
+      const top = clockHours(start, dayStart, dayEnd);
+      const endHour = clockHours(end, dayStart, dayEnd);
+      // An event inside the hour a clock change skips or repeats still gets a visible height.
+      const height = Math.min(Math.max(endHour - top, 0.25), 24 - top);
+      const y = top * hourHeight;
+      const cardHeight = Math.max(height * hourHeight - CARD_GAP, MIN_CARD_HEIGHT);
+      const bottom = Math.max(endHour * hourHeight, y + cardHeight);
+      return { event, top, height, cardHeight, y, bottom, lane: 0, lanes: 1 };
     })
-    .sort((a, b) => a.start - b.start || b.end - a.end);
+    .sort((a, b) => a.y - b.y || b.bottom - a.bottom);
   let cluster: typeof items = [];
   let clusterEnd = 0;
   const flush = () => {
@@ -34,19 +47,14 @@ export function layoutDay(events: CalendarEventItem[], date: string) {
     cluster = [];
   };
   for (const item of items) {
-    if (cluster.length && item.start >= clusterEnd) flush();
+    if (cluster.length && item.y >= clusterEnd) flush();
     const taken = new Set(
-      cluster.filter((other) => other.end > item.start).map((other) => other.lane),
+      cluster.filter((other) => other.bottom > item.y).map((other) => other.lane),
     );
     while (taken.has(item.lane)) item.lane++;
     cluster.push(item);
-    clusterEnd = Math.max(clusterEnd, item.end);
+    clusterEnd = Math.max(clusterEnd, item.bottom);
   }
   flush();
-  return items.map((item) => {
-    const top = clockHours(item.start, dayStart, dayEnd);
-    // An event inside the hour a clock change skips or repeats still gets a visible height.
-    const height = Math.max(clockHours(item.end, dayStart, dayEnd) - top, 0.25);
-    return { ...item, top, height: Math.min(height, 24 - top) };
-  });
+  return items;
 }

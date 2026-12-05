@@ -1,10 +1,33 @@
 # GitHub workflows
 
-`CI` runs the offline test suite on pushes to `main`, pull requests, and manual
-dispatch. It uses Node 24 and `npm ci --ignore-scripts`; native provider calls are
-replaced by disposable test fixtures. Glaze's SDK and native app are supplied by the
-local host, so formatting, lint, type-check, build, and live UI verification still
-run locally with `npm run format` and `npm run verify`.
+| Workflow               | File                | Runs on                                                                 |
+| ---------------------- | ------------------- | ----------------------------------------------------------------------- |
+| `CI`                   | `ci.yml`            | Pushes to `main`, pull requests, manual dispatch                        |
+| `macOS E2E`            | `macos-e2e.yml`     | Pull requests that touch app, test or build files; manual dispatch      |
+| `Signed macOS release` | `macos-release.yml` | Pushed `v*` tags (each tag needs Miles's approval)                      |
+| `Signed macOS beta`    | `macos-beta.yml`    | Manual dispatch only                                                    |
+| `Codex review`         | `codex-review.yml`  | Non-draft, same-repository pull requests by trusted collaborators       |
+| `Claude Code`          | `claude.yml`        | `@claude` in an issue, comment or review by the owner or a collaborator |
+
+`CI` has three jobs, all with Node 24 and no account credentials:
+
+- **Offline tests** (Ubuntu): `npm ci --include=dev --ignore-scripts`, then `format:check`,
+  `typecheck`, `lint` and `npm test`. Offline fixtures replace Electron and providers.
+- **Beta app, DMG and ZIP configuration** (macOS 15): `npm run test:packaging` with a synthetic
+  client, checking that existing build artifacts are left untouched. It retries only when a GitHub
+  download answers 5xx.
+- **Offline Stripe license service tests** (Ubuntu): `billing/` typecheck and tests.
+
+`macOS E2E` runs the full Playwright Electron suite (`npm run test:e2e`) on the same macOS 15 image
+as the release workflow's test step, without its environment or secrets, so macOS-only timing
+failures show up before a tag. It runs when a pull request changes `main/`, `renderer/`, `shared/`,
+`electron/`, `native/`, `e2e/`, the HTML entry points, `package.json`, the lockfile or the Vite and
+Playwright configs.
+
+`Signed macOS release` and `Signed macOS beta` build, sign, notarize and verify the app; see
+[`AUTOMATED_RELEASES.md`](AUTOMATED_RELEASES.md) and [`RELEASE.md`](RELEASE.md). The beta workflow
+is an updates-off, licensing-off signing dry run that uploads a workflow artifact and publishes
+nothing.
 
 `Codex review` reviews non-draft, same-repository pull requests by trusted
 collaborators. It reads the diff with the base branch's prompt and instructions,
@@ -19,3 +42,6 @@ key is configured. Reviews consume the selected OpenAI project's API usage.
 Disable new reviews by setting the variable to `false`.
 
 Reference: [official Codex GitHub Action guidance](https://developers.openai.com/codex/github-action).
+
+`Claude Code` answers `@claude` mentions in issues, issue and PR comments and PR reviews. Because
+the repository is public, only the owner, members and collaborators can start it.

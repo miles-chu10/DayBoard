@@ -196,6 +196,35 @@ test("calendar editing validates exclusive all-day bounds and preserves the exac
   assert.equal(state.broadcasts.at(-1).payload.source, "calendar");
 });
 
+test("calendar editing accepts unchanged equal Google times, but rejects invalid time changes", async () => {
+  const state = fixture();
+  const invoke = await harness(state);
+  const edit = {
+    calendarId: "work",
+    eventId: "instant-1",
+    title: "New title",
+    location: "Room 3",
+    start: "2026-10-02T10:00:00-07:00",
+    end: "2026-10-02T17:00:00Z",
+    allDay: false,
+    timeZone: "America/Los_Angeles",
+    timesChanged: false,
+  };
+  const result = await invoke("calendar:update", edit);
+  assert.equal(result.title, "New title");
+  assert.deepEqual(state.calls, [["event:update", { ...edit, description: undefined }]]);
+  for (const invalid of [
+    { timesChanged: true },
+    { end: "2026-10-02T16:59:00Z", timesChanged: true },
+    { end: "2026-10-02T16:59:00Z" },
+    { calendarId: "apple:home" },
+    { allDay: true, start: "2026-10-02", end: "2026-10-02" },
+  ]) {
+    await assert.rejects(invoke("calendar:update", { ...edit, ...invalid }), /must be after/);
+  }
+  assert.equal(state.calls.length, 1);
+});
+
 test("scope and demo guards prevent all provider writes", async () => {
   const state = fixture();
   const invoke = await harness(state);

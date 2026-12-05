@@ -1349,6 +1349,29 @@ p {
   font-size: 1.2rem;
 }
 
+.guide-contents {
+  width: 100%;
+  max-width: 900px;
+  padding: 20px;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: var(--paper-raised);
+}
+
+.guide-contents ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 4px 20px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-contents a {
+  display: block;
+  padding: 6px 0;
+}
+
 .prose {
   display: grid;
   gap: 18px;
@@ -1436,6 +1459,11 @@ p {
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
   gap: 56px;
   align-items: start;
+}
+
+/* Primary actions lead both the visual layout and the document's reading/Tab order. */
+.action-layout {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
 }
 
 .aside-card {
@@ -1658,10 +1686,6 @@ p {
   .aside-card {
     position: static;
   }
-  /* The buy and download cards come right under the page intro, ahead of the long text. */
-  .aside-card.is-action {
-    order: -1;
-  }
   .grid-3,
   .split,
   .roadmap-grid {
@@ -1683,6 +1707,9 @@ p {
 }
 
 @media (max-width: 720px) {
+  .action-head {
+    padding: 36px 0 28px;
+  }
   body {
     font-size: 16px;
   }

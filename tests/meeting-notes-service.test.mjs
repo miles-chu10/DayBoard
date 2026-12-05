@@ -84,6 +84,59 @@ test("records Granola fingerprints only for list_meetings plus get_meetings", as
   assert.deepEqual((await service.notesStatus()).provider, { id: "server-1", name: "Granola" });
 });
 
+test("recognizes Granola servers that offer search_meetings instead of list_meetings", async () => {
+  const { service } = harness();
+  await service.recordFingerprint(granolaServer(), ["search_meetings"]);
+  assert.equal((await service.notesStatus()).provider, null);
+  await service.recordFingerprint(granolaServer(), ["search_meetings", "get_meetings"]);
+  assert.deepEqual((await service.notesStatus()).provider, { id: "server-1", name: "Granola" });
+});
+
+const SEARCH = (hasMore) =>
+  `<pagination has_more="${hasMore}" total_count="1" /><meetings_data count="1" url_template="https://notes.granola.ai/d/{id}?utm_source=mcp"><meeting id="${ROADMAP}" title="Roadmap" meeting_at="2026-10-20T09:02:00.000-07:00"></meeting></meetings_data>`;
+
+async function searchOnly() {
+  const h = harness();
+  h.state.responses.search_meetings = { text: SEARCH(false), isError: false, truncated: false };
+  await h.service.recordFingerprint(granolaServer(), ["search_meetings", "get_meetings"]);
+  return h;
+}
+
+test("finds and imports notes through search_meetings when list_meetings is missing", async () => {
+  const { service, state } = await searchOnly();
+  const found = await service.findNotes(event);
+  assert.equal(found.match?.id, ROADMAP);
+  assert.deepEqual(state.calls[0], [
+    "server-1",
+    "search_meetings",
+    { from_date: "2026-10-20", to_date: "2026-10-20", limit: 100 },
+  ]);
+  const record = await service.importNotes({
+    selection: found.selection,
+    providerMeetingId: ROADMAP,
+  });
+  assert.match(record.text, /Draft the launch email/);
+  assert.equal(record.providerUrl, `https://notes.granola.ai/d/${ROADMAP}?utm_source=mcp`);
+});
+
+test("a paged search_meetings list never offers an incomplete match", async () => {
+  const { service, state, files } = await searchOnly();
+  state.responses.search_meetings.text = SEARCH(true);
+  await assert.rejects(service.findNotes(event), /incomplete meeting list/);
+  assert.equal(files.has("notes.json"), false);
+});
+
+test("a server that later shows list_meetings goes back to list_meetings", async () => {
+  const { service, state } = await searchOnly();
+  await service.recordFingerprint(granolaServer(), [
+    "list_meetings",
+    "search_meetings",
+    "get_meetings",
+  ]);
+  await service.findNotes(event);
+  assert.equal(state.calls[0][1], "list_meetings");
+});
+
 test("ignores a fingerprint after the server's command or URL changes", async () => {
   const { service, state } = await ready();
   state.servers = [granolaServer({ args: ["-y", "mcp-remote", "https://elsewhere.example/mcp"] })];

@@ -2,12 +2,13 @@ import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Field, FieldSet, Status, Switch, toast } from "@renderer/ui";
 import { cn } from "@renderer/ui/utils";
-import type { ListSyncStatus, SourceColor } from "@main/shared-types";
+import type { EmailTaskTarget, ListSyncStatus, SourceColor } from "@main/shared-types";
 import { isGoogleBusy } from "../../shared/google-errors";
 
 import { SourceHeading } from "../components/source-dot";
 import { formatTimeOfDay } from "../lib/dates";
 import { isRendererDemoMode } from "../lib/demo";
+import { EMAIL_TASK_TARGET_LABEL } from "../lib/email-task";
 import { errorMessage, invoke } from "../lib/ipc";
 import { useAccounts, useCalendars, useConnectGoogle, useItemLists } from "../lib/queries";
 import { useSettingsEditor } from "../lib/settings";
@@ -294,6 +295,26 @@ export function SourcesTab() {
             <Status variant="loading">Loading…</Status>
           </Field>
         )}
+        {settings ? (
+          <Field
+            label="Tasks from email go to"
+            description="Where suggested tasks and Add task from an email are saved."
+          >
+            <SettingSelect
+              label="Tasks from email go to"
+              value={settings.mail.tasksTo}
+              options={(["tasks", "reminders"] as const).map((value) => ({
+                value,
+                label: EMAIL_TASK_TARGET_LABEL[value],
+              }))}
+              onChange={(value) =>
+                edit((draft) => {
+                  draft.mail.tasksTo = value as EmailTaskTarget;
+                })
+              }
+            />
+          </Field>
+        ) : null}
       </FieldSet>
 
       <GoogleSettings status={accounts.data?.google} />

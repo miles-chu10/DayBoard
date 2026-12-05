@@ -36,8 +36,10 @@ export function MonthView({
   completed: Todo[];
 }) {
   const today = toISODate(now);
-  const [selected, setSelected] = useState(today);
-  const [month, setMonth] = useState(() => monthOf(today));
+  const [pickedDate, setPickedDate] = useState<string | null>(null);
+  const [browsedMonth, setBrowsedMonth] = useState<string | null>(null);
+  const selected = pickedDate ?? today;
+  const month = browsedMonth ?? monthOf(selected);
   const grid = monthGrid(month);
   const calendar = useCalendarRange(grid.start, MONTH_GRID_DAYS);
   const events: CalendarEventItem[] = identifyCalendarEvents(
@@ -53,10 +55,10 @@ export function MonthView({
   });
   const marks = dayMarks(agenda);
   const picked = agenda.days.find((day) => day.date === selected);
-  const go = (delta: number) => setMonth(shiftMonth(month, delta));
+  const go = (delta: number) => setBrowsedMonth(shiftMonth(month, delta));
   const pick = (date: string) => {
-    setSelected(date);
-    if (monthOf(date) !== month) setMonth(monthOf(date));
+    setPickedDate(date === today ? null : date);
+    setBrowsedMonth(null);
   };
 
   return (

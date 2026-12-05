@@ -4,15 +4,18 @@ Standalone macOS Electron app (GPL-3.0-only): Google Tasks, Gmail, Google Calend
 
 ## Structure
 
-- `main/` — Electron main process (Node). `index.ts` entry, `handlers/` IPC handlers, `services/` Google, Reminders, AI, MCP, licensing and settings; `window.ts` owns window lifecycle.
+- `main/` — Electron main process (Node). `index.ts` entry, `handlers/` IPC handlers, `services/` Google, Gmail (IMAP), Reminders, iCloud Calendars, AI, MCP, meeting notes, licensing and settings; `window.ts` owns the main and settings windows, `update-window.ts` the update window, and `system-panels/` the menu-bar panel, Quick Capture hotkey, tray and notifications.
 - `main/platform/` — Glaze-compatible platform layer over Electron (`app`, `ipcMain.handle/handleStream/broadcast`, async `safeStorage`, `reminders`, `logger`, OAuth token store). See its `README.md`.
 - `electron/preload.ts` — the only preload. Exposes `window.dayboard` (typed in `renderer/types/dayboard-bridge.d.ts`) via `contextBridge`; never expose `ipcRenderer` or Node APIs.
 - `shared/` — code used by main, preload, and renderer. `bridge-protocol.ts` defines the IPC wire protocol.
-- `renderer/` — React 19, TanStack Router/Query, Tailwind 4. Windows: `main-window.html` → `renderer/main`, `settings-window.html` → `renderer/settings`.
-- `tests/` — Node test runner suites (`*.test.mjs`) that bundle backend modules with esbuild; `renderer/lib/agenda.test.ts` runs under tsx. `e2e/` — Playwright Electron specs.
+- `renderer/` — React 19, TanStack Router/Query, Tailwind 4. Windows: `main-window.html` → `renderer/main`, `settings-window.html` → `renderer/settings`, `panel-window.html` → `renderer/panel` (menu bar and Quick Capture), `update-window.html` → `renderer/update`.
+- `native/reminders-helper/` — Swift EventKit helper for Apple Reminders and iCloud Calendars.
+- `tests/` — Node test runner suites (`*.test.mjs`) that bundle backend modules with esbuild; the renderer `*.test.ts` files listed in `npm test` run under tsx. `e2e/` — Playwright Electron specs.
 - `resources/bin/` — build output of the Swift Reminders helper (gitignored), shipped as `Contents/Resources/bin`.
 - `build/` — electron-builder resources (`entitlements.mac.plist`). `electron-builder.yml` — packaging config.
 - `billing/` — separately deployed Cloudflare Worker + D1 for Stripe Checkout, payment fulfillment and license activation. Its dependencies and credentials never ship in the Mac app.
+- `website/` + `website-worker/` — getdayboard.com and the Worker that serves it. `support-mail-worker/` — Email Routing Worker for support@getdayboard.com.
+- `scripts/` — build, packaging, signing/release, fuse and screenshot scripts.
 
 Path aliases (`electron.vite.config.ts`, `tsconfig.*.json`): `@main/*` → `main/*`, `@renderer/*` → `renderer/*`, `@shared/*` → `shared/*`.
 
