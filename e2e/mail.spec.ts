@@ -251,3 +251,31 @@ test("Inbox rows setting With preview keeps the three-line rows", async ({
     await demo.close();
   }
 });
+
+test("Mail side panel stacks the summary action below the reason instead of squeezing it", async () => {
+  const profile = await createTestProfile();
+  await writeFile(
+    path.join(profile, "demo-settings.json"),
+    JSON.stringify({ general: { detailView: "sidebar" } }),
+  );
+  const demo = await launchDemo(profile);
+  try {
+    const page = demo.page;
+    await openInbox(page);
+    await page.getByRole("button", { name: "Open email from Priya Shah", exact: true }).click();
+    const panel = page.getByRole("complementary", { name: "Email details" });
+    const summary = panel.getByRole("region", { name: "Summary" });
+    const reason = summary.getByText("Final-copy decision requested", { exact: true });
+    const markDone = summary.getByRole("button", { name: /Mark done/ });
+    await expect(reason).toBeVisible();
+    await expect(markDone).toBeVisible();
+
+    const reasonBox = (await reason.boundingBox())!;
+    const buttonBox = (await markDone.boundingBox())!;
+    expect(reasonBox.width).toBeGreaterThanOrEqual(150);
+    expect(buttonBox.y).toBeGreaterThanOrEqual(reasonBox.y + reasonBox.height - 2);
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});

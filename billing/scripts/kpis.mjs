@@ -202,8 +202,18 @@ export function summarizeMoney(sessions, refunds) {
     if (s.payment_status === "paid") row.paid += 1;
     bySource.set(source, row);
   }
+  // The optional "How did you find DayBoard?" answer on paid checkouts; skipped counts as "no answer".
+  const foundVia = new Map();
+  for (const s of paid) {
+    const answer =
+      s.custom_fields?.find((f) => f.key === "foundvia")?.dropdown?.value || "no answer";
+    foundVia.set(answer, (foundVia.get(answer) ?? 0) + 1);
+  }
   return {
     by_source: [...bySource.values()].sort((a, b) => b.paid - a.paid || b.checkouts - a.checkouts),
+    found_via: [...foundVia]
+      .map(([answer, paid]) => ({ answer, paid }))
+      .sort((a, b) => b.paid - a.paid || a.answer.localeCompare(b.answer)),
     checkouts_started: sessions.length,
     paid_sales: paid.length,
     gross_usd: round2(gross),
@@ -375,6 +385,13 @@ export function toMarkdown(k) {
         `| Clicked from | Checkouts | Paid |`,
         `|---|---:|---:|`,
         ...m.by_source.map((r) => `| ${r.source} | ${r.checkouts} | ${r.paid} |`),
+      );
+    if (m.found_via.length)
+      out.push(
+        ``,
+        `| Found DayBoard via | Paid |`,
+        `|---|---:|`,
+        ...m.found_via.map((r) => `| ${r.answer} | ${r.paid} |`),
       );
     if (m.truncated)
       out.push(`- Only the most recent ${STRIPE_PAGE_LIMIT * 100} records were read.`);

@@ -682,7 +682,7 @@ function WeekGrid({
         ))}
       </div>
       {hasTop ? (
-        <div className="grid shrink-0 grid-cols-[3.5rem_repeat(7,minmax(0,1fr))] overflow-y-hidden border-b border-separator pr-3 [scrollbar-gutter:stable]">
+        <div className="grid max-h-40 shrink-0 grid-cols-[3.5rem_repeat(7,minmax(0,1fr))] overflow-y-auto border-b border-separator pr-3 [scrollbar-gutter:stable]">
           <Text variant="small" color="tertiary" className="whitespace-nowrap px-1 py-1 text-right">
             All day
           </Text>
