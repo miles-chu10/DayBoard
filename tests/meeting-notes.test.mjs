@@ -169,3 +169,26 @@ test("notes cannot close the fence in the follow-ups prompt", () => {
   assert.equal(lines.filter((line) => line === "# End current snapshot").length, 1);
   assert.equal(lines.at(-1).startsWith("Return ["), true);
 });
+
+// Shaped like search_meetings output: links come from url_template, results are paged.
+const SEARCH = `<pagination has_more="false" total_count="1" completion_status="complete" />
+
+<meetings_data from="Oct 20, 2026" to="Oct 20, 2026" count="1" url_template="https://notes.granola.ai/d/{id}?utm_source=mcp">
+<meeting id="not_abcdefgh123456" title="Roadmap" meeting_at="2026-10-20T09:02:00-07:00" created_at="2026-10-20T09:02:00-07:00">
+<folders />
+</meeting>
+</meetings_data>`;
+
+test("fills search_meetings links from url_template and reads paging", () => {
+  assert.deepEqual(granola.parseGranolaMeetings(SEARCH), [
+    {
+      id: "not_abcdefgh123456",
+      title: "Roadmap",
+      meetingAt: "2026-10-20T09:02:00-07:00",
+      url: "https://notes.granola.ai/d/not_abcdefgh123456?utm_source=mcp",
+    },
+  ]);
+  assert.equal(granola.granolaHasMore(SEARCH), false);
+  assert.equal(granola.granolaHasMore(SEARCH.replace('has_more="false"', 'has_more="true"')), true);
+  assert.equal(granola.granolaHasMore(LIST), false);
+});

@@ -447,40 +447,45 @@ Independent review (2026-10-20): local Codex review of exact `cc4e473..1f87dc7`,
 - After the fixes: `npm test` renderer 63/63 and backend 530/530; lint, typecheck and
   `format:check` exit 0; panel e2e 13/13.
 
-Platform feature matrix (2026-10-20, updated 2026-11-04). Standalone: #44 merged as `5489bbb` and
-shipped in beta.12, beta.13 and beta.15; the installed DayBoard is now beta.15. Glaze: draft PR #45
-(base `glaze`, head `2d106e0`) is parked and was never applied, so the published Glaze app has
-none of it.
+Platform feature matrix (refreshed 2026-12-01 from the repo, release notes and project records;
+earlier versions of this table are in git history). Columns are separate claims: a shared source
+file is not proof that a host has the feature, and a published release is not proof that anyone
+clicked through it.
 
-| Feature · platform                   | Source                                   | Automated tests                                                                                                                               | Native visual                                                                                                                                                                            |
-| ------------------------------------ | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Quick Capture · standalone           | yes                                      | unit tests (capture, hotkey, shortcuts, wiring); panel e2e 12/12; full suite 529 backend + 63 renderer, e2e 39 passed / 1 skipped (`a96c70c`) | partial on `cf890ac`: hotkey, display, Esc, click-away, submit and conflict message passed; full-screen click-away blocked; first keystrokes: one cause fixed in #48, by-hand check open |
-| Quick Capture · Glaze                | yes, on Glaze's backend                  | 65 renderer / 372 backend unit tests at `2d106e0` (PR #45 CI); Playwright renderer e2e since `7e9ea34`, not run in CI                         | not run (#45 parked)                                                                                                                                                                     |
-| Menu-bar Agenda · standalone         | yes                                      | tray-anchor ×3, placement and today-items units; e2e open, Esc on a fresh panel, Open DayBoard, design rules                                  | placement failed on `cf890ac`, fixed in `609350d`; Esc fixed in `db10cdb`; re-check reported in the 10-22 demo QA, evidence not in the repo; tray activation open                        |
-| Menu-bar Agenda · Glaze              | yes, with the click-bounds and Esc fixes | placement units; `tests/tray-anchor.test.mjs` (since `e89801d`, extended in `f83d106`)                                                        | not run (#45 parked)                                                                                                                                                                     |
-| Up Next and alerts · standalone      | yes                                      | meetings and alerts units; 2 e2e                                                                                                              | card and switch passed; notifications not run                                                                                                                                            |
-| Up Next and alerts · Glaze           | yes                                      | units                                                                                                                                         | not run (#45 parked)                                                                                                                                                                     |
-| Meeting Notes (Granola) · standalone | yes                                      | 2 unit files; no e2e                                                                                                                          | not run (needs a real Granola server)                                                                                                                                                    |
-| Meeting Notes (Granola) · Glaze      | yes                                      | 2 unit files                                                                                                                                  | not run (#45 parked)                                                                                                                                                                     |
+Standalone is on `1.3.17` (tag `v1.3.17` at `c64ab8d`). Glaze is frozen at the published 1.2.6
+(`glaze` branch `8645628`) by Miles's 2026-10-28 decision; draft PR #45 (Glaze port of #44 and #42,
+head `2d106e0`) is parked and is now about 3,900 lines behind `main` in the panel code alone
+(#150, #164 and #170 rebuilt the menu bar after it).
 
-Glaze ports: #45's branch has each one, and none is merged into `glaze` or applied, because #45 is
-parked:
+| Feature · host                               | Source                                                      | Automated tests                                                                                   | Native acceptance (real Mac)                                                                                                       | Installed                                      | Published                                     |
+| -------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------- |
+| Quick Capture · standalone                   | yes                                                         | capture state, target, hotkey, shortcut and wiring units; `e2e/system-panels.spec.ts` in macOS CI | 14/14 on the ad-hoc demo QA build `01bb084` (2026-10-22). Not re-run on a signed release; first-keystroke check by hand still open | 1.3.15 on Miles's Mac (last record 2026-11-28) | since beta.12                                 |
+| Quick Capture · Glaze                        | only on #45's branch                                        | #45 CI at `2d106e0` (2026-10-28)                                                                  | never run                                                                                                                          | no                                             | no (1.2.6 has the in-app capture dialog only) |
+| Menu bar day line · standalone               | yes (#150, #164, #170)                                      | day-line, todo-edit, event-edit, task-groups, month-grid units; system-panels e2e in macOS CI     | not recorded for the day line on a signed release; real-account writes from the panel untested                                     | 1.3.15 on Miles's Mac (last record 2026-11-28) | since 1.3.11                                  |
+| Menu bar · Glaze                             | only the pre-#150 panel, on #45's branch                    | placement and tray-anchor units on #45                                                            | never run; whether Glaze's tray click passes the icon bounds is unproven                                                           | no                                             | no                                            |
+| Meeting Notes (Granola) · standalone         | yes; `search_meetings` support added 2026-12-01 (see below) | parser, matcher and service units; post-meeting notes e2e with a synthetic provider               | never run against Granola's real server                                                                                            | 1.3.15 on Miles's Mac (last record 2026-11-28) | since beta.12 (`list_meetings` only)          |
+| Meeting Notes · Glaze                        | only on #45's branch                                        | units on #45                                                                                      | never run                                                                                                                          | no                                             | no                                            |
+| Model + effective effort labels · standalone | yes (#42, #155)                                             | `shared/ai-effort` and model-choice units; `e2e/composer.spec.ts`                                 | 2026-10-20 screenshots with a scripted CLI, not a signed-in provider; the #155 popover not checked on the Mac by a session         | 1.3.15 on Miles's Mac (last record 2026-11-28) | since beta.12; popover since 1.3.9            |
+| Model + effort labels · Glaze                | effort picker yes; last-reply model identity only on #45    | Glaze 1.2.6 units                                                                                 | 1.2.6 About check only (2026-10-30)                                                                                                | yes (1.2.6)                                    | 1.2.6 without last-reply identity             |
 
-- #44's design fixes from `ba10a95` (ported in `7e9ea34`) and the inset focus ring from `0e41eb8`
-  (`renderer/panel/menubar-panel.tsx:158` on #45's branch, since `402bcd6`)
-- `tests/tray-anchor.test.mjs` (added in `e89801d`, extended in `f83d106` and `35e82be`)
-- #42's final effort and model identity (`eaa7762`)
-- renderer e2e coverage (`7e9ea34`)
+Meeting Notes and Granola's real server: Granola's MCP docs
+(https://docs.granola.ai/help-center/sharing/integrations/mcp, read 2026-12-01) say `list_meetings`
+is not shown to Claude, ChatGPT, Cursor and similar assistants, which get `search_meetings` and
+`get_meetings` instead. A Granola connection checked on 2026-12-01 offered `search_meetings`,
+`get_meetings` and no `list_meetings`; its `search_meetings` output gives links once as
+`url_template` and pages results with `<pagination has_more>`. Releases up to 1.3.17 recognize a
+Granola server only when it offers `list_meetings`, so a server that offers only `search_meetings`
+is not detected. Since 2026-12-01 DayBoard accepts either; it prefers `list_meetings`, refuses a
+paged (incomplete) list as before, and fills the Open in Granola link from `url_template`.
 
-Proven platform differences:
+Known host limitation, standalone: Granola's hosted server needs an OAuth sign-in that DayBoard's
+HTTP MCP connection does not do. The user-facing alternative, already in Settings → MCP, is to add
+it as a command that bridges to it (for example `npx -y mcp-remote https://mcp.granola.ai/mcp`).
+Building MCP OAuth into DayBoard would remove that step; it is not started.
 
-- Glaze applies updates itself, so there is no updater quit path to preserve.
-- REA cannot see Glaze's window and IPC surface.
-
-None of #45's native acceptance checks have run. They need publishing into Glaze's runtime, which
-replaces the installed app, and #45 is parked, so they are not planned unless Miles un-parks Glaze
-parity. Still unproven: whether Glaze's tray click passes the icon's bounds, and how its panels
-behave over full-screen apps and across Spaces.
+Glaze: published 1.2.6 has none of Quick Capture's panel, the menu bar or Meeting Notes. None of
+them is proven unsupported by Glaze's host; they are unfinished ports, parked by the freeze. Glaze
+applies its own updates, so there is no updater quit path to preserve there.
 
 No canonical app or profile was touched. Full report, with permission evidence, screenshots and
 logs:

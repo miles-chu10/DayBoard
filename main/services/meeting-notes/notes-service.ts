@@ -5,7 +5,12 @@
 import { createHash } from "node:crypto";
 
 import type { McpServerConfig } from "../../shared-types.js";
-import { parseGranolaMeetings, parseGranolaNotes, type GranolaMeeting } from "./granola-parse.js";
+import {
+  granolaHasMore,
+  parseGranolaMeetings,
+  parseGranolaNotes,
+  type GranolaMeeting,
+} from "./granola-parse.js";
 import { matchMeeting } from "./match.js";
 
 export interface NotesRecord {
@@ -54,7 +59,12 @@ interface Selection {
   expires: number;
 }
 
-const GRANOLA_TOOLS = ["list_meetings", "get_meetings"];
+// Granola shows list_meetings to some clients and search_meetings to others; get_meetings is in both.
+function granolaTools(tools: string[]): { granola: boolean; searchOnly: boolean } {
+  const list = tools.includes("list_meetings");
+  const granola = tools.includes("get_meetings") && (list || tools.includes("search_meetings"));
+  return { granola, searchOnly: granola && !list };
+}
 const MAX_OUTPUT = 60_000;
 const MAX_RECORDS = 200;
 const SELECTION_MS = 10 * 60_000;
@@ -95,18 +105,20 @@ export function createNotesService(deps: NotesDeps) {
     }
   }
 
-  async function granolaHashes(): Promise<string[]> {
-    const value = await readJson<{ granola?: unknown }>("providers.json", {});
-    return Array.isArray(value.granola)
-      ? value.granola.filter((hash): hash is string => typeof hash === "string")
-      : [];
+  async function providerHashes(): Promise<{ granola: Set<string>; search: Set<string> }> {
+    const value = await readJson<{ granola?: unknown; search?: unknown }>("providers.json", {});
+    const strings = (list: unknown) =>
+      new Set(
+        Array.isArray(list) ? list.filter((hash): hash is string => typeof hash === "string") : [],
+      );
+    return { granola: strings(value.granola), search: strings(value.search) };
   }
 
   async function provider(): Promise<McpServerConfig | null> {
     if (deps.isDemoMode()) return null;
-    const hashes = new Set(await granolaHashes());
+    const { granola } = await providerHashes();
     return (
-      (await deps.enabledServers()).find((server) => hashes.has(serverConfigHash(server))) ?? null
+      (await deps.enabledServers()).find((server) => granola.has(serverConfigHash(server))) ?? null
     );
   }
 
@@ -119,12 +131,20 @@ export function createNotesService(deps: NotesDeps) {
     return serial(async () => {
       if (deps.isDemoMode()) return;
       const hash = serverConfigHash(server);
-      const hashes = new Set(await granolaHashes());
-      const isGranola = GRANOLA_TOOLS.every((tool) => tools.includes(tool));
-      if (isGranola === hashes.has(hash)) return;
-      if (isGranola) hashes.add(hash);
-      else hashes.delete(hash);
-      await deps.writeFile("providers.json", JSON.stringify({ granola: [...hashes] }));
+      const { granola, search } = await providerHashes();
+      const found = granolaTools(tools);
+      if (found.granola === granola.has(hash) && found.searchOnly === search.has(hash)) return;
+      for (const [set, on] of [
+        [granola, found.granola],
+        [search, found.searchOnly],
+      ] as const) {
+        if (on) set.add(hash);
+        else set.delete(hash);
+      }
+      await deps.writeFile(
+        "providers.json",
+        JSON.stringify({ granola: [...granola], search: [...search] }),
+      );
     });
   }
 
@@ -145,8 +165,7 @@ export function createNotesService(deps: NotesDeps) {
       const result = await deps.testServer(server);
       if (!result.ok) continue;
       await recordFingerprint(server, result.tools);
-      if (GRANOLA_TOOLS.every((tool) => result.tools.includes(tool)))
-        found.push({ id: server.id, name: server.name });
+      if (granolaTools(result.tools).granola) found.push({ id: server.id, name: server.name });
     }
     return { found };
   }
@@ -166,17 +185,23 @@ export function createNotesService(deps: NotesDeps) {
     const scope = await deps.currentScope();
     const server = await provider();
     if (!server) throw new Error("Set up a Granola MCP server in Settings → MCP first.");
-    const listed = await deps.callTool(
-      server,
-      "list_meetings",
-      {
-        time_range: "custom",
-        custom_start: localDate(event.start),
-        custom_end: localDate(event.end),
-      },
-      { maxOutput: MAX_OUTPUT },
-    );
-    if (listed.truncated)
+    const from = localDate(event.start);
+    const to = localDate(event.end);
+    const searchOnly = (await providerHashes()).search.has(serverConfigHash(server));
+    const listed = searchOnly
+      ? await deps.callTool(
+          server,
+          "search_meetings",
+          { from_date: from, to_date: to, limit: 100 },
+          { maxOutput: MAX_OUTPUT },
+        )
+      : await deps.callTool(
+          server,
+          "list_meetings",
+          { time_range: "custom", custom_start: from, custom_end: to },
+          { maxOutput: MAX_OUTPUT },
+        );
+    if (listed.truncated || (!listed.isError && granolaHasMore(listed.text)))
       throw new Error(
         "Granola returned an incomplete meeting list. Open Granola to find the meeting.",
       );
