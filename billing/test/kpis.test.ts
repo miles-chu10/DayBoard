@@ -74,6 +74,9 @@ function fakeFetch(db: LocalDb, calls: string[]) {
               payment_status: "paid",
               amount_total: 500,
               metadata: { order_id: "o1", source: "download-page" },
+              custom_fields: [
+                { key: "foundvia", type: "dropdown", dropdown: { value: "youtube" } },
+              ],
             },
             { id: "cs_2", payment_status: "unpaid", amount_total: 500, metadata: {} },
           ],
@@ -140,6 +143,8 @@ test("collects every section with read-only calls", async () => {
       { source: "download-page", checkouts: 1, paid: 1 },
       { source: "untagged", checkouts: 1, paid: 0 },
     ]);
+    // Only paid checkouts count, so the unpaid session's missing answer is left out.
+    assert.deepEqual(k.money.found_via, [{ answer: "youtube", paid: 1 }]);
     assert.deepEqual(k.downloads.releases[0], {
       release: "1.3.2",
       published: "2026-11-12T21:17:34Z",
@@ -158,6 +163,7 @@ test("collects every section with read-only calls", async () => {
     assert.deepEqual(k.traffic.pages[1], { path: "/download", visits: 1, pageviews: 4 });
     const md = toMarkdown(k);
     assert.match(md, /\| paid \| 1 \| 50% \|/);
+    assert.match(md, /\| youtube \| 1 \|/);
     assert.match(md, /7 visits, 12 page views/);
     assert.match(md, /est\. net \$4\.38/);
     assert.match(md, /\| download-page \| 1 \| 1 \|\n\| untagged \| 1 \| 0 \|/);

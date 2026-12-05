@@ -68,7 +68,13 @@ test("the pricing page links to checkout in its HTML, so buying works without sc
 });
 
 test("no page says checkout isn't open, since checkout is live", async () => {
-  for (const name of ["index.html", "download.html", "pricing.html", "thanks.html"]) {
+  for (const name of [
+    "index.html",
+    "download.html",
+    "pricing.html",
+    "thanks.html",
+    "compare.html",
+  ]) {
     const page = await readFile(new URL(`../website/${name}`, import.meta.url), "utf8");
     assert.doesNotMatch(page, /Checkout isn't open yet/, name);
   }
@@ -93,7 +99,13 @@ test("the download page offers DayBoard Pro beside the download, in its HTML", a
 test("every site buy link names where it sits, and its HTML link carries that tag", async () => {
   const address = source.match(/buyUrl: "([^"]*)"/)[1];
   const tags = new Set();
-  for (const name of ["index.html", "download.html", "pricing.html", "thanks.html"]) {
+  for (const name of [
+    "index.html",
+    "download.html",
+    "pricing.html",
+    "thanks.html",
+    "compare.html",
+  ]) {
     const page = await readFile(new URL(`../website/${name}`, import.meta.url), "utf8");
     const links = [...page.matchAll(/<a\b[^>]*\bdata-buy\b[^>]*>/g)].map(([tag]) => tag);
     assert.ok(links.length > 0, name);
@@ -105,6 +117,7 @@ test("every site buy link names where it sits, and its HTML link carries that ta
     }
   }
   assert.deepEqual([...tags].sort(), [
+    "compare",
     "download-page",
     "download-started",
     "download-thanks",
