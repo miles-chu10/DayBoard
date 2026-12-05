@@ -6,16 +6,16 @@ Rewritten 2026-11-23. The first version (2026-09-23) predated notarized releases
 
 ## Where things stand
 
-| Gate                      | State on 2026-11-23                                                                                                                                                            |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Signed, notarized build   | Done. Releases are Developer ID signed and notarized, and the site's installer checks both.                                                                                    |
-| Purchase path             | Done. DayBoard Pro is a one-time license through Stripe, for up to 3 Macs, with a 14-day refund. Only the AI features are paid.                                                |
-| Free trial                | Done. Every new user gets AI free for 14 days with no card. The clock starts on first AI use, not on install (`shared/license.ts`).                                            |
-| Website and privacy page  | Done. `https://getdayboard.com`, with the privacy policy at `/privacy.html`.                                                                                                   |
-| Gmail                     | Done without a restricted scope. Mail uses IMAP and SMTP with an app password, so Google reviews only Calendar and Tasks. See `docs/launch/google-verification.md`.            |
-| Google OAuth verification | Open. Scope review was submitted on 2026-11-23. Until it is approved, new users see "Google hasn't verified this app" and the project is limited to 100 users in its lifetime. |
-| Fresh screenshots         | Open. The sidebar and Settings changed in 1.3.13, so gallery captures must be retaken on a Mac with `npm run screenshots`.                                                     |
-| Clean-Mac dry run         | Open. Download, open, Google sign-in, first AI use (trial starts), purchase, activation. Run it within a week of the launch date.                                              |
+| Gate                      | State on 2026-11-23                                                                                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Signed, notarized build   | Done. Releases are Developer ID signed and notarized, and the site's installer checks both.                                                                         |
+| Purchase path             | Done. DayBoard Pro is a one-time license through Stripe, for up to 3 Macs, with a 14-day refund. Only the AI features are paid.                                     |
+| Free trial                | Done. Every new user gets AI free for 14 days with no card. The clock starts on first AI use, not on install (`shared/license.ts`).                                 |
+| Website and privacy page  | Done. `https://getdayboard.com`, with the privacy policy at `/privacy.html`.                                                                                        |
+| Gmail                     | Done without a restricted scope. Mail uses IMAP and SMTP with an app password, so Google reviews only Calendar and Tasks. See `docs/launch/google-verification.md`. |
+| Google OAuth verification | Done. Google approved the Calendar and Tasks scopes on 2026-12-01, so new users see no unverified-app warning and the 100-user cap no longer applies.               |
+| Fresh screenshots         | Open. The sidebar and Settings changed in 1.3.13, so gallery captures must be retaken on a Mac with `npm run screenshots`.                                          |
+| Clean-Mac dry run         | Open. Download, open, Google sign-in, first AI use (trial starts), purchase, activation. Run it within a week of the launch date.                                   |
 
 Google verification is the hard gate. A launch that sends a few hundred strangers into an unverified-app warning, with a 100-user cap, wastes a day that cannot easily be repeated.
 
