@@ -87,6 +87,22 @@ test("demo mode never opens What's New on its own, but Help and Settings still s
     );
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: title })).toBeVisible();
+    // Long notes scroll inside the body instead of running under the footer.
+    const viewport = dialog.locator("[data-radix-scroll-area-viewport]");
+    const footerTop = async () =>
+      (await dialog.getByRole("button", { name: "Continue" }).boundingBox())!.y;
+    const viewportBox = (await viewport.boundingBox())!;
+    expect(viewportBox.y + viewportBox.height).toBeLessThanOrEqual(await footerTop());
+    const last = dialog.getByText("support@getdayboard.com");
+    await expect(last).toBeAttached();
+    await viewport.hover();
+    await page.mouse.wheel(0, 5000);
+    await expect
+      .poll(async () => {
+        const box = (await last.boundingBox())!;
+        return box.y + box.height <= (await footerTop());
+      })
+      .toBe(true);
     await dialog.getByRole("button", { name: "Continue" }).click();
     await expect(dialog).toHaveCount(0);
 

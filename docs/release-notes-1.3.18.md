@@ -6,15 +6,17 @@ calendar layout and editing problems.
 
 ## New
 
-- **Sign in to subscription AI in your browser.** In **Settings → AI**, each subscription
-  provider has a **Sign in** button next to it (**Sign in with ChatGPT** for ChatGPT). DayBoard
-  starts the provider's own command-line login, which opens your browser; while it waits, the row
-  says **Finish in your browser…** with **Open page** and **Cancel**. For Gemini, DayBoard opens
-  Terminal running Antigravity, which signs in with Google the first time. DayBoard never reads or
-  stores your account's tokens. The first-run AI step has the same button (#195).
-- **Move around the Month grid with the arrow keys.** The Calendar Month grid is one Tab stop:
-  ← and → move between days, ↑ and ↓ between weeks, Enter or Space selects, and Tab reaches the
-  focused day's events (#210).
+- **Sign in to subscription AI from Settings.** First install the provider's command-line tool:
+  Claude Code, the Codex CLI for ChatGPT, xAI's Grok Build CLI, or Antigravity for Gemini. Until
+  then its row in **Settings → AI** says **Not installed**. Once it is installed, the row has a
+  **Sign in** button (**Sign in with ChatGPT** for ChatGPT). DayBoard starts the tool's own login,
+  which opens your browser, and the row says **Finish in your browser…** with **Cancel**, plus
+  **Open page** when the tool gives DayBoard its sign-in link. For Gemini, DayBoard opens Terminal
+  running Antigravity instead: finish the Google sign-in there, then choose **Test**. DayBoard never
+  reads or stores your account's tokens. The first-run AI step has the same button (#195).
+- **Move around the Month grid with the arrow keys.** In the Calendar Month grid, Tab stops on
+  one day instead of every day: ← and → move between days, ↑ and ↓ between weeks, Enter or Space
+  selects, and Tab then reaches that day's events (#210).
 
 ## Changed
 
@@ -40,7 +42,7 @@ calendar layout and editing problems.
 - **Month lists events in time order across time zones.** An event created in another time zone
   no longer sorts above an earlier one (#208).
 - **Calendar Peek and the menu-bar Month move to today after midnight.** If DayBoard stays open
-  overnight, they no longer stay on yesterday (#213).
+  overnight, they no longer stay on yesterday. A day or month you picked yourself stays put (#213).
 - **Edit Google events that start and end at the same time.** Changing the title or location of
   such an event can be saved again. A new range that ends before or when it starts is still
   refused (#211).
