@@ -1,6 +1,8 @@
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import type { BaseWindow, MessageBoxOptions } from "electron";
+import type { Note } from "../main/shared-types";
 import type { DayboardBridge } from "../shared/bridge-protocol";
-import { launchDemo } from "./fixtures";
+import { launchDemo, launchEmptyProfile } from "./fixtures";
 
 type AppGlobal = typeof globalThis & { dayboard: DayboardBridge };
 
@@ -77,6 +79,109 @@ test("Notes lists, creates, autosaves, reopens and deletes notes", async ({
     expect(demo.errors).toEqual([]);
   } finally {
     await demo.close();
+  }
+});
+
+test("Notes saves the last edit when quitting before autosave", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  const initial = await launchEmptyProfile();
+  const original = "Original note";
+  const edited = "Original note\nThis edit was made immediately before quitting.";
+  try {
+    const { app, page } = initial;
+    await navigate(page, "Notes");
+    await page.getByText("New note", { exact: true }).click();
+    const body = page.getByRole("textbox", { name: "Note", exact: true });
+    await body.fill(original);
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+
+    const editStartedAt = Date.now();
+    await body.fill(edited);
+    const closed = app.waitForEvent("close");
+    const quitStartedAt = await app.evaluate(({ app }) => {
+      const time = Date.now();
+      // Let the evaluator return before the quit destroys its connection.
+      setImmediate(() => app.quit());
+      return time;
+    });
+    expect(quitStartedAt - editStartedAt).toBeLessThan(600);
+    await closed;
+
+    const reopened = await launchEmptyProfile(initial.profile);
+    try {
+      await navigate(reopened.page, "Notes");
+      await reopened.page.getByRole("button", { name: /^Original note/ }).click();
+      const reopenedBody = reopened.page.getByRole("textbox", { name: "Note", exact: true });
+      await expect(reopenedBody).toBeVisible();
+      await reopened.page.screenshot({ path: testInfo.outputPath("note-after-relaunch.png") });
+      await expect(reopenedBody).toHaveValue(edited, { timeout: 1_000 });
+      expect([...initial.errors, ...reopened.errors]).toEqual([]);
+    } finally {
+      await reopened.close();
+    }
+  } finally {
+    await initial.close();
+  }
+});
+
+test("Notes keeps an unsaved draft available when a quit save fails", async () => {
+  const initial = await launchEmptyProfile();
+  try {
+    const { app, page } = initial;
+    const note = await page.evaluate(() =>
+      (globalThis as AppGlobal).dayboard.ipc.invoke<Note>("notes:save", {
+        title: "Original note",
+        body: "Original text",
+      }),
+    );
+    await navigate(page, "Notes");
+    await page.getByRole("button", { name: /^Original note/ }).click();
+    const body = page.getByRole("textbox", { name: "Note", exact: true });
+    await expect(body).toHaveValue(note.body);
+
+    await page.evaluate(
+      ({ id, title }) =>
+        (globalThis as AppGlobal).dayboard.ipc.invoke("notes:save", {
+          id,
+          title,
+          body: "An edit from another client",
+        }),
+      note,
+    );
+    await body.fill("My unsaved text");
+    const warning = await app.evaluate(
+      ({ app, dialog }) =>
+        new Promise<{ title?: string; buttons?: string[] }>((resolve) => {
+          const showMessageBox = dialog.showMessageBox;
+          dialog.showMessageBox = async (
+            windowOrOptions: BaseWindow | MessageBoxOptions,
+            options?: MessageBoxOptions,
+          ) => {
+            dialog.showMessageBox = showMessageBox;
+            const message =
+              options ?? ("isDestroyed" in windowOrOptions ? undefined : windowOrOptions);
+            resolve({ title: message?.title, buttons: message?.buttons });
+            return { response: 0, checkboxChecked: false };
+          };
+          app.quit();
+        }),
+    );
+    expect(warning).toEqual({
+      title: "Changes are still saving",
+      buttons: ["Keep Open", "Quit Without Waiting"],
+    });
+    await expect(body).toHaveValue("My unsaved text");
+    await expect(
+      page.getByRole("alert").filter({ hasText: "This note changed elsewhere" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Save my edits as a new note" }).click();
+    await expect(
+      page.getByRole("list", { name: "Notes" }).getByText("My unsaved text"),
+    ).toBeVisible();
+    expect(initial.errors).toEqual([]);
+  } finally {
+    await initial.close();
   }
 });
 
