@@ -26,7 +26,7 @@ The root integration task owns the plan, test evidence and final acceptance. Bou
 | Preview distributable                | Verified locally                      | DMG + ZIP, helper/notices inventory, packaged tests, resource measurements and fresh dependency install      |
 | Website/source preparation           | Prepared locally                      | Static site render/links, GPL source and reproducible instructions                                           |
 | Live Google and Reminders acceptance | Verified for the selected account     | Sign-in, real token refresh, relaunch, three labeled item round-trips and verified deletion, then sign-out   |
-| Real integrations and public release | Pending external gates                | Intended accounts, real operations, test checkout, signing/notarization and publication readback             |
+| Real integrations and public release | Released                              | `v1.3.0` published 2026-11-12, signed, notarized and self-updating; later releases in `docs/release-notes-*` |
 
 ## Execution loop
 
@@ -44,4 +44,4 @@ Preserve unrelated changes, source identities and the working Glaze app. Never c
 
 Build a separate TypeScript Worker with D1, paid-session fulfillment, cookie-authenticated key delivery, license activation/validation/deactivation and durable refund/dispute revocation. Keep Stripe dependencies and secrets out of Electron. Version the desktop cache, preserve earlier encrypted records, and bind licenses to service origin, product and environment. Concurrent webhook delivery and activation must be safe at the database boundary. Local tests use disposable databases and synthetic Stripe transport; sandbox purchase/refund verification and production deployment remain explicit release gates.
 
-The user has selected the Stripe account and deliberately deferred pricing. The price and activation limit remain unset. No product, price, payment, backend deployment or public release has been created by this migration.
+The price ($5), activation limit (3 Macs) and refund policy were set on 2026-11-04 (see Decisions). Official releases build with licensing on against the live license service from `1.3.0-beta.19`; see `RELEASE.md` "Launch: licensing on".

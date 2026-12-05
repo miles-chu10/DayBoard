@@ -1033,6 +1033,40 @@ test("Catch up goes through overdue items one at a time inside the panel", async
   }
 });
 
+test("the open menu-bar Month follows today into the next month", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  const demo = await launchDemo();
+  try {
+    await demo.page.clock.install({ time: new Date(2026, 10, 30, 23, 50) });
+    const panel = await openMenuBarAgenda(demo.app);
+    await panel.getByRole("radio", { name: "Month", exact: true }).click();
+    const month = panel.getByRole("region", { name: "Month", exact: true });
+    const monday = month.getByRole("button", { name: "Monday, November 30", exact: true });
+    const tuesday = month.getByRole("button", { name: "Tuesday, December 1", exact: true });
+    await expect(monday).toHaveAttribute("aria-current", "date");
+    await expect(monday).toHaveAttribute("aria-pressed", "true");
+
+    await panel.clock.fastForward(11 * 60_000);
+    await expect(tuesday).toHaveAttribute("aria-current", "date");
+    await panel.screenshot({ path: testInfo.outputPath("menubar-month-after-midnight.png") });
+    await expect(tuesday).toHaveAttribute("aria-pressed", "true");
+    await expect(month.getByRole("heading", { level: 2 })).toHaveText("December 2026");
+    await expect(month.getByRole("heading", { level: 3 })).toHaveText("Today");
+
+    await monday.click();
+    await expect(month.getByRole("heading", { level: 2 })).toHaveText("November 2026");
+    await panel.clock.fastForward(24 * 60 * 60_000);
+    await expect(
+      month.getByRole("button", { name: "Wednesday, December 2", exact: true }),
+    ).toHaveAttribute("aria-current", "date");
+    await expect(monday).toHaveAttribute("aria-pressed", "true");
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
 test("the menu-bar month opens a day's line in place and the command bar searches", async () => {
   const demo = await launchDemo();
   try {

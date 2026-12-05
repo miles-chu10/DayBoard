@@ -47,6 +47,8 @@ Ad-hoc signing seals the whole bundle without an Apple identity. Preview and tes
 
 `scripts/package-preview.mjs` packages the app with electron-builder identity lookup disabled, then passes the literal `-` directly to `@electron/osx-sign` with identity validation disabled. It seals nested code before creating the DMG and ZIP from that verified app. Preview packaging never selects an installed signing certificate, including names containing a hyphen, and never changes the shared Developer ID release configuration.
 
+Every packaged build (release, beta, preview, test and QA) flips the Electron fuses in `electron-builder.yml` (`electronFuses`) before signing: `runAsNode` and `NODE_OPTIONS` off, cookie encryption on, and app code loaded only from the integrity-checked `app.asar`. `scripts/electron-fuses.mjs` reads them back from each packaged app and fails the build on a mismatch; `tests/electron-fuses.test.mjs` keeps the two lists in step. See `docs/proposals/electron-fuses.md`.
+
 The current package target is Apple Silicon, macOS 14+. Intel compatibility is not claimed.
 
 ## UI-only beta preparation

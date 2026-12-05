@@ -1,5 +1,11 @@
 import { useEffect, useRef } from "react";
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryFunctionContext,
+} from "@tanstack/react-query";
 import { toast } from "@renderer/ui";
 import type {
   ItemListInfo,
@@ -75,35 +81,42 @@ export function useAccounts() {
   });
 }
 
+function sourceQueryFn<T>(
+  source: SourceId,
+  load: () => Promise<SourceResult<T>>,
+  cancelMessage: string,
+) {
+  return async ({ client, queryKey, signal }: QueryFunctionContext): Promise<SourceResult<T>> => {
+    // Read settings at fetch time so an invalidation right after a settings change uses the new value.
+    if (!sourceOn(client.getQueryData<AppSettings>(settingsQueryKey), source)) {
+      return { state: "disabled" };
+    }
+    try {
+      const result = await load();
+      if (signal.aborted) throw new DOMException(cancelMessage, "AbortError");
+      return result.state === "ok"
+        ? { ...result, refreshedAt: new Date().toISOString(), refreshError: undefined }
+        : result;
+    } catch (error) {
+      if (signal.aborted) throw error;
+      const previous = client.getQueryData<SourceResult<T>>(queryKey);
+      if (previous?.state === "ok")
+        return { ...previous, refreshError: errorMessage(error).slice(0, 240) };
+      throw error;
+    }
+  };
+}
+
 function useSourceQuery<T>(key: readonly string[], channel: string, source: SourceId) {
-  const queryClient = useQueryClient();
   const settings = useSettings();
   const refreshMinutes = settings.data?.general.refreshMinutes ?? 0;
   return useQuery({
     queryKey: key,
-    // Read settings at fetch time so an invalidation right after a settings change uses the new value.
-    queryFn: async ({ signal }) => {
-      if (!sourceOn(queryClient.getQueryData<AppSettings>(settingsQueryKey), source)) {
-        return { state: "disabled" } as SourceResult<T>;
-      }
-      try {
-        const result = await invoke<SourceResult<T>>(channel);
-        if (signal.aborted) throw new DOMException("Source fetch was cancelled", "AbortError");
-        return result.state === "ok"
-          ? { ...result, refreshedAt: new Date().toISOString(), refreshError: undefined }
-          : result;
-      } catch (error) {
-        if (signal.aborted) throw error;
-        const previous = queryClient.getQueryData<SourceResult<T>>(key);
-        if (previous?.state === "ok") {
-          return {
-            ...previous,
-            refreshError: errorMessage(error).slice(0, 240),
-          };
-        }
-        throw error;
-      }
-    },
+    queryFn: sourceQueryFn(
+      source,
+      () => invoke<SourceResult<T>>(channel),
+      "Source fetch was cancelled",
+    ),
     enabled: settings.isSuccess,
     staleTime: SOURCE_STALE_TIME,
     refetchInterval: refreshMinutes > 0 ? refreshMinutes * 60_000 : false,
@@ -129,31 +142,13 @@ export function useCalendar() {
 /** A bounded date range for Calendar navigation, independent of the Settings default. */
 export function useCalendarRange(startDate: string, days: number) {
   const settings = useSettings();
-  const queryClient = useQueryClient();
-  const key = queryKeys.calendarRange(startDate, days);
   return useQuery({
-    queryKey: key,
-    queryFn: async ({ signal }) => {
-      if (!sourceOn(queryClient.getQueryData<AppSettings>(settingsQueryKey), "calendar"))
-        return { state: "disabled" } as SourceResult<CalendarEventItem>;
-      try {
-        const result = await invoke<SourceResult<CalendarEventItem>>("calendar:listRange", {
-          startDate,
-          days,
-        });
-        if (signal.aborted)
-          throw new DOMException("Calendar range fetch was cancelled", "AbortError");
-        return result.state === "ok"
-          ? { ...result, refreshedAt: new Date().toISOString(), refreshError: undefined }
-          : result;
-      } catch (error) {
-        if (signal.aborted) throw error;
-        const previous = queryClient.getQueryData<SourceResult<CalendarEventItem>>(key);
-        if (previous?.state === "ok")
-          return { ...previous, refreshError: errorMessage(error).slice(0, 240) };
-        throw error;
-      }
-    },
+    queryKey: queryKeys.calendarRange(startDate, days),
+    queryFn: sourceQueryFn(
+      "calendar",
+      () => invoke<SourceResult<CalendarEventItem>>("calendar:listRange", { startDate, days }),
+      "Calendar range fetch was cancelled",
+    ),
     enabled: settings.isSuccess,
     staleTime: SOURCE_STALE_TIME,
     refetchInterval: settings.data?.general.refreshMinutes

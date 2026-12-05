@@ -1257,7 +1257,7 @@ function startDemo(root) {
     for (const [name, detail, count, tone] of items) {
       const node = button("", () => go(name), "demo-nav-button");
       node.dataset.key = `nav-${name}`;
-      // The label text is hidden at phone width, so the name can't come from it alone.
+      // The label text is hidden at tablet width, so the name can't come from it alone.
       node.setAttribute("aria-label", `${name}, ${detail}`);
       const text = el("span", "demo-nav-text");
       text.append(el("strong", "", name), el("small", "", detail));
@@ -1273,6 +1273,8 @@ function startDemo(root) {
     }
     navList.append(el("span", "demo-nav-group", "AI"));
     const ai = button("", () => setAssistant(!assistantOpen), "demo-nav-button");
+    ai.dataset.key = "nav-Assistant";
+    ai.setAttribute("aria-label", "Assistant, sample answers with no live AI");
     const aiText = el("span", "demo-nav-text");
     aiText.append(el("strong", "", "Assistant"), el("small", "", "Sample answers · no live AI"));
     ai.replaceChildren(symbol("Assistant"), aiText);

@@ -89,6 +89,25 @@ test("unchanged event times are omitted so the event keeps its own time zone", a
   assert.equal(form.eventTimesChanged(original, { ...fields, end: "2026-09-22T11:00" }), true);
 });
 
+test("an existing zero-length Google event can be retitled without changing its range", async () => {
+  const form = await load();
+  const original = event({ end: "2026-09-22T09:00:00-07:00" });
+  const fields = { ...form.eventEditorFields(original), title: "Renamed" };
+  assert.equal(form.eventTimesChanged(original, fields), false);
+  assert.equal(form.itemEditorCanSave("event", fields, original), true);
+  assert.equal(form.itemEditorCanSave("event", fields, event()), false);
+  assert.equal(form.itemEditorCanSave("event", fields), false);
+  assert.equal(form.itemEditorCanSave("event", fields, { ...original, provider: "apple" }), false);
+
+  const newStart = "2026-09-22T12:00";
+  for (const end of ["2026-09-22T11:00", newStart]) {
+    assert.equal(
+      form.itemEditorCanSave("event", { ...fields, start: newStart, end }, original),
+      false,
+    );
+  }
+});
+
 test("a refreshed copy of an item keeps its editor; a different item gets a new one", async () => {
   const form = await load();
   const opened = event();

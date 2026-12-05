@@ -66,3 +66,40 @@ test("overnight events are clipped to the day and overlapping ones share the wid
     ["c", 0, 1],
   ]);
 });
+
+for (const density of ["default", "compact"] as const) {
+  test(`back-to-back 15-minute events have separate lanes at ${density} density`, () => {
+    const items = layoutDay(
+      [
+        event("a", "2026-06-10T10:00:00-07:00", "2026-06-10T10:15:00-07:00"),
+        event("b", "2026-06-10T10:15:00-07:00", "2026-06-10T10:30:00-07:00"),
+      ],
+      "2026-06-10",
+      density,
+    );
+    assert.deepEqual(
+      items.map(({ top, lane, lanes }) => [top, lane, lanes]),
+      [
+        [10, 0, 2],
+        [10.25, 1, 2],
+      ],
+    );
+  });
+}
+
+test("events in the repeated fall-back hour share the width at the same clock position", () => {
+  const items = layoutDay(
+    [
+      event("a", "2026-11-01T01:00:00-07:00", "2026-11-01T01:15:00-07:00"),
+      event("b", "2026-11-01T01:00:00-08:00", "2026-11-01T01:15:00-08:00"),
+    ],
+    "2026-11-01",
+  );
+  assert.deepEqual(
+    items.map(({ top, lane, lanes }) => [top, lane, lanes]),
+    [
+      [1, 0, 2],
+      [1, 1, 2],
+    ],
+  );
+});
