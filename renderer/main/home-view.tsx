@@ -1,4 +1,3 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { HomeDashboard, HomeCard as Card } from "../components/home-dashboard";
@@ -9,7 +8,6 @@ import {
   SegmentedControl,
   SegmentedControlItem,
   Text,
-  toast,
 } from "@renderer/ui";
 import { cn } from "@renderer/ui/utils";
 import { ChevronDown, CircleAlert, CircleDashed, Mail, Plus, Sparkles, X } from "lucide-react";
@@ -39,10 +37,10 @@ import {
   type HomeSpan,
   type NeedsYouItem,
 } from "../lib/home";
-import { errorMessage, invoke, openSettings } from "../lib/ipc";
+import { openSettings } from "../lib/ipc";
+import { useAddEmailTask } from "../lib/email-task";
 import { dueFollowUps, useMailSchedule } from "../lib/mail-schedule";
 import {
-  queryKeys,
   toggleFocus,
   useAccounts,
   useAgendaState,
@@ -149,7 +147,6 @@ function NeedsYouRow({
 export function HomeView() {
   usePublishViewContext({ view: "home", title: "Home" });
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const settings = useSettings().data;
   const accounts = useAccounts();
   const now = useAgendaClock();
@@ -248,19 +245,15 @@ export function HomeView() {
     });
   }
 
-  const addSuggested = useMutation({
-    mutationFn: ({ title, mail: message }: { key: string; title: string; mail: MailItem }) =>
-      invoke("tasks:create", {
-        title,
-        notes: `From email: ${message.subject} (${message.from})`,
-      }),
-    onSuccess: (_data, { key, title }) => {
-      handle(key);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks });
-      toast.success(`Added “${title}” to Google Tasks`);
-    },
-    onError: (error) => toast.error(`Couldn't add task: ${errorMessage(error)}`),
-  });
+  const addEmailTask = useAddEmailTask();
+  const addSuggested = {
+    isPending: addEmailTask.isPending,
+    mutate: ({ key, title, mail: message }: { key: string; title: string; mail: MailItem }) =>
+      addEmailTask.mutate(
+        { title, notes: `From email: ${message.subject} (${message.from})` },
+        { onSuccess: () => handle(key) },
+      ),
+  };
 
   const shownWaiting = showAllWaiting ? waiting : waiting.slice(0, PREVIEW);
   const shownSuggested = showAllSuggested ? suggested : suggested.slice(0, PREVIEW);
