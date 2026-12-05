@@ -266,3 +266,26 @@ test("settings saved before the composer keep the Assistant's effort, once", () 
     {},
   );
 });
+
+test("Reply language keeps a listed language and drops anything else", () => {
+  assert.equal(normalizeSettings({}).ai.replyLanguage, "");
+  assert.equal(normalizeSettings({ ai: { replyLanguage: "nl" } }).ai.replyLanguage, "nl");
+  assert.equal(normalizeSettings({ ai: { replyLanguage: "klingon" } }).ai.replyLanguage, "");
+  assert.equal(normalizeSettings({ ai: { replyLanguage: 7 } }).ai.replyLanguage, "");
+});
+
+test("Reply language prompt names the language and keeps structured output unchanged", async () => {
+  const { languagePrompt } = await loadModule("../shared/ai-language.ts");
+  assert.equal(languagePrompt(""), "");
+  assert.equal(languagePrompt("klingon"), "");
+  const dutch = languagePrompt("nl");
+  assert.match(dutch, /## Language/);
+  assert.match(dutch, /Dutch \(Nederlands\)/);
+  assert.match(dutch, /Keep JSON keys/);
+});
+
+test("Tasks from email go to Google Tasks unless Apple Reminders is chosen", () => {
+  assert.equal(normalizeSettings({}).mail.tasksTo, "tasks");
+  assert.equal(normalizeSettings({ mail: { tasksTo: "reminders" } }).mail.tasksTo, "reminders");
+  assert.equal(normalizeSettings({ mail: { tasksTo: "notes" } }).mail.tasksTo, "tasks");
+});

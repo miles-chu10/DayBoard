@@ -28,6 +28,7 @@ test("mail settings default to automatic triage, a 5 s undo window and 3-day fol
     autoTriage: true,
     undoSendSeconds: 5,
     followUpDays: 3,
+    tasksTo: "tasks",
   });
   // Settings saved before these options existed keep their inbox size and gain the defaults.
   assert.deepEqual(normalizeSettings({ mail: { maxMessages: 50 } }).mail, {
@@ -35,6 +36,7 @@ test("mail settings default to automatic triage, a 5 s undo window and 3-day fol
     autoTriage: true,
     undoSendSeconds: 5,
     followUpDays: 3,
+    tasksTo: "tasks",
   });
 });
 
@@ -47,6 +49,7 @@ test("mail settings accept only the offered choices", () => {
     autoTriage: false,
     undoSendSeconds: 0,
     followUpDays: 7,
+    tasksTo: "tasks",
   });
   const invalid = normalizeSettings({
     mail: { autoTriage: "yes", undoSendSeconds: 7, followUpDays: 400 },

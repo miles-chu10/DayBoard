@@ -25,6 +25,24 @@ const orderIdPattern = /^[A-Za-z0-9_-]{32}$/;
 // Where a buyer clicked "Get DayBoard Pro" (`/buy?from=download-page`). Kept on the Checkout
 // Session's metadata so sales can be counted per upsell; never shown or stored elsewhere.
 const sourcePattern = /^[a-z0-9-]{1,32}$/;
+// One optional question on the Stripe page, so the KPI report can count where buyers heard of
+// DayBoard. Stripe allows only letters and digits in keys and option values.
+export const FOUND_VIA_FIELD: Stripe.Checkout.SessionCreateParams.CustomField = {
+  key: "foundvia",
+  label: { type: "custom", custom: "How did you find DayBoard?" },
+  type: "dropdown",
+  optional: true,
+  dropdown: {
+    options: [
+      { label: "Google or another search", value: "search" },
+      { label: "YouTube", value: "youtube" },
+      { label: "Reddit", value: "reddit" },
+      { label: "Product Hunt", value: "producthunt" },
+      { label: "A friend or colleague", value: "friend" },
+      { label: "Something else", value: "other" },
+    ],
+  },
+};
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const capabilityAge = ORDER_ACCESS_DAYS * 86400;
 function cookieName(orderId: string): string {
@@ -176,6 +194,7 @@ export async function checkout(
             cancel_url: source ? `${cfg.origin}/buy?from=${source}` : `${cfg.origin}/buy`,
             integration_identifier: "dayboard_ynevvaow",
             metadata: source ? { order_id: orderId, source } : { order_id: orderId },
+            custom_fields: [FOUND_VIA_FIELD],
             // Stripe is merchant of record: it calculates and remits sales tax/VAT/GST.
             managed_payments: { enabled: true },
           },
