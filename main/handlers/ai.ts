@@ -14,6 +14,7 @@ import type {
   SettingsChangedEvent,
 } from "../shared-types.js";
 import { assertNotDemo, demoCompletion, isDemoMode } from "../services/demo-data.js";
+import { languagePrompt } from "../../shared/ai-language.js";
 import { memoryPrompt } from "../services/agent-memory.js";
 import { listMemories } from "../services/agent-stores.js";
 import { runAssistant } from "../services/ai/assistant.js";
@@ -131,6 +132,11 @@ function parseMessages(value: unknown, channel: string): AssistantMessageInput[]
 async function withMemory(system: string): Promise<string> {
   if (!(await getSettings()).ai.memory) return system;
   return system + memoryPrompt(await listMemories());
+}
+
+/** Adds the reply language from Settings → AI; every AI feature the user reads goes through it. */
+async function withLanguage(system: string): Promise<string> {
+  return system + languagePrompt((await getSettings()).ai.replyLanguage);
 }
 
 export function registerAIHandlers(): void {
@@ -410,7 +416,7 @@ export function registerAIHandlers(): void {
         return { text };
       }
       return runCompletion({
-        system: input.memory === true ? await withMemory(system) : system,
+        system: await withLanguage(input.memory === true ? await withMemory(system) : system),
         prompt,
         signal: context.signal,
         onChunk: sendChunk,
@@ -426,7 +432,7 @@ export function registerAIHandlers(): void {
       return runAssistant(
         {
           messages: parseMessages(input.messages, channel),
-          system: await withMemory(requireString(input, "system", channel)),
+          system: await withLanguage(await withMemory(requireString(input, "system", channel))),
           snapshot:
             typeof input.snapshot === "string" ? clipSnapshot(input.snapshot, 400_000) : undefined,
           attachments: Array.isArray(input.attachments)
