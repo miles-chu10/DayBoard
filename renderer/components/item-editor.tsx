@@ -24,12 +24,10 @@ import type { CalendarEventItem, ReminderItem, TaskItem } from "@main/shared-typ
 import { isRendererDemoMode } from "../lib/demo";
 import {
   changedCalendarDescription,
-  eventTimesChanged,
-  dateTimeInputToIso,
   eventEditorFields,
+  eventTimeUpdate,
   itemEditKey,
   itemEditorCanSave,
-  nextCalendarDate,
   reminderDueChanged,
   type ItemEditorFields,
 } from "../lib/item-editor-form";
@@ -247,26 +245,15 @@ function ItemEditor({
       } else {
         const event = eventForEditing ?? (item as CalendarEventItem);
         const description = changedCalendarDescription(event, fields);
-        const timesChanged = eventTimesChanged(event, fields);
         updated = await invoke<CalendarEventItem>("calendar:update", {
           calendarId: event.calendarId,
           eventId: event.id,
           title,
           location: fields.location,
           ...(description === undefined ? {} : { description }),
-          start: !timesChanged
-            ? event.start
-            : fields.allDay
-              ? fields.start
-              : dateTimeInputToIso(fields.start),
-          end: !timesChanged
-            ? event.end
-            : fields.allDay
-              ? nextCalendarDate(fields.end)
-              : dateTimeInputToIso(fields.end),
+          ...eventTimeUpdate(event, fields),
           allDay: fields.allDay,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          timesChanged,
           expectedScope: scope,
         });
       }
