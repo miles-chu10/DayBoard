@@ -34,7 +34,7 @@ const STUBS = {
   "demo-data.js": `export const isDemoMode = () => false;`,
   "google-api.js": `export const createTask = async () => ({}); export const deleteEvent = async () => {}; export const deleteTask = async () => {};`,
   "pending-writes.js": `export const trackPendingWrite = (run) => run();`,
-  "settings-store.js": `export const getSettings = async () => ({});`,
+  "settings-store.js": `export const getSettings = async () => globalThis.__captureSettings ?? { ai: { replyLanguage: "" } };`,
   "notification-status.js": `export const recordNotificationResult = () => {};`,
   "panel-window.js": `export const isPanelVisible = () => false; export const showPanel = async () => {};`,
 };
@@ -68,6 +68,18 @@ test("Quick Capture's AI parse runs through runCompletion, like ai:run", async (
   assert.equal(call.system, "capture system");
   assert.equal(call.prompt, "Call dentist Thursday 3pm");
   assert.ok(call.signal instanceof AbortSignal);
+});
+
+test("Quick Capture's AI parse follows the reply language setting", async () => {
+  globalThis.__captureSettings = { ai: { replyLanguage: "nl" } };
+  try {
+    await fixture.deps.complete("capture system", "Bel tandarts donderdag 15:00");
+    const call = fixture.completions.at(-1);
+    assert.ok(call.system.startsWith("capture system"));
+    assert.match(call.system, /Dutch \(Nederlands\)/);
+  } finally {
+    delete globalThis.__captureSettings;
+  }
 });
 
 test("Quick Capture's AI parse asks the license guard every AI channel uses", async () => {

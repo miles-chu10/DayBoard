@@ -31,6 +31,7 @@ import {
 } from "../shared-types.js";
 import { normalizeAccelerator, validateAccelerator } from "../../shared/accelerator.js";
 import { APP_STORE_STDIO_MESSAGE, isAppStoreBuild } from "../../shared/app-store-build.js";
+import { AI_LANGUAGE_IDS } from "../../shared/ai-language.js";
 import { API_PROVIDERS } from "./ai/api-keys.js";
 import { CALENDAR_RANGES } from "./calendar-range.js";
 import { assertNotDemo, isDemoMode } from "./demo-data.js";
@@ -117,6 +118,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     autoTriage: true,
     undoSendSeconds: 5,
     followUpDays: 3,
+    tasksTo: "tasks",
   },
   calendar: { range: "next-7-days", visibility: {}, newEvents: "" },
   lists: { tasks: {}, reminders: {} },
@@ -143,6 +145,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     useMcpInAssistant: true,
     assistantPermission: "ask",
     memory: true,
+    replyLanguage: "",
     features: {
       briefing: true,
       autoBriefing: false,
@@ -288,6 +291,7 @@ export function normalizeSettings(value: unknown): AppSettings {
         defaults.mail.undoSendSeconds,
       ),
       followUpDays: oneOf(mail.followUpDays, FOLLOW_UP_DAYS, defaults.mail.followUpDays),
+      tasksTo: oneOf(mail.tasksTo, ["tasks", "reminders"] as const, defaults.mail.tasksTo),
     },
     calendar: {
       range: oneOf(
@@ -362,6 +366,7 @@ export function normalizeSettings(value: unknown): AppSettings {
         defaults.ai.assistantPermission,
       ),
       memory: bool(ai.memory, defaults.ai.memory),
+      replyLanguage: oneOf(ai.replyLanguage, AI_LANGUAGE_IDS, defaults.ai.replyLanguage),
       features: Object.fromEntries(
         AI_FEATURES.map((feature) => [
           feature,
