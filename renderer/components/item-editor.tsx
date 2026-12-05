@@ -159,7 +159,7 @@ function ItemEditor({
   const loadingEvent = kind === "event" && !demo && !eventLoad;
   const eventLoadError = eventLoad?.error ?? null;
   const title = fields.title.trim();
-  const eventTimesValid = itemEditorCanSave(kind, fields);
+  const eventTimesValid = itemEditorCanSave(kind, fields, eventForEditing);
   const saveDisabled =
     demo || !scope || !title || !eventTimesValid || loadingEvent || Boolean(eventLoadError);
 
@@ -247,17 +247,26 @@ function ItemEditor({
       } else {
         const event = eventForEditing ?? (item as CalendarEventItem);
         const description = changedCalendarDescription(event, fields);
+        const timesChanged = eventTimesChanged(event, fields);
         updated = await invoke<CalendarEventItem>("calendar:update", {
           calendarId: event.calendarId,
           eventId: event.id,
           title,
           location: fields.location,
           ...(description === undefined ? {} : { description }),
-          start: fields.allDay ? fields.start : dateTimeInputToIso(fields.start),
-          end: fields.allDay ? nextCalendarDate(fields.end) : dateTimeInputToIso(fields.end),
+          start: !timesChanged
+            ? event.start
+            : fields.allDay
+              ? fields.start
+              : dateTimeInputToIso(fields.start),
+          end: !timesChanged
+            ? event.end
+            : fields.allDay
+              ? nextCalendarDate(fields.end)
+              : dateTimeInputToIso(fields.end),
           allDay: fields.allDay,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          timesChanged: eventTimesChanged(event, fields),
+          timesChanged,
           expectedScope: scope,
         });
       }
