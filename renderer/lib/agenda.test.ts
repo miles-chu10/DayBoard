@@ -113,6 +113,47 @@ function todo(overrides: Partial<Todo> = {}): Todo {
   };
 }
 
+test("buildAgenda can place open overdue to-dos on their original days", () => {
+  const anytime = todo({ key: "anytime", dueDate: "2026-09-20" });
+  const timed = todo({
+    key: "timed",
+    source: "reminders",
+    dueDate: "2026-09-21",
+    dueTime: "09:30",
+  });
+  const outside = todo({ key: "outside", dueDate: "2026-09-19" });
+  const today = todo({ key: "today" });
+  const eventBefore = event({
+    start: "2026-09-21T09:00:00",
+    end: "2026-09-21T10:00:00",
+  });
+  const agenda = buildAgenda({
+    events: [eventBefore],
+    todos: [
+      anytime,
+      timed,
+      outside,
+      today,
+      todo({ key: "done", dueDate: "2026-09-20", completed: true }),
+      todo({ key: "undated", dueDate: null }),
+    ],
+    startDate: "2026-09-20",
+    days: 3,
+    now,
+    includeOverdueInDays: true,
+  });
+
+  assert.deepEqual(
+    agenda.days.map((day) => day.anytime),
+    [[anytime], [], [today]],
+  );
+  assert.deepEqual(
+    agenda.days.map((day) => day.timed.map((entry) => entry.kind)),
+    [[], ["event", "todo"], []],
+  );
+  assert.deepEqual(agenda.overdue, [outside, anytime, timed]);
+});
+
 test("buildAgenda preserves duplicate provider ids and spans overnight timed events", () => {
   const agenda = buildAgenda({
     events: [
