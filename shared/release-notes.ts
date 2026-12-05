@@ -74,10 +74,6 @@ export function parseInline(source: string): ReleaseNoteInline[] {
   return result;
 }
 
-export function inlineText(parts: readonly ReleaseNoteInline[]): string {
-  return parts.map((part) => part.text).join("");
-}
-
 /** Accepts the note files' Markdown subset: `#`/`##` headings, paragraphs and `-` lists. */
 export function parseReleaseNotes(version: string, markdown: string): ReleaseNotes {
   const notes: ReleaseNotes = { version, subtitle: null, summary: [], sections: [] };

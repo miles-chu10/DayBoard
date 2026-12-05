@@ -16,6 +16,7 @@ import { mcpProjectIdForProfile } from "./services/mcp-port.js";
 import { drainAgendaStore } from "./services/agenda-store.js";
 import { drainProductivityWrites } from "./handlers/productivity.js";
 import { drainMailOutbox, heldMailCount } from "./handlers/mail.js";
+import { flushRendererNoteDrafts } from "./handlers/note-drafts.js";
 import { MailNotSentError } from "./services/mail-outbox.js";
 import { createSaveQuitGuard } from "./services/quit-guard.js";
 import { drainPendingWrites } from "./services/pending-writes.js";
@@ -46,6 +47,7 @@ async function drainAppWrites(): Promise<void> {
 // macOS is shutting down, restarting or logging out. A question here would hold that up, so
 // held emails are sent without asking, as they were before the confirmation existed.
 let systemShuttingDown = false;
+let restoreDashboardInput: (() => void) | undefined;
 
 const saveBeforeQuit = createSaveQuitGuard({
   confirmBeforeDrain: async () => {
@@ -61,11 +63,26 @@ const saveBeforeQuit = createSaveQuitGuard({
     });
     return result.response === 1;
   },
+  flushBeforeDrain: async () => {
+    const window = getMainWindow();
+    if (window && !window.isDestroyed() && window.isEnabled()) {
+      // Don't admit more edits between the renderer's acknowledgement and native quit.
+      window.setEnabled(false);
+      restoreDashboardInput = () => {
+        if (!window.isDestroyed()) window.setEnabled(true);
+      };
+    }
+    await flushRendererNoteDrafts();
+  },
   drain: async () => {
     await pauseAndDrainAppOperations();
     await drainAppWrites();
   },
-  onCancelled: resumeAppOperations,
+  onCancelled: () => {
+    resumeAppOperations();
+    restoreDashboardInput?.();
+    restoreDashboardInput = undefined;
+  },
   isUpdateInstallReady: () => updates?.status().phase === "installing",
   confirmUnfinished: async (error) => {
     if (error instanceof MailNotSentError) {
@@ -147,6 +164,7 @@ if (acquireSingleInstanceLock()) {
       registerHandlers();
       updates = registerUpdateHandlers({
         prepareForInstall: async () => {
+          await flushRendererNoteDrafts();
           await pauseAndDrainAppOperations();
           try {
             await drainAppWrites();

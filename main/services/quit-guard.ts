@@ -5,6 +5,8 @@ interface QuitEvent {
 interface SaveQuitOptions {
   drain: () => Promise<void>;
   confirmBeforeDrain?: () => Promise<boolean>;
+  /** Attempted before the drain; a failure is reported without skipping the drain. */
+  flushBeforeDrain?: () => Promise<void>;
   /** Asked when draining failed or timed out; gets what went wrong. */
   confirmUnfinished: (error: unknown) => Promise<boolean>;
   resumeQuit: () => void;
@@ -17,6 +19,7 @@ interface SaveQuitOptions {
 export function createSaveQuitGuard({
   drain,
   confirmBeforeDrain = async () => true,
+  flushBeforeDrain,
   confirmUnfinished,
   resumeQuit,
   isUpdateInstallReady = () => false,
@@ -25,6 +28,15 @@ export function createSaveQuitGuard({
 }: SaveQuitOptions) {
   let ready = false;
   let waiting = false;
+
+  async function finishSaves(): Promise<void> {
+    try {
+      if (flushBeforeDrain) await flushBeforeDrain();
+    } finally {
+      await drain();
+    }
+  }
+
   return async (event: QuitEvent): Promise<void> => {
     // The explicit update install already drained saves. Let Squirrel finish its own quit;
     // cancelling it and replacing it with app.quit() can interrupt the installation.
@@ -38,7 +50,7 @@ export function createSaveQuitGuard({
       if (!(await confirmBeforeDrain())) return;
       try {
         await Promise.race([
-          drain(),
+          finishSaves(),
           new Promise<never>((_resolve, reject) => {
             timer = setTimeout(() => reject(new Error("Changes are still saving.")), timeoutMs);
           }),

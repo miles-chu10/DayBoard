@@ -140,7 +140,7 @@ export function useCalendar() {
 }
 
 /** A bounded date range for Calendar navigation, independent of the Settings default. */
-export function useCalendarRange(startDate: string, days: number) {
+export function useCalendarRange(startDate: string, days: number, enabled = true) {
   const settings = useSettings();
   return useQuery({
     queryKey: queryKeys.calendarRange(startDate, days),
@@ -149,7 +149,7 @@ export function useCalendarRange(startDate: string, days: number) {
       () => invoke<SourceResult<CalendarEventItem>>("calendar:listRange", { startDate, days }),
       "Calendar range fetch was cancelled",
     ),
-    enabled: settings.isSuccess,
+    enabled: enabled && settings.isSuccess,
     staleTime: SOURCE_STALE_TIME,
     refetchInterval: settings.data?.general.refreshMinutes
       ? settings.data.general.refreshMinutes * 60_000
