@@ -1,7 +1,8 @@
-# DayBoard 1.3.18 — Sign in to AI subscriptions from Settings
+# DayBoard 1.3.18 — Sign in to AI subscriptions from Settings, and calendar fixes
 
 DayBoard 1.3.18 lets you sign in to ChatGPT, Claude, Grok and Gemini subscriptions from
-Settings → AI in your browser, and finds notes from more Granola servers.
+Settings → AI in your browser, finds notes from more Granola servers, and fixes a set of
+calendar layout and editing problems.
 
 ## New
 
@@ -11,6 +12,9 @@ Settings → AI in your browser, and finds notes from more Granola servers.
   says **Finish in your browser…** with **Open page** and **Cancel**. For Gemini, DayBoard opens
   Terminal running Antigravity, which signs in with Google the first time. DayBoard never reads or
   stores your account's tokens. The first-run AI step has the same button (#195).
+- **Move around the Month grid with the arrow keys.** The Calendar Month grid is one Tab stop:
+  ← and → move between days, ↑ and ↓ between weeks, Enter or Space selects, and Tab reaches the
+  focused day's events (#210).
 
 ## Changed
 
@@ -27,6 +31,21 @@ Settings → AI in your browser, and finds notes from more Granola servers.
   offers `search_meetings` instead of `list_meetings`, as Granola gives Claude, ChatGPT and similar
   clients, and fills the **Open in Granola** link from it. An incomplete list still never
   auto-matches a meeting (#200).
+- **Long events show on every day they cover.** Month and Week no longer leave days blank for an
+  event that started more than 62 days earlier (#209).
+- **Back-to-back short meetings no longer overlap in Week.** Two 15-minute meetings in a row each
+  keep their title readable, at Default and Compact density (#212).
+- **A busy all-day row no longer hides the hour grid in Week.** The all-day row stops at a fixed
+  height and scrolls (#214).
+- **Month lists events in time order across time zones.** An event created in another time zone
+  no longer sorts above an earlier one (#208).
+- **Calendar Peek and the menu-bar Month move to today after midnight.** If DayBoard stays open
+  overnight, they no longer stay on yesterday (#213).
+- **Edit Google events that start and end at the same time.** Changing the title or location of
+  such an event can be saved again. A new range that ends before or when it starts is still
+  refused (#211).
+- **The Mail summary card fits the side panel.** In narrow views, **Mark done** sits below the AI
+  triage reason instead of squeezing it to a word per line (#215).
 
 ## Updating
 
