@@ -76,6 +76,8 @@ need to create a Google Cloud project. Source builds need their own client confi
 
 DayBoard reads each connected source and writes changes back to that source. Tasks and reminders
 remain in their original apps; DayBoard does not copy them between Google Tasks and Apple Reminders.
+Suggested tasks and **Add task** on an email go to Google Tasks unless **Settings → Sources → Tasks
+from email go to** is set to Apple Reminders.
 
 When item details show a **Possible duplicate**, choose **Link** to combine its Agenda row or
 **Dismiss** to keep the items separate.
@@ -107,6 +109,11 @@ Google Calendar and Google Tasks data is sent only to providers whose terms say 
 API data: an OpenAI, Anthropic, xAI, Groq, or OpenRouter API key (OpenRouter requests are limited to
 providers that don't collect data). With any other provider, AI features see your iCloud Calendars
 and Apple Reminders but leave Google Calendar and Google Tasks out.
+
+**Settings → AI → Language → Reply language** is Automatic by default. Choose one of 17 languages
+and briefings, summaries, suggested tasks, reply drafts, Quick Capture's AI parsing and the
+Assistant write in it, whatever language your email is in. DayBoard's own interface stays in
+English.
 
 Assistant conversations are saved locally per account, with separate demo history. **New chat** keeps
 the previous conversation; **Import Previous Chat** preserves the conversation retained by an older
