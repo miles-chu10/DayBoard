@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { startElectronTiming } from "./electron-timing";
 import { launchEnvironment, root } from "./fixtures";
 
 // This isolated renderer component test uses real React/UI components and a fake IPC boundary.
@@ -11,6 +12,7 @@ import { launchEnvironment, root } from "./fixtures";
 test("event editor keeps typed edits through refreshes, recovers from a failed load, and ignores stale replies", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "dayboard-editor-regression-"));
   let app: ElectronApplication | undefined;
+  let timing: ReturnType<typeof startElectronTiming>;
   try {
     const profile = path.join(directory, "profile");
     await mkdir(profile);
@@ -92,11 +94,14 @@ test("event editor keeps typed edits through refreshes, recovers from a failed l
     app.whenReady().then(()=>new BrowserWindow({show:false,width:1000,height:850,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,backgroundThrottling:false}}).loadFile(${JSON.stringify(path.join(directory, "fixture.html"))}));
   `,
     );
+    timing = startElectronTiming();
     app = await electron.launch({
       args: [path.join(directory, "main.cjs")],
       env: launchEnvironment(),
     });
+    timing?.launched();
     const page = await app.firstWindow();
+    timing?.windowReady();
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const control = async (
@@ -205,10 +210,15 @@ test("event editor keeps typed edits through refreshes, recovers from a failed l
       ]);
     expect(errors).toEqual([]);
   } finally {
+    const finishTeardown = timing?.startTeardown();
     try {
       await app?.close();
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      try {
+        await rm(directory, { recursive: true, force: true });
+      } finally {
+        finishTeardown?.();
+      }
     }
   }
 });
