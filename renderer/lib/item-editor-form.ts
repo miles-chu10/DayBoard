@@ -31,8 +31,9 @@ export function localDateTimeInput(iso: string): string {
   return new Date(date.getTime() - offset).toISOString().slice(0, 16);
 }
 
-export function dateTimeInputToIso(value: string): string {
-  return new Date(value).toISOString();
+function originalTimedInput(value: string, original?: string): string | undefined {
+  // A datetime-local value cannot distinguish the two occurrences of a repeated hour.
+  return original !== undefined && localDateTimeInput(original) === value ? original : undefined;
 }
 
 /** Google Calendar descriptions are HTML. The editor deliberately offers plain text. */
@@ -88,7 +89,10 @@ export function eventTimesAreValid(
 ): boolean {
   if (!fields.start || !fields.end) return false;
   if (fields.allDay) return fields.end >= fields.start;
-  if (new Date(fields.end) > new Date(fields.start)) return true;
+  const timedEvent = original?.allDay === false ? original : undefined;
+  const start = new Date(originalTimedInput(fields.start, timedEvent?.start) ?? fields.start);
+  const end = new Date(originalTimedInput(fields.end, timedEvent?.end) ?? fields.end);
+  if (end > start) return true;
   return (
     original != null &&
     original.provider !== "apple" &&
@@ -123,6 +127,24 @@ export function eventTimesChanged(
   return (
     initial.allDay !== fields.allDay || initial.start !== fields.start || initial.end !== fields.end
   );
+}
+
+export function eventTimeUpdate(
+  original: CalendarEventItem,
+  fields: Pick<ItemEditorFields, "allDay" | "start" | "end">,
+) {
+  const timesChanged = eventTimesChanged(original, fields);
+  if (!timesChanged) return { start: original.start, end: original.end, timesChanged };
+  if (fields.allDay) {
+    return { start: fields.start, end: nextCalendarDate(fields.end), timesChanged };
+  }
+  const timedEvent = original.allDay ? undefined : original;
+  return {
+    start:
+      originalTimedInput(fields.start, timedEvent?.start) ?? new Date(fields.start).toISOString(),
+    end: originalTimedInput(fields.end, timedEvent?.end) ?? new Date(fields.end).toISOString(),
+    timesChanged,
+  };
 }
 
 export function changedCalendarDescription(
