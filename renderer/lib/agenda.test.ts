@@ -232,6 +232,12 @@ test("Agenda search handles dotted and dotless I under the Turkish locale", ({ m
   assert.deepEqual(searchAgendaTodos([task], "istanbul"), [task]);
   const light = todo({ title: "IŞIK" });
   assert.deepEqual(searchAgendaTodos([light], "ışık"), [light]);
+  const composed = "Î";
+  const decomposed = composed.normalize("NFD");
+  const composedTask = todo({ title: composed });
+  const decomposedTask = todo({ title: decomposed });
+  assert.deepEqual(searchAgendaTodos([composedTask], decomposed), [composedTask]);
+  assert.deepEqual(searchAgendaTodos([decomposedTask], composed), [decomposedTask]);
 });
 
 test("Agenda search preserves literal punctuation in tasks and queries", () => {
