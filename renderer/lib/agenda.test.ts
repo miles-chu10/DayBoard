@@ -6,6 +6,7 @@ import type { CalendarEventItem, SourceResult, TaskItem } from "@main/shared-typ
 import { buildAgenda, findRelatedTodos, findTimedTwin, getAvailableSlots } from "./agenda";
 import { agendaSpanDays, validateAgendaSearch } from "./agenda-search";
 import { groupByDay, monthGridDays } from "./day-items";
+import { toISODate } from "./dates";
 import { buildTodos, type Todo } from "./todos";
 import {
   calendarEventKey,
@@ -457,4 +458,19 @@ test("a month grid has only the weeks the month touches", () => {
   assert.equal(monthGridDays("2026-02-01"), 28);
   assert.equal(monthGridDays("2026-11-01"), 35);
   assert.equal(monthGridDays("2026-08-01"), 42);
+});
+
+test("groupByDay orders timed events by instant across offsets", () => {
+  const earlier = event({
+    id: "earlier",
+    start: "2026-09-22T09:00:00+01:00",
+    end: "2026-09-22T09:15:00+01:00",
+  });
+  const later = event({
+    id: "later",
+    start: "2026-09-22T08:30:00Z",
+    end: "2026-09-22T08:45:00Z",
+  });
+  const day = toISODate(new Date(earlier.start));
+  assert.deepEqual(groupByDay([later, earlier], [], [day]).get(day)?.timed, [earlier, later]);
 });

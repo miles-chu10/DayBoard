@@ -53,7 +53,7 @@ export function groupByDay(
   }
   for (const todo of todos) if (todo.dueDate) map.get(todo.dueDate)?.todos.push(todo);
   for (const bucket of map.values()) {
-    bucket.timed.sort((a, b) => a.start.localeCompare(b.start));
+    bucket.timed.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
     bucket.todos.sort((a, b) => (a.dueTime ?? "99").localeCompare(b.dueTime ?? "99"));
   }
   return map;
