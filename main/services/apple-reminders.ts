@@ -83,7 +83,12 @@ export async function openRemindersPrivacySettings(): Promise<void> {
   await systemPreferences.openPrivacySettings("reminders");
 }
 
-async function listWith(options: { completed: boolean; limit: number }): Promise<ReminderItem[]> {
+async function listWith(options: {
+  completed: boolean;
+  limit: number;
+  calendarId?: string;
+  completedSince?: number;
+}): Promise<{ items: ReminderItem[]; complete: boolean }> {
   const [calendars, page] = await Promise.all([
     reminders.getCalendars(),
     reminders.getReminders(options),
@@ -95,7 +100,7 @@ async function listWith(options: { completed: boolean; limit: number }): Promise
     identityCounts.set(item.identity, (identityCounts.get(item.identity) ?? 0) + 1);
   // A provider identity collision is ambiguous. Retain each current opaque ref
   // instead of merging/migrating unrelated reminders.
-  return items.map((item) => {
+  const resolvedItems = items.map((item) => {
     const known = knownIdentity(item.ref);
     const resolved =
       known && known === item.identity && (identityCounts.get(item.identity) ?? 0) === 1
@@ -106,6 +111,7 @@ async function listWith(options: { completed: boolean; limit: number }): Promise
     rememberIdentity(resolved.ref, resolved.identity);
     return resolved;
   });
+  return { items: resolvedItems, complete: !page.truncated };
 }
 
 export async function listReminderLists(): Promise<ItemListInfo[]> {
@@ -116,12 +122,29 @@ export async function listReminderLists(): Promise<ItemListInfo[]> {
 }
 
 export function listReminders(): Promise<ReminderItem[]> {
-  return listWith({ completed: false, limit: 200 });
+  return listWith({ completed: false, limit: 200 }).then((page) => page.items);
 }
 
 export async function listCompletedReminders(since: Date): Promise<ReminderItem[]> {
-  const items = await listWith({ completed: true, limit: 400 });
+  const { items } = await listWith({ completed: true, limit: 400 });
   return items.filter((item) => item.completedAt && new Date(item.completedAt) >= since);
+}
+
+export async function listRemindersInList(
+  calendarId: string,
+  since: Date,
+): Promise<{ items: ReminderItem[]; complete: boolean }> {
+  const [open, done] = await Promise.all([
+    listWith({ calendarId, completed: false, limit: 200 }),
+    listWith({ calendarId, completed: true, limit: 400, completedSince: since.getTime() }),
+  ]);
+  return {
+    items: [
+      ...open.items,
+      ...done.items.filter((item) => item.completedAt && new Date(item.completedAt) >= since),
+    ],
+    complete: open.complete && done.complete,
+  };
 }
 
 export async function setReminderCompleted(ref: string, completed: boolean): Promise<ReminderItem> {
@@ -212,10 +235,9 @@ export async function getReminder(ref: string): Promise<void> {
   await reminders.getReminder({ value: ref });
 }
 
-/** Returns the new reminder's reference, so Quick Capture can undo exactly this reminder. */
-export async function createReminder(input: CreateReminderInput): Promise<{ ref: string }> {
+function createNativeReminder(input: CreateReminderInput): Promise<NativeReminder> {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const created = await reminders.createReminder({
+  return reminders.createReminder({
     title: input.title,
     calendarId: input.listId || undefined,
     notes: input.notes || undefined,
@@ -225,17 +247,21 @@ export async function createReminder(input: CreateReminderInput): Promise<{ ref:
         : { kind: "date", date: input.dueDate }
       : undefined,
   });
+}
+
+/** Returns the new reminder's reference, so Quick Capture can undo exactly this reminder. */
+export async function createReminder(input: CreateReminderInput): Promise<{ ref: string }> {
+  const created = await createNativeReminder(input);
   return { ref: created.ref.value };
 }
 
 /** Creates a reminder and returns it as DayBoard lists it, so a sync can pair it at once. */
 export async function createReminderItem(input: CreateReminderInput): Promise<ReminderItem> {
-  const { ref } = await createReminder(input);
-  const [calendars, created] = await Promise.all([
-    reminders.getCalendars(),
-    reminders.getReminder({ value: ref }),
-  ]);
-  const identity = stableIdentity(created);
+  // The helper returns the saved record. Do not make a follow-up read part of create success.
+  const calendars = await reminders.getCalendars();
+  const created = await createNativeReminder(input);
+  // Use the exact ref until a list read can establish that the external ID is unique.
+  const identity = created.ref.value;
   rememberIdentity(created.ref.value, identity);
   return toItem(
     created,

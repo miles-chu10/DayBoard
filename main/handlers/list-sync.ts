@@ -9,9 +9,8 @@ import { getAgendaState, setAgendaDuplicateLink } from "../services/agenda-store
 import {
   createReminderItem,
   getRemindersAccess,
-  listCompletedReminders,
   listReminderLists,
-  listReminders,
+  listRemindersInList,
   setReminderCompleted,
   updateReminder,
 } from "../services/apple-reminders.js";
@@ -30,6 +29,8 @@ import {
   syncedPair,
   taskKey,
   type SyncAction,
+  type SyncPair,
+  type SyncSide,
 } from "../services/list-sync-plan.js";
 import { readListSyncState, updateListSyncState } from "../services/list-sync-store.js";
 import { trackPendingWrite } from "../services/pending-writes.js";
@@ -58,11 +59,39 @@ function linkInput(a: string, b: string) {
   return { leftKey: a, rightKey: b, status: "accepted" as const };
 }
 
+async function finishPairLink(scope: string, pair: SyncPair): Promise<void> {
+  await setAgendaDuplicateLink(scope, linkInput(pair.taskKey, pair.reminderKey));
+  await updateListSyncState(scope, (state) => {
+    const saved = state.pairs.find(
+      (entry) => entry.taskKey === pair.taskKey && entry.reminderKey === pair.reminderKey,
+    );
+    if (saved) delete saved.pendingLink;
+  });
+}
+
+async function recordCopy(scope: string, task: TaskItem, reminder: ReminderItem): Promise<void> {
+  const keys = { taskKey: taskKey(task), reminderKey: reminderAgendaKey(reminder) };
+  const pair = syncedPair(keys, task, reminder);
+  // Keep the provider IDs if linking fails. Title/date matching cannot recover a renamed copy.
+  await updateListSyncState(scope, (state) => state.pairs.push({ ...pair, pendingLink: true }));
+  await finishPairLink(scope, pair);
+}
+
+async function replacePair(scope: string, previous: SyncPair, next: SyncPair): Promise<void> {
+  await updateListSyncState(scope, (state) => {
+    const index = state.pairs.findIndex(
+      (pair) => pair.taskKey === previous.taskKey && pair.reminderKey === previous.reminderKey,
+    );
+    if (index >= 0) state.pairs[index] = next;
+  });
+}
+
 /** Applies one planned action. Returns whether it changed Google Tasks, Reminders or the Agenda. */
 async function apply(
   action: SyncAction,
   scope: string,
   config: { taskListId: string; reminderListId: string },
+  checkContext: () => Promise<void>,
 ): Promise<{ tasks: boolean; reminders: boolean; agenda: boolean }> {
   switch (action.kind) {
     case "retire": {
@@ -104,12 +133,7 @@ async function apply(
         completed: false,
         completedAt: null,
       };
-      const pair = { taskKey: taskKey(task), reminderKey: reminderAgendaKey(reminder) };
-      // Link before recording the pair: if DayBoard stops in between, the next run adopts the link.
-      await setAgendaDuplicateLink(scope, linkInput(pair.taskKey, pair.reminderKey));
-      await updateListSyncState(scope, (state) => {
-        state.pairs.push(syncedPair(pair, task, reminder));
-      });
+      await recordCopy(scope, task, reminder);
       return { tasks: true, reminders: false, agenda: true };
     }
     case "copyToReminders": {
@@ -120,66 +144,88 @@ async function apply(
         dueDate: task.due ?? undefined,
         listId: config.reminderListId,
       });
-      const pair = { taskKey: taskKey(task), reminderKey: reminderAgendaKey(reminder) };
-      await setAgendaDuplicateLink(scope, linkInput(pair.taskKey, pair.reminderKey));
-      await updateListSyncState(scope, (state) => {
-        state.pairs.push(syncedPair(pair, task, reminder));
-      });
+      await recordCopy(scope, task, reminder);
       return { tasks: false, reminders: true, agenda: true };
     }
     case "update": {
       const { task, taskWrite, reminderWrite } = action;
+      if (action.pair.pendingLink) await finishPairLink(scope, action.pair);
       let reminder: ReminderItem = action.reminder;
-      if (taskWrite.title !== undefined || taskWrite.due !== undefined) {
-        await updateTask({
-          listId: task.listId,
-          taskId: task.id,
-          title: taskWrite.title ?? task.title,
-          notes: task.notes ?? "",
-          due: taskWrite.due !== undefined ? taskWrite.due : task.due,
-        });
+      const applied: Partial<SyncSide> = {};
+      try {
+        if (taskWrite.title !== undefined || taskWrite.due !== undefined) {
+          await checkContext();
+          await updateTask({
+            listId: task.listId,
+            taskId: task.id,
+            title: taskWrite.title ?? task.title,
+            notes: task.notes ?? "",
+            due: taskWrite.due !== undefined ? taskWrite.due : task.due,
+          });
+          if (taskWrite.title !== undefined) applied.title = taskWrite.title;
+          if (taskWrite.due !== undefined) applied.due = taskWrite.due;
+        }
+        if (taskWrite.completed !== undefined) {
+          await checkContext();
+          await setTaskCompleted(task.listId, task.id, taskWrite.completed);
+          applied.completed = taskWrite.completed;
+        }
+        if (reminderWrite.title !== undefined || reminderWrite.dueDate !== undefined) {
+          const previousRef = reminder.ref;
+          const dueChanged = reminderWrite.dueDate !== undefined;
+          const dueDate = dueChanged ? reminderWrite.dueDate : reminder.dueDate;
+          await checkContext();
+          reminder = await updateReminder({
+            ref: reminder.ref,
+            title: reminderWrite.title ?? reminder.title,
+            notes: reminder.notes ?? "",
+            dueChanged,
+            dueDate,
+            // A new date keeps the reminder's time of day; Google Tasks has none to give.
+            dueTime: dueDate ? reminder.dueTime : null,
+            priority: reminder.priority,
+          });
+          if (reminderWrite.title !== undefined) applied.title = reminderWrite.title;
+          if (reminderWrite.dueDate !== undefined) applied.due = reminderWrite.dueDate;
+          await reconcileReminderAgendaState([reminder], [previousRef], scope);
+        }
+        if (reminderWrite.completed !== undefined) {
+          const previousRef = reminder.ref;
+          await checkContext();
+          reminder = await setReminderCompleted(reminder.ref, reminderWrite.completed);
+          applied.completed = reminderWrite.completed;
+          await reconcileReminderAgendaState([reminder], [previousRef], scope);
+        }
+      } catch (error) {
+        if (Object.keys(applied).length) {
+          // Remember acknowledged fields so a retry cannot treat its own earlier write as a user edit.
+          await replacePair(scope, action.pair, {
+            taskKey: action.pair.taskKey,
+            reminderKey: reminderAgendaKey(reminder),
+            task: { ...action.pair.task, ...applied },
+            reminder: { ...action.pair.reminder, ...applied },
+          });
+        }
+        throw error;
       }
-      if (taskWrite.completed !== undefined)
-        await setTaskCompleted(task.listId, task.id, taskWrite.completed);
-      if (reminderWrite.title !== undefined || reminderWrite.dueDate !== undefined) {
-        const previousRef = reminder.ref;
-        const dueChanged = reminderWrite.dueDate !== undefined;
-        const dueDate = dueChanged ? reminderWrite.dueDate : reminder.dueDate;
-        reminder = await updateReminder({
-          ref: reminder.ref,
-          title: reminderWrite.title ?? reminder.title,
-          notes: reminder.notes ?? "",
-          dueChanged,
-          dueDate,
-          // A new date keeps the reminder's time of day; Google Tasks has none to give.
-          dueTime: dueDate ? reminder.dueTime : null,
-          priority: reminder.priority,
-        });
-        await reconcileReminderAgendaState([reminder], [previousRef], scope);
-      }
-      if (reminderWrite.completed !== undefined) {
-        const previousRef = reminder.ref;
-        reminder = await setReminderCompleted(reminder.ref, reminderWrite.completed);
-        await reconcileReminderAgendaState([reminder], [previousRef], scope);
-      }
-      const reminderKey = reminderAgendaKey(reminder);
-      await updateListSyncState(scope, (state) => {
-        const index = state.pairs.findIndex(
-          (pair) =>
-            pair.taskKey === action.pair.taskKey && pair.reminderKey === action.pair.reminderKey,
-        );
-        if (index < 0) return;
-        state.pairs[index] = syncedPair(
-          { taskKey: action.pair.taskKey, reminderKey },
+      await replacePair(
+        scope,
+        action.pair,
+        syncedPair(
+          { taskKey: action.pair.taskKey, reminderKey: reminderAgendaKey(reminder) },
           task,
           action.reminder,
           taskWrite,
           reminderWrite,
-        );
-      });
+        ),
+      );
       const wroteTask = Object.keys(taskWrite).length > 0;
       const wroteReminder = Object.keys(reminderWrite).length > 0;
-      return { tasks: wroteTask, reminders: wroteReminder, agenda: false };
+      return {
+        tasks: wroteTask,
+        reminders: wroteReminder,
+        agenda: action.pair.pendingLink === true,
+      };
     }
   }
 }
@@ -192,6 +238,7 @@ function describeError(error: unknown): string {
 }
 
 async function syncOnce(): Promise<ListSyncStatus> {
+  const epoch = accountEpoch;
   if (isDemoMode()) return setStatus({ state: "off", message: "", pairs: 0 });
   const config = (await getSettings()).listSync;
   if (!config.enabled) return setStatus({ state: "off", message: "", pairs: 0 });
@@ -210,8 +257,9 @@ async function syncOnce(): Promise<ListSyncStatus> {
       pairs: 0,
     });
 
-  const epoch = accountEpoch;
   const scope = await requireAgendaScope();
+  if (scope === "local" || epoch !== accountEpoch)
+    return setStatus({ state: "waiting", message: "Sign in with Google to sync.", pairs: 0 });
   const since = new Date(Date.now() - COMPLETED_WINDOW_MS);
   const reminderLists = await listReminderLists();
   if (!reminderLists.some((list) => list.id === config.reminderListId))
@@ -232,36 +280,48 @@ async function syncOnce(): Promise<ListSyncStatus> {
       });
     throw error;
   }
-  const [openReminders, doneReminders] = await Promise.all([
-    listReminders(),
-    listCompletedReminders(since),
-  ]);
-  const allReminders = [...openReminders, ...doneReminders];
+  const reminderResult = await listRemindersInList(config.reminderListId, since);
+  const reminders = reminderResult.items;
   // Move Agenda links and sync pairs off transport refs first, as the Reminders list view does.
-  await reconcileReminderAgendaState(allReminders, [], scope);
-  const reminders = allReminders.filter((item) => item.listId === config.reminderListId);
+  await reconcileReminderAgendaState(reminders, [], scope);
   if (rekeyPairs(await readListSyncState(scope), reminders))
     await updateListSyncState(scope, (state) => void rekeyPairs(state, reminders));
 
   const [state, agenda] = await Promise.all([readListSyncState(scope), getAgendaState(scope)]);
+  const capped = !taskResult.complete || !reminderResult.complete;
   const actions = planListSync({
     tasks: taskResult.items,
     reminders,
     state,
     links: agenda.duplicateLinks,
+    maxCopies: capped ? 0 : undefined,
   });
 
   const changed = { tasks: false, reminders: false, agenda: false };
   const failures: string[] = [];
+  let settingsChanged = false;
+  const staleContext = new Error("List sync context changed");
+  async function checkContext(): Promise<void> {
+    const currentScope = await requireAgendaScope();
+    const latest = (await getSettings()).listSync;
+    settingsChanged =
+      !latest.enabled ||
+      latest.taskListId !== config.taskListId ||
+      latest.reminderListId !== config.reminderListId;
+    if (settingsChanged || epoch !== accountEpoch || currentScope !== scope) throw staleContext;
+  }
+
   for (const action of actions) {
-    // A different Google account now owns the Agenda; nothing planned for the old one applies.
-    if (epoch !== accountEpoch) break;
     try {
-      const result = await trackPendingWrite(() => apply(action, scope, config));
+      const result = await trackPendingWrite(async () => {
+        await checkContext();
+        return apply(action, scope, config, checkContext);
+      });
       changed.tasks ||= result.tasks;
       changed.reminders ||= result.reminders;
       changed.agenda ||= result.agenda;
     } catch (error) {
+      if (error === staleContext) break;
       logger.warn("list-sync", `Could not sync (${action.kind})`, error);
       failures.push(describeError(error));
     }
@@ -271,14 +331,29 @@ async function syncOnce(): Promise<ListSyncStatus> {
   if (changed.agenda) {
     ipcMain.broadcast("agenda:changed", { scope, state: await getAgendaState(scope) });
   }
+  if (settingsChanged) {
+    const latest = (await getSettings()).listSync;
+    return latest.enabled
+      ? setStatus({
+          state: "waiting",
+          message: "Sync settings changed. Sync will resume shortly.",
+          pairs: 0,
+        })
+      : setStatus({ state: "off", message: "", pairs: 0 });
+  }
+  if (epoch !== accountEpoch || (await requireAgendaScope()) !== scope)
+    return setStatus({
+      state: "waiting",
+      message: "The connected account changed. Sync will resume shortly.",
+      pairs: 0,
+    });
   const pairs = (await readListSyncState(scope)).pairs.length;
-  const capped = !taskResult.complete || openReminders.length >= 200;
   return setStatus({
     state: failures.length ? "error" : "ok",
     message: failures.length
       ? `${failures.length} ${failures.length === 1 ? "item" : "items"} didn't sync: ${failures[0]}`
       : capped
-        ? "Some items weren't checked because the lists are very long."
+        ? "New items weren't copied because a selected list is too long to check for duplicates."
         : "",
     pairs,
     lastRunAt: new Date().toISOString(),

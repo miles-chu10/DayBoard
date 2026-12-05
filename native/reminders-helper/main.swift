@@ -289,10 +289,10 @@ func findReminder(ref: String) throws -> EKReminder {
   return item
 }
 
-func fetchReminders(calendars: [EKCalendar]?, completed: Bool?) throws -> [EKReminder] {
+func fetchReminders(calendars: [EKCalendar]?, completed: Bool?, completedSince: Date?) throws -> [EKReminder] {
   let predicate: NSPredicate
   if completed == true {
-    predicate = store.predicateForCompletedReminders(withCompletionDateStarting: nil, ending: nil, calendars: calendars)
+    predicate = store.predicateForCompletedReminders(withCompletionDateStarting: completedSince, ending: nil, calendars: calendars)
   } else {
     predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: calendars)
   }
@@ -314,7 +314,20 @@ func opGetCalendars() -> JSONObject {
 func opGetReminders(_ params: JSONObject) throws -> JSONObject {
   let completed = boolVal(params, "completed")
   let limit = int(params, "limit") ?? 200
-  let all = try fetchReminders(calendars: nil, completed: completed)
+  let calendars: [EKCalendar]?
+  if let id = try requestedCalendarId(params) {
+    guard let calendar = store.calendar(withIdentifier: id),
+          calendar.allowedEntityTypes.contains(.reminder) else {
+      throw HelperError.message("The selected Reminders list was not found.")
+    }
+    calendars = [calendar]
+  } else {
+    calendars = nil
+  }
+  let completedSince = (params["completedSince"] as? Double).map {
+    Date(timeIntervalSince1970: $0 / 1_000)
+  }
+  let all = try fetchReminders(calendars: calendars, completed: completed, completedSince: completedSince)
   let page = pageReminders(
     all, completed: completed == true, limit: limit,
     dueDate: { $0.dueDateComponents?.date }, completionDate: { $0.completionDate }

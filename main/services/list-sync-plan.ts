@@ -23,6 +23,7 @@ export interface SyncPair {
   reminderKey: string;
   task: SyncSide;
   reminder: SyncSide;
+  pendingLink?: true;
 }
 
 export interface ListSyncState {
@@ -220,13 +221,26 @@ export function planListSync(input: {
     const reminder = reminders.get(pair.reminderKey);
     // Unlinking in DayBoard ends the pair. Only judge pairs whose items are both here, so a
     // link that is just catching up with a changed reminder ref is not mistaken for an unlink.
-    if (task && reminder && !linked(input.links, pair.taskKey, pair.reminderKey)) {
+    if (
+      task &&
+      reminder &&
+      !linked(input.links, pair.taskKey, pair.reminderKey) &&
+      (!pair.pendingLink || dismissed(input.links, pair.taskKey, pair.reminderKey))
+    ) {
       actions.push({ kind: "retire", pair });
       continue;
     }
     if (!task || !reminder) continue;
     const update = planPairUpdate(pair, task, reminder);
-    if (update) actions.push({ kind: "update", pair, task, reminder, ...update });
+    if (update || pair.pendingLink) {
+      actions.push({
+        kind: "update",
+        pair,
+        task,
+        reminder,
+        ...(update ?? { taskWrite: {}, reminderWrite: {} }),
+      });
+    }
   }
 
   const openTasks = [...tasks.entries()].filter(
@@ -247,12 +261,20 @@ export function planListSync(input: {
     actions.push({ kind: "adopt", task, reminder: match[1] });
   }
 
-  // Then the same title and due date on both sides, so turning sync on never duplicates.
+  // An item linked elsewhere already has a partner. Skip it when automatically pairing or copying.
+  const linkedKeys = new Set(
+    input.links
+      .filter((link) => link.status === "accepted")
+      .flatMap((link) => [link.leftKey, link.rightKey]),
+  );
+
+  // Then the same title and due date on both sides.
   for (const [tKey, task] of openTasks) {
-    if (handled.has(tKey)) continue;
+    if (handled.has(tKey) || linkedKeys.has(tKey)) continue;
     const match = openReminders.find(
       ([rKey, reminder]) =>
         !handled.has(rKey) &&
+        !linkedKeys.has(rKey) &&
         reminder.dueDate === task.due &&
         matchTitle(reminder.title) === matchTitle(task.title) &&
         !dismissed(input.links, tKey, rKey),
@@ -263,12 +285,6 @@ export function planListSync(input: {
     actions.push({ kind: "adopt", task, reminder: match[1] });
   }
 
-  // An item linked to anything else already has a partner somewhere; copying it would duplicate.
-  const linkedKeys = new Set(
-    input.links
-      .filter((link) => link.status === "accepted")
-      .flatMap((link) => [link.leftKey, link.rightKey]),
-  );
   let copies = input.maxCopies ?? MAX_COPIES_PER_RUN;
   for (const [rKey, reminder] of openReminders) {
     if (handled.has(rKey) || linkedKeys.has(rKey) || copies <= 0) continue;
@@ -300,7 +316,13 @@ export function normalizeListSyncState(value: unknown): ListSyncState {
     const reminder = side(item.reminder);
     if (typeof item.taskKey !== "string" || typeof item.reminderKey !== "string") continue;
     if (!task || !reminder) continue;
-    pairs.push({ taskKey: item.taskKey, reminderKey: item.reminderKey, task, reminder });
+    pairs.push({
+      taskKey: item.taskKey,
+      reminderKey: item.reminderKey,
+      task,
+      reminder,
+      ...(item.pendingLink === true ? { pendingLink: true } : {}),
+    });
   }
   const retired = Array.isArray(record.retired)
     ? record.retired.filter((key): key is string => typeof key === "string").slice(-2_000)
