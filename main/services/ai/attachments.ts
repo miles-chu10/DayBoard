@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { constants as fsConstants } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
@@ -46,8 +47,12 @@ export async function pickAttachments(): Promise<AssistantAttachment[]> {
   return attachments;
 }
 
-async function readText(filePath: string, limit: number): Promise<string | null> {
-  const handle = await fs.open(filePath, "r").catch(() => null);
+async function readText(
+  filePath: string,
+  limit: number,
+  flags: number = fsConstants.O_RDONLY,
+): Promise<string | null> {
+  const handle = await fs.open(filePath, flags).catch(() => null);
   if (!handle) return null;
   try {
     const buffer = Buffer.alloc(Math.max(0, limit));
@@ -68,6 +73,7 @@ async function listFolder(root: string): Promise<string[]> {
     for (const child of children.sort((a, b) => a.name.localeCompare(b.name))) {
       if (entries.length >= FOLDER_ENTRIES) return;
       if (SKIP.has(child.name) || child.name.startsWith(".")) continue;
+      if (child.isSymbolicLink()) continue;
       const full = path.join(dir, child.name);
       entries.push(`${path.relative(root, full)}${child.isDirectory() ? "/" : ""}`);
       if (child.isDirectory()) await walk(full, depth + 1);
@@ -87,13 +93,21 @@ export async function attachmentContext(ids: string[]): Promise<string> {
     const name = path.basename(entry.path);
     if (entry.kind === "folder") {
       const listing = await listFolder(entry.path);
+      const rootReal = await fs.realpath(entry.path).catch(() => null);
       const block = `### Folder: ${name}\n${listing.join("\n") || "(empty)"}`;
       parts.push(block.slice(0, budget));
       budget -= Math.min(block.length, budget);
       // Include small readable files from the top level of the folder.
       for (const item of listing.filter((line) => !line.includes("/")).slice(0, 20)) {
         if (budget <= 0) break;
-        const text = await readText(path.join(entry.path, item), Math.min(FILE_LIMIT, budget));
+        const full = path.join(entry.path, item);
+        const real = await fs.realpath(full).catch(() => null);
+        if (!rootReal || !real || path.dirname(real) !== rootReal) continue;
+        const text = await readText(
+          full,
+          Math.min(FILE_LIMIT, budget),
+          fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW,
+        );
         if (!text) continue;
         parts.push(`### File: ${name}/${item}\n${text}`);
         budget -= text.length;
