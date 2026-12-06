@@ -78,6 +78,10 @@ for (const mode of ["compiled test", "compiled QA", "runtime demo"]) {
       ],
       ["./services/agenda-store.js", `export const drainAgendaStore = async () => {};`],
       ["./handlers/productivity.js", `export const drainProductivityWrites = async () => {};`],
+      [
+        "./handlers/note-drafts.js",
+        `export const flushRendererNoteDrafts = async () => { globalThis.__calls.push("notes-flush"); };`,
+      ],
       ["./services/quit-guard.js", `export const createSaveQuitGuard = () => () => {};`],
       ["./services/pending-writes.js", `export const drainPendingWrites = async () => {};`],
       ["./services/settings-store.js", `export const drainSettingsStores = async () => {};`],

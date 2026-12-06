@@ -334,7 +334,3 @@ export async function importLegacyAssistantChat(
     return publicHistory(file, scope);
   });
 }
-
-export function drainAssistantHistoryStore(): Promise<void> {
-  return queue.drain();
-}

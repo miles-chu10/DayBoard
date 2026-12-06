@@ -138,7 +138,6 @@ async function changeAccount(operation: () => Promise<unknown>): Promise<Account
   });
 }
 /** Used by normal quit to avoid ending an acknowledged provider write mid-flight. */
-export const hasPendingProductivityWrites = hasPendingWrites;
 export const drainProductivityWrites = drainPendingWrites;
 
 function asObject(value: unknown, channel: string): Record<string, unknown> {
