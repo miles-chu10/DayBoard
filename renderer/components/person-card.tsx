@@ -168,7 +168,7 @@ export function PersonCard({
   return (
     <Popover open={open} onOpenChange={visibility.change}>
       <PopoverTrigger
-        className="cursor-default rounded-sm text-left underline decoration-separator decoration-dotted underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
+        className="max-w-full cursor-default rounded-sm text-left underline decoration-separator decoration-dotted underline-offset-4 wrap-anywhere focus-visible:outline-2 focus-visible:outline-accent"
         {...hover}
       >
         {children}
