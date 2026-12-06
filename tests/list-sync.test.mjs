@@ -304,7 +304,8 @@ const stubs = {
     export const listTasksInList = async (listId, since) => {
       if (w().beforeListTasks) await w().beforeListTasks();
       if (w().readTasks) return w().readTasks(listId, since);
-      return { items: w().tasks.filter(t => t.listId === listId).map(t => ({...t})), complete: w().tasksComplete };
+      const items = w().tasks.filter(t => t.listId === listId).map(t => ({...t}));
+      return { items, complete: w().tasksComplete, openCount: items.filter(t => !t.completed).length };
     };
     export const createTask = async (input) => {
       const id = "g" + w().nextId++;
@@ -715,6 +716,7 @@ test("engine: Google pagination stops copies when an existing match is beyond th
     { id: "existing", title: "Existing match", due: "2026-12-02", status: "needsAction" },
   ];
   const requests = [];
+  const completedTasks = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const url = new URL(input);
@@ -726,7 +728,7 @@ test("engine: Google pagination stops copies when an existing match is beyond th
     } else if (url.pathname === "/tasks/v1/lists/L/tasks") {
       requests.push(url);
       if (url.searchParams.get("showCompleted") === "true") {
-        body = { items: [] };
+        body = { items: completedTasks };
       } else {
         const offset = Number(url.searchParams.get("pageToken") ?? 0);
         body = {
@@ -759,6 +761,27 @@ test("engine: Google pagination stops copies when an existing match is beyond th
       [null, "100", null, "100"],
     );
     assert.equal(world.reminders.length, 1);
+
+    // A raw open record still uses a slot when the item mapper filters it out.
+    resetWorld();
+    destination.pop();
+    destination[0].title = "";
+    const t = task("paired", { completed: true });
+    const r = reminder("paired", { completed: true });
+    completedTasks.push({ id: t.id, title: t.title, status: "completed" });
+    world.tasks.push(t);
+    world.reminders.push({ ...r, completed: false });
+    world.syncState.pairs.push(pairOf(t, r));
+    world.links.push(link(taskKey(t), rKey(r)));
+    world.readTasks = async (...args) => {
+      const result = await adapter.listTasksInList(...args);
+      assert.equal(result.complete, true);
+      assert.equal(result.items.filter((item) => !item.completed).length, 199);
+      return result;
+    };
+    const result = await engine.runListSync();
+    assert.equal(t.completed, true);
+    assert.match(result.message, /reopen.*Google Tasks/i);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -948,7 +971,8 @@ test("engine: a list near the read cap is filled only up to the cap, and later r
   for (let i = 0; i < 30; i += 1) world.reminders.push(reminder(`r${i}`));
   world.readTasks = (listId) => {
     const items = world.tasks.filter((t) => t.listId === listId).map((t) => ({ ...t }));
-    return { items, complete: items.filter((t) => !t.completed).length <= 200 };
+    const openCount = items.filter((t) => !t.completed).length;
+    return { items, complete: openCount <= 200, openCount };
   };
   await engine.runListSync();
   assert.equal(world.tasks.filter((t) => !t.completed).length, 200);
@@ -956,6 +980,96 @@ test("engine: a list near the read cap is filled only up to the cap, and later r
   await engine.runListSync();
   assert.ok(writesOnly().some(([kind]) => kind === "createReminder"));
   assert.equal(world.tasks.filter((t) => !t.completed).length, 200);
+});
+
+for (const destination of ["Google Tasks", "Reminders"]) {
+  for (const openCount of [198, 199, 200]) {
+    test(`engine: reopening into ${destination} with ${openCount} open items respects capacity`, async () => {
+      resetWorld();
+      const completed = { completed: true, completedAt: new Date().toISOString() };
+      const t = task("paired", completed);
+      const r = reminder("paired", completed);
+      const toTasks = destination === "Google Tasks";
+      const target = toTasks ? t : r;
+      const source = toTasks ? r : t;
+      const items = toTasks ? world.tasks : world.reminders;
+      const fill = toTasks ? task : reminder;
+      const fillKey = toTasks ? taskKey : rKey;
+      world.tasks.push(t);
+      world.reminders.push(r);
+      world.links.push(link(taskKey(t), rKey(r)));
+      for (let i = 0; i < openCount; i += 1) {
+        const item = fill(`filler-${i}`);
+        items.push(item);
+        world.syncState.retired.push(fillKey(item));
+      }
+      await engine.runListSync();
+      const before = structuredClone(world.syncState.pairs);
+      const linksBefore = structuredClone(world.links);
+      assert.equal(before.length, 1);
+
+      source.completed = false;
+      const newItem = toTasks ? reminder("new") : task("new");
+      (toTasks ? world.reminders : world.tasks).push(newItem);
+      world.calls = [];
+      const result = await engine.runListSync();
+
+      assert.equal(items.filter((item) => !item.completed).length, 200);
+      assert.equal(source.completed, false);
+      assert.equal(target.completed, openCount === 200);
+      assert.equal(
+        items.some((item) => item.title === newItem.title),
+        openCount === 198,
+      );
+      assert.equal(world.syncState.pairs.length, openCount === 198 ? 2 : 1);
+
+      if (openCount === 200) {
+        assert.match(result.message, /reopen/i);
+        assert.ok(result.message.includes(destination));
+        assert.deepEqual(world.syncState.pairs, before);
+        assert.deepEqual(world.links, linksBefore);
+        assert.deepEqual(writesOnly(), []);
+        const repeated = await engine.runListSync();
+        assert.equal(repeated.message, result.message);
+        assert.deepEqual(writesOnly(), []);
+
+        items.pop();
+        const retried = await engine.runListSync();
+        assert.doesNotMatch(retried.message, /reopen/i);
+        assert.equal(target.completed, false);
+        assert.equal(items.filter((item) => !item.completed).length, 200);
+        assert.equal(
+          items.some((item) => item.title === newItem.title),
+          false,
+        );
+        assert.deepEqual(world.links, linksBefore);
+        assert.equal(world.syncState.pairs.length, 1);
+        assert.equal(world.syncState.pairs[0].task.completed, false);
+        assert.equal(world.syncState.pairs[0].reminder.completed, false);
+      }
+    });
+  }
+}
+
+test("a planned completion does not create room for an immediate reopen", () => {
+  const tClose = task("close");
+  const rClose = reminder("close");
+  const tReopen = task("reopen", { completed: true });
+  const rReopen = reminder("reopen", { completed: true });
+  const actions = planListSync({
+    tasks: [tClose, tReopen],
+    reminders: [
+      { ...rClose, completed: true },
+      { ...rReopen, completed: false },
+    ],
+    state: { pairs: [pairOf(tClose, rClose), pairOf(tReopen, rReopen)], retired: [] },
+    links: [link(taskKey(tClose), rKey(rClose)), link(taskKey(tReopen), rKey(rReopen))],
+    taskRoom: 0,
+  });
+  assert.deepEqual(
+    actions.filter((action) => action.kind === "update").map((action) => action.taskWrite),
+    [{ completed: true }],
+  );
 });
 
 test("engine: title and date writes leave notes alone and keep the reminder's time", async () => {

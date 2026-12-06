@@ -287,7 +287,7 @@ export async function listCompletedTasks(since: Date): Promise<TaskItem[]> {
 export async function listTasksInList(
   listId: string,
   completedSince: Date,
-): Promise<{ items: TaskItem[]; complete: boolean }> {
+): Promise<{ items: TaskItem[]; complete: boolean; openCount: number }> {
   const list = await googleFetch<GTaskList>(`${TASKS}/users/@me/lists/${enc(listId)}`);
   const page = async (query: Record<string, string>) => {
     const url = new URL(`${TASKS}/lists/${enc(listId)}/tasks`);
@@ -304,7 +304,11 @@ export async function listTasksInList(
     if (!task.title?.trim() || !task.id) continue;
     byId.set(task.id, taskToItem(task, list));
   }
-  return { items: [...byId.values()], complete: !open.truncated && !done.truncated };
+  return {
+    items: [...byId.values()],
+    complete: !open.truncated && !done.truncated,
+    openCount: open.items.length,
+  };
 }
 
 /** Confirms a task still belongs to the declared list before creating a linked calendar block. */
