@@ -536,13 +536,17 @@
               only on your Mac, and clients need the access key shown in Settings. Apps you connect
               to it can read your Mac calendars, Apple Reminders, Notes and mail, make changes if
               you allow them, and may send what they read to their own AI providers. From version
-              1.3.17, Google Calendar and Google Tasks are not exposed through MCP. If you also
-              connect your own custom MCP servers in <strong>Settings → MCP Servers</strong>, the
-              Assistant can call them; in upcoming builds (merged on main, not in 1.3.19 or
-              earlier), turning on <strong>Use MCP tools in briefings and meeting prep</strong> (off
-              by default, off in demo mode) also lets daily briefings and meeting prep call tools
-              those servers mark read-only and send what they return to your chosen AI provider (API
-              providers, Claude Code or Codex; Antigravity and Grok stay tool-free).
+              1.3.17, Google Calendar and Google Tasks are not exposed through MCP.
+            </li>
+            <li>
+              <strong>Your custom MCP servers (optional):</strong> starting in version 1.3.20,
+              turning on <strong>Use MCP tools in briefings and meeting prep</strong> in
+              <strong>Settings → MCP Servers</strong> lets those features call tools your enabled
+              custom servers mark read-only. The switch starts off and stays off in demo mode. Tool
+              calls send their inputs to the server, and results such as file contents can go to
+              your chosen AI provider under its own terms. If automatic briefing is on, this can
+              happen without a click. Connecting a Google Drive server does not grant DayBoard any
+              new Google permissions or change how it shares Google Calendar and Google Tasks.
             </li>
             <li>
               <strong>Updates:</strong> beta 11 and earlier never check for updates. Starting with

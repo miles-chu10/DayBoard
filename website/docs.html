@@ -727,16 +727,21 @@
             outside agent over the last 30 days, with tool names and outcomes rather than the
             contents they read or wrote.
           </p>
+          <h3 id="mcp-briefings">Use files in briefings and meeting prep</h3>
           <p>
-            You can also connect your own custom MCP servers (such as Google Drive or Granola) under
-            <strong>Settings → MCP Servers</strong>. By default they are available to the Assistant.
-            In upcoming builds (merged on main, not in 1.3.19 or earlier), turning on
-            <strong>Use MCP tools in briefings and meeting prep</strong> (off by default, and always
-            off in demo mode) lets daily briefings and meeting prep call tools a server marks
-            read-only across API providers, Claude Code and Codex (Antigravity and Grok stay
-            tool-free), and end with a <strong>Sources:</strong> line naming the files used. Meeting
-            prep's context line notes <strong>your MCP servers</strong> when enabled; Quick Capture,
-            reply drafts and triage do not call custom MCP tools.
+            Starting in DayBoard 1.3.20, daily briefings and meeting prep can search your own MCP
+            servers, such as a Google Drive server. In <strong>Settings → MCP Servers</strong>, add
+            or enable your custom server, then turn on
+            <strong>Use MCP tools in briefings and meeting prep</strong>. This switch starts off and
+            stays off in demo mode. You don't need to turn on DayBoard's local MCP server.
+          </p>
+          <p>
+            These runs can only call tools a server marks read-only. With eligible tools, the AI is
+            asked to name the files it used in a <strong>Sources:</strong> line or say it found no
+            matching files. When the switch is on, meeting prep shows
+            <strong>your MCP servers</strong> in its context line; this doesn't mean it used a file.
+            API providers, Claude Code and Codex support the tools; the Antigravity (Gemini) and
+            Grok Build CLIs do not. Quick Capture, reply drafts and triage are unchanged.
           </p>
 
           <h2 id="data">Where your data goes</h2>

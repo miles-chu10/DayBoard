@@ -128,12 +128,12 @@ DayBoard also includes an optional local **MCP server** so compatible clients ca
 while the app runs. Enable it in **Settings → MCP Servers**. It is off by default, requires an access
 key, and stays read-only unless you explicitly enable changes.
 
-You can also connect your own custom MCP servers (such as Google Drive or Granola) in
-**Settings → MCP Servers**. By default they are available to the Assistant. Turning on **Use MCP
-tools in briefings and meeting prep** (off by default, and always off in demo mode) lets daily
-briefings and meeting prep call tools a server marks read-only across API providers, Claude Code,
-and Codex (Antigravity and Grok stay tool-free), and list the files used in a **Sources:** line.
-Quick Capture, reply drafts, and triage do not call custom MCP tools.
+In DayBoard 1.3.20, you can also use your own MCP servers, such as a Google Drive server, in daily
+briefings and meeting prep. In **Settings → MCP Servers**, enable your custom server and turn on
+**Use MCP tools in briefings and meeting prep**. The switch starts off and stays off in demo mode.
+These runs can only call tools the server marks read-only. API providers, Claude Code, and Codex
+support the tools; the Antigravity (Gemini) and Grok Build CLIs do not. Quick Capture, reply drafts,
+and triage are unchanged.
 
 ## Screenshots
 
