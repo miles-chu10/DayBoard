@@ -97,6 +97,25 @@ test("Month labels timed continuations in the grid and Selected day without chan
     const rolloutEnd = `Until ${formatTimeOfDay(rollout.end)}`;
     await checkChip(tuesday, rollout.title, rolloutEnd);
     await checkRow(rollout.title, rolloutEnd);
+
+    await select(monday);
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].setContentSize(1350, 840);
+    });
+    const narrowChip = chip(monday, overnight.title);
+    await expect.poll(async () => (await narrowChip.boundingBox())!.width).toBeLessThan(112);
+    expect((await narrowChip.boundingBox())!.width).toBeGreaterThan(104);
+    const until = `Until ${end}`;
+    await expect(narrowChip.getByText(until, { exact: true })).toBeHidden();
+    await expect(narrowChip).toHaveAccessibleName(`${overnight.title}, ${until}`);
+    await expect(narrowChip).toHaveAttribute("title", `${overnight.title}, ${until}`);
+    const narrowTitle = narrowChip.getByText(overnight.title, { exact: true });
+    await expect(narrowTitle).toBeVisible();
+    expect(await narrowTitle.evaluate((title) => title.clientWidth >= title.scrollWidth)).toBe(
+      true,
+    );
+    await checkRow(overnight.title, until);
+    await checkChip(monday, standup.title, standupStart, standupStart.replace(/:00(?=\s)/, ""));
     expect(demo.errors).toEqual([]);
   } finally {
     await demo.close();

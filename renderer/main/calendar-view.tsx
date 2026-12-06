@@ -584,7 +584,12 @@ function MonthGrid({
                             style={{ backgroundColor: colorOf(item.event) }}
                           />
                           {/* Narrow days keep the title; the time stays in the label and Week view. */}
-                          <span className="shrink-0 tabular-nums text-secondary @max-[6.5rem]/day:hidden">
+                          <span
+                            className={cn(
+                              "shrink-0 tabular-nums text-secondary",
+                              continuation ? "@max-[8rem]/day:hidden" : "@max-[6.5rem]/day:hidden",
+                            )}
+                          >
                             {continuation ?? time.replace(/:00(?=\s)/, "")}
                           </span>
                           <span className={cn("truncate", !inMonth && "text-tertiary")}>
