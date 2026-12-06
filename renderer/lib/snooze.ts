@@ -45,3 +45,119 @@ export function formatSnoozeTime(until: Date, now: Date): string {
 }
 
 export const FOLLOW_UP_CHOICES = [1, 2, 3, 5, 7] as const;
+
+const WEEKDAYS: readonly (readonly string[])[] = [
+  ["sunday", "sun"],
+  ["monday", "mon"],
+  ["tuesday", "tue", "tues"],
+  ["wednesday", "wed"],
+  ["thursday", "thu", "thur", "thurs"],
+  ["friday", "fri"],
+  ["saturday", "sat"],
+];
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const PARTS_OF_DAY: Record<string, number> = {
+  morning: 8,
+  noon: 12,
+  afternoon: 14,
+  evening: 18,
+};
+const UNIT_MS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
+
+/**
+ * Reads a snooze time typed in plain words, all on this Mac: "in 2 hours", "tonight",
+ * "tomorrow 3pm", "fri", "next week", "dec 12 9am" or "12/24". A day without a time means
+ * 8 AM; a time without a day means today, or tomorrow once it has passed. Hours 1–7 without
+ * AM/PM mean the afternoon. Returns null for anything it can't read fully, or a time not
+ * after `now`.
+ */
+export function parseSnoozeText(text: string, now: Date): Date | null {
+  let rest = ` ${text
+    .toLowerCase()
+    .replace(/[,.]/g, " ")
+    .replace(/\b(at|on)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()} `;
+  if (!rest.trim()) return null;
+  const take = (pattern: RegExp): RegExpMatchArray | null => {
+    const match = rest.match(pattern);
+    if (match) rest = rest.replace(match[0], " ");
+    return match;
+  };
+
+  const relative = rest.match(
+    /^ in (an?|\d+) ?(m|mins?|minutes?|h|hrs?|hours?|d|days?|w|wks?|weeks?) $/,
+  );
+  if (relative) {
+    const amount = /^an?$/.test(relative[1]) ? 1 : Number(relative[1]);
+    const until = new Date(now.getTime() + amount * UNIT_MS[relative[2][0]]);
+    return amount > 0 ? until : null;
+  }
+
+  let date: Date | null = null;
+  let partHour = -1;
+  const today = at(now, 0, 0);
+  const weekdayPattern = new RegExp(` (?:next )?(${WEEKDAYS.flat().join("|")}) `);
+  if (take(/ today /)) date = today;
+  else if (take(/ tonight /)) [date, partHour] = [today, 20];
+  else if (take(/ (tomorrow|tmrw?|tmr) /)) date = at(now, 1, 0);
+  else if (take(/ next week /)) date = at(now, (1 - now.getDay() + 7) % 7 || 7, 0);
+  else if (take(/ (this )?weekend /)) date = at(now, (6 - now.getDay() + 7) % 7 || 7, 0);
+  else {
+    const weekday = take(weekdayPattern);
+    if (weekday) {
+      const index = WEEKDAYS.findIndex((names) => names.includes(weekday[1]));
+      date = at(now, (index - now.getDay() + 7) % 7 || 7, 0);
+    }
+  }
+  if (!date) {
+    const month = `(${MONTHS.join("|")})[a-z]*`;
+    const day = "(\\d{1,2})(?:st|nd|rd|th)?";
+    const named = take(new RegExp(` ${month} ${day} `)) ?? take(new RegExp(` ${day} ${month} `));
+    const numeric = named ? null : take(/ (\d{1,2})\/(\d{1,2}) /);
+    let monthIndex = -1;
+    let dayOfMonth = 0;
+    if (named) {
+      const [name, digits] = /^\d/.test(named[1]) ? [named[2], named[1]] : [named[1], named[2]];
+      monthIndex = MONTHS.indexOf(name);
+      dayOfMonth = Number(digits);
+    } else if (numeric) {
+      monthIndex = Number(numeric[1]) - 1;
+      dayOfMonth = Number(numeric[2]);
+    }
+    if (monthIndex >= 0) {
+      date = new Date(now.getFullYear(), monthIndex, dayOfMonth);
+      if (date.getMonth() !== monthIndex || date.getDate() !== dayOfMonth) return null;
+      if (date < today) date.setFullYear(date.getFullYear() + 1);
+    }
+  }
+
+  const part = take(/ (?:this )?(morning|noon|afternoon|evening) /);
+  if (part) partHour = PARTS_OF_DAY[part[1]];
+  let hour = partHour;
+  let minute = 0;
+  const time = take(/ (\d{1,2})(?::(\d{2}))? ?(am|pm|a|p)? /);
+  if (time) {
+    hour = Number(time[1]);
+    minute = time[2] ? Number(time[2]) : 0;
+    const meridiem = time[3]?.[0];
+    if (minute > 59 || hour > 23 || (meridiem && (hour < 1 || hour > 12))) return null;
+    if (meridiem === "p" && hour < 12) hour += 12;
+    else if (meridiem === "a" && hour === 12) hour = 0;
+    else if (!meridiem && hour >= 1 && hour < 12 && (hour < 8 || partHour >= 12)) hour += 12;
+  }
+  if (rest.trim()) return null;
+  if (!date && hour < 0) return null;
+
+  let until: Date;
+  if (date) {
+    until = new Date(date);
+    if (hour < 0 && date.getTime() === today.getTime()) return null;
+    until.setHours(hour < 0 ? 8 : hour, minute, 0, 0);
+  } else {
+    until = new Date(today);
+    until.setHours(hour, minute, 0, 0);
+    if (until <= now) until.setDate(until.getDate() + 1);
+  }
+  return until > now ? until : null;
+}

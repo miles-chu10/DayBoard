@@ -4,11 +4,13 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
+  Input,
   Kbd,
   Text,
 } from "@renderer/ui";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BellRing, Clock } from "lucide-react";
 import type { MailItem, MailScheduleEntry } from "@main/shared-types";
 
@@ -16,9 +18,9 @@ import { ListCard } from "./section-card";
 
 import { useMailSchedule, useMailScheduleActions } from "../lib/mail-schedule";
 import { useSettings } from "../lib/settings";
-import { FOLLOW_UP_CHOICES, formatSnoozeTime, snoozeOptions } from "../lib/snooze";
+import { FOLLOW_UP_CHOICES, formatSnoozeTime, parseSnoozeText, snoozeOptions } from "../lib/snooze";
 
-/** Snooze until a time (S); the email leaves the inbox and comes back unread. */
+/** Snooze until a time (S): a preset, or a time typed in plain words ("fri 3pm", "in 2 hours"). */
 export function SnoozeMenu({
   message,
   open,
@@ -31,9 +33,34 @@ export function SnoozeMenu({
   onSnoozed?: () => void;
 }) {
   const { snooze } = useMailScheduleActions();
+  const [text, setText] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
   const now = new Date();
+  const typed = parseSnoozeText(text, now);
+  // Radix focuses the menu as it opens; move focus to the field after that so typing works.
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => inputRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+  const snoozeUntil = (until: Date, label: string) =>
+    snooze.mutate(
+      { message, until, label },
+      {
+        onSuccess: () => {
+          onOpenChange(false);
+          onSnoozed?.();
+        },
+      },
+    );
   return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+    <DropdownMenu
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setText("");
+        onOpenChange(next);
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <Button size="small" variant="transparent" disabled={snooze.isPending}>
           <Clock />
@@ -43,16 +70,58 @@ export function SnoozeMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         <DropdownMenuLabel>Snooze until</DropdownMenuLabel>
+        <div className="px-1 pb-1">
+          <Input
+            ref={inputRef}
+            size="small"
+            aria-label="Snooze until a time you type"
+            placeholder="fri 3pm, in 2 hours…"
+            value={text}
+            aria-invalid={text.trim() !== "" && !typed}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              // Keep typing in the field: the menu would otherwise jump to an item by its letter.
+              if (event.key === "Escape") return;
+              event.stopPropagation();
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                event.currentTarget
+                  .closest("[role=menu]")
+                  ?.querySelector<HTMLElement>("[role=menuitem]")
+                  ?.focus();
+              } else if (event.key === "Enter" && !event.nativeEvent.isComposing && typed) {
+                event.preventDefault();
+                snoozeUntil(typed, formatSnoozeTime(typed, now));
+              }
+            }}
+          />
+        </div>
+        {text.trim() ? (
+          typed ? (
+            <DropdownMenuItem
+              accelerator="↩"
+              onSelect={() => snoozeUntil(typed, formatSnoozeTime(typed, now))}
+            >
+              {typed.toLocaleString([], {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+                hour: "numeric",
+                minute: "2-digit",
+              })}
+            </DropdownMenuItem>
+          ) : (
+            <Text variant="small" color="secondary" className="block px-2 py-1">
+              Try "tomorrow 3pm", "fri", "dec 12" or "in 2 hours".
+            </Text>
+          )
+        ) : null}
+        <DropdownMenuSeparator />
         {snoozeOptions(now).map((option) => (
           <DropdownMenuItem
             key={option.label}
             accelerator={formatSnoozeTime(option.until, now)}
-            onSelect={() =>
-              snooze.mutate(
-                { message, until: option.until, label: option.label },
-                { onSuccess: () => onSnoozed?.() },
-              )
-            }
+            onSelect={() => snoozeUntil(option.until, option.label)}
           >
             {option.label}
           </DropdownMenuItem>
