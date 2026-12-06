@@ -39,9 +39,6 @@ These two settings arrived in 1.3.18, but its in-app release notes left them out
 
 ## Security
 
-- **Google data goes only to the AI provider that runs a request.** If you switch AI provider
-  while the Assistant is answering, its Google Calendar and Google Tasks lookups follow the provider
-  actually answering, and a request prepared for one provider isn't sent to another (#249).
 - **Electron 44.12.1.** Brings Chromium and V8 security fixes and a fix for a possible hang on
   quit on macOS (#228).
 
