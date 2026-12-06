@@ -79,6 +79,8 @@ export interface Reminder {
 export interface GetRemindersOptions {
   completed?: boolean;
   limit?: number;
+  calendarId?: string;
+  completedSince?: number;
 }
 
 export interface GetRemindersResult {

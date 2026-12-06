@@ -1,0 +1,894 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import { loadTs } from "./helpers/load-ts.mjs";
+
+const { planListSync, planPairUpdate, rekeyPairs, syncedPair, normalizeListSyncState, taskKey } =
+  await loadTs("main/services/list-sync-plan.ts");
+
+const task = (id, fields = {}) => ({
+  id,
+  listId: "L",
+  listTitle: "Tasks",
+  title: `Task ${id}`,
+  notes: null,
+  due: null,
+  completed: false,
+  completedAt: null,
+  ...fields,
+});
+
+const reminder = (id, fields = {}) => ({
+  identity: `id-${id}`,
+  ref: `ref-${id}`,
+  listId: "R",
+  listTitle: "Reminders",
+  title: `Reminder ${id}`,
+  notes: null,
+  dueDate: null,
+  dueTime: null,
+  priority: 0,
+  completed: false,
+  completedAt: null,
+  recurring: false,
+  ...fields,
+});
+
+const rKey = (item) => `reminder:${item.identity}`;
+const link = (a, b, status = "accepted") => {
+  const [leftKey, rightKey] = [a, b].sort();
+  return { leftKey, rightKey, status };
+};
+const empty = { pairs: [], retired: [] };
+const kinds = (actions) => actions.map((action) => action.kind);
+
+function pairOf(t, r) {
+  return syncedPair({ taskKey: taskKey(t), reminderKey: rKey(r) }, t, r);
+}
+
+test("new items on either side are copied to the other", () => {
+  const actions = planListSync({
+    tasks: [task("a")],
+    reminders: [reminder("b")],
+    state: empty,
+    links: [],
+  });
+  assert.deepEqual(kinds(actions), ["copyToTasks", "copyToReminders"]);
+  assert.equal(actions[0].reminder.ref, "ref-b");
+  assert.equal(actions[1].task.id, "a");
+});
+
+test("an item that already exists on both sides is paired, never duplicated", () => {
+  const t = task("a", { title: "Buy  Milk", due: "2026-12-02" });
+  const r = reminder("b", { title: "buy milk", dueDate: "2026-12-02", dueTime: "09:00" });
+  const actions = planListSync({ tasks: [t], reminders: [r], state: empty, links: [] });
+  assert.deepEqual(kinds(actions), ["adopt"]);
+});
+
+test("a different due date is not a match, and a dismissed suggestion is not adopted", () => {
+  const t = task("a", { title: "Gym", due: "2026-12-02" });
+  const r = reminder("b", { title: "Gym", dueDate: "2026-12-03" });
+  assert.deepEqual(kinds(planListSync({ tasks: [t], reminders: [r], state: empty, links: [] })), [
+    "copyToTasks",
+    "copyToReminders",
+  ]);
+  const same = reminder("c", { title: "Gym", dueDate: "2026-12-02" });
+  const dismissed = [link(taskKey(t), rKey(same), "dismissed")];
+  assert.deepEqual(
+    kinds(planListSync({ tasks: [t], reminders: [same], state: empty, links: dismissed })),
+    ["copyToTasks", "copyToReminders"],
+  );
+});
+
+test("items the user linked in DayBoard are adopted as they are", () => {
+  const t = task("a", { title: "Pay rent" });
+  const r = reminder("b", { title: "Rent" });
+  const actions = planListSync({
+    tasks: [t],
+    reminders: [r],
+    state: empty,
+    links: [link(taskKey(t), rKey(r))],
+  });
+  assert.deepEqual(kinds(actions), ["adopt"]);
+});
+
+test("items linked to something outside the synced lists are not copied", () => {
+  const t = task("a");
+  const actions = planListSync({
+    tasks: [t],
+    reminders: [],
+    state: empty,
+    links: [link(taskKey(t), "reminder:elsewhere")],
+  });
+  assert.deepEqual(actions, []);
+});
+
+test("automatic matching does not give a manually linked item a second partner", () => {
+  const t = task("a", { title: "Gym" });
+  const r = reminder("b", { title: "Gym" });
+  const actions = planListSync({
+    tasks: [t],
+    reminders: [r],
+    state: empty,
+    links: [link(taskKey(t), "reminder:elsewhere")],
+    maxCopies: 0,
+  });
+  assert.deepEqual(actions, []);
+});
+
+test("completed and recurring items are never copied, and copies are capped per run", () => {
+  const actions = planListSync({
+    tasks: [task("done", { completed: true }), task("1"), task("2"), task("3")],
+    reminders: [reminder("series", { recurring: true })],
+    state: empty,
+    links: [],
+    maxCopies: 2,
+  });
+  assert.deepEqual(kinds(actions), ["copyToReminders", "copyToReminders"]);
+});
+
+test("finishing an item on one side finishes it on the other, and undoing works too", () => {
+  const t = task("a");
+  const r = reminder("b");
+  const pair = pairOf(t, r);
+  const links = [link(pair.taskKey, pair.reminderKey)];
+  const done = planListSync({
+    tasks: [{ ...t, completed: true }],
+    reminders: [r],
+    state: { pairs: [pair], retired: [] },
+    links,
+  });
+  assert.deepEqual(kinds(done), ["update"]);
+  assert.deepEqual(done[0].reminderWrite, { completed: true });
+  assert.deepEqual(done[0].taskWrite, {});
+
+  const finished = syncedPair(pair, { ...t, completed: true }, r, {}, { completed: true });
+  const reopened = planPairUpdate(finished, { ...t, completed: true }, r);
+  assert.deepEqual(reopened, { taskWrite: { completed: false }, reminderWrite: {} });
+});
+
+test("title and date edits copy across; when both sides changed, the reminder wins", () => {
+  const t = task("a", { title: "Draft", due: "2026-12-02" });
+  const r = reminder("b", { title: "Draft", dueDate: "2026-12-02", dueTime: "13:30" });
+  const pair = pairOf(t, r);
+  assert.deepEqual(planPairUpdate(pair, { ...t, title: "Final", due: "2026-12-05" }, r), {
+    taskWrite: {},
+    reminderWrite: { title: "Final", dueDate: "2026-12-05" },
+  });
+  assert.deepEqual(
+    planPairUpdate(pair, { ...t, title: "From Google" }, { ...r, title: "From Mac" }),
+    {
+      taskWrite: { title: "From Mac" },
+      reminderWrite: {},
+    },
+  );
+  // Both changed to the same thing: nothing to write.
+  assert.deepEqual(planPairUpdate(pair, { ...t, title: "Same" }, { ...r, title: "Same" }), {
+    taskWrite: {},
+    reminderWrite: {},
+  });
+  assert.equal(planPairUpdate(pair, t, r), null);
+});
+
+test("a finished pair's title and date are left alone", () => {
+  const t = task("a", { title: "Old" });
+  const r = reminder("b", { title: "Old" });
+  const pair = pairOf(t, r);
+  assert.deepEqual(planPairUpdate(pair, { ...t, completed: true, title: "New" }, r), {
+    taskWrite: {},
+    reminderWrite: { completed: true },
+  });
+});
+
+test("a pair whose partner was deleted is left alone and never copied again", () => {
+  const t = task("a");
+  const r = reminder("b");
+  const pair = pairOf(t, r);
+  const actions = planListSync({
+    tasks: [t],
+    reminders: [],
+    state: { pairs: [pair], retired: [] },
+    links: [link(pair.taskKey, pair.reminderKey)],
+  });
+  assert.deepEqual(actions, []);
+});
+
+test("unlinking a pair in DayBoard stops syncing it and its items are not copied again", () => {
+  const t = task("a");
+  const r = reminder("b");
+  const pair = pairOf(t, r);
+  const actions = planListSync({
+    tasks: [t],
+    reminders: [r],
+    state: { pairs: [pair], retired: [] },
+    links: [],
+  });
+  assert.deepEqual(kinds(actions), ["retire"]);
+  const after = planListSync({
+    tasks: [t],
+    reminders: [r],
+    state: { pairs: [], retired: [pair.taskKey, pair.reminderKey] },
+    links: [],
+  });
+  assert.deepEqual(after, []);
+});
+
+test("pairs follow a reminder from its transport ref to its stable identity", () => {
+  const r = reminder("b");
+  const state = {
+    pairs: [{ ...pairOf(task("a"), r), reminderKey: `reminder:${r.ref}` }],
+    retired: [],
+  };
+  assert.equal(rekeyPairs(state, [r]), true);
+  assert.equal(state.pairs[0].reminderKey, rKey(r));
+  assert.equal(rekeyPairs(state, [r]), false);
+});
+
+test("stored state is validated", () => {
+  assert.deepEqual(normalizeListSyncState(null), { pairs: [], retired: [] });
+  const good = pairOf(task("a"), reminder("b"));
+  const state = normalizeListSyncState({
+    pairs: [good, { taskKey: 1 }, { ...good, task: null }],
+    retired: ["x", 2],
+  });
+  assert.deepEqual(state, { pairs: [good], retired: ["x"] });
+});
+
+// ── The engine, with every provider and store stubbed ──────────────────────
+
+const world = {
+  settings: { listSync: { enabled: true, taskListId: "L", reminderListId: "R" } },
+  tasks: [],
+  reminders: [],
+  links: [],
+  syncState: { pairs: [], retired: [] },
+  calls: [],
+  nextId: 1,
+};
+globalThis.__listSync = world;
+
+const stubs = {
+  "../platform/index.js": `
+    const handlers = new Map();
+    export const ipcMain = { handle: (c, f) => handlers.set(c, f), broadcast: (c, p) => globalThis.__listSync.calls.push(["broadcast", c]) };
+    export const logger = { warn: () => {}, info: () => {}, error: () => {} };
+    globalThis.__listSync.handlers = handlers;`,
+  "../services/agenda-store.js": `
+    const w = () => globalThis.__listSync;
+    export const getAgendaState = async () => ({ focusKeys: [], duplicateLinks: w().links.map(l => ({...l})), scheduledBlocks: [] });
+    export const setAgendaDuplicateLink = async (scope, link) => {
+      if (w().beforeLink) await w().beforeLink();
+      const [leftKey, rightKey] = [link.leftKey, link.rightKey].sort();
+      w().links.push({ leftKey, rightKey, status: link.status });
+      w().calls.push(["link", leftKey, rightKey]);
+    };`,
+  "../services/apple-reminders.js": `
+    const w = () => globalThis.__listSync;
+    export const getRemindersAccess = async () => "full-access";
+    export const listReminderLists = async () => [{ id: "R", title: "Reminders" }];
+    export const listRemindersInList = async (listId, since) => {
+      if (w().readReminders) return w().readReminders(listId, since);
+      return {
+        items: w().reminders.filter(r => r.listId === listId).map(r => ({...r})),
+        complete: w().remindersComplete,
+      };
+    };
+    export const createReminderItem = async (input) => {
+      const id = "new" + w().nextId++;
+      const item = { identity: "id-" + id, ref: "ref-" + id, listId: input.listId, listTitle: "Reminders", title: input.title, notes: input.notes ?? null, dueDate: input.dueDate ?? null, dueTime: null, priority: 0, completed: false, completedAt: null, recurring: false };
+      w().reminders.push(item);
+      w().calls.push(["createReminder", input]);
+      return {...item};
+    };
+    export const setReminderCompleted = async (ref, completed) => {
+      const item = w().reminders.find(r => r.ref === ref);
+      item.completed = completed;
+      w().calls.push(["completeReminder", ref, completed]);
+      return {...item};
+    };
+    export const updateReminder = async (input) => {
+      if (w().beforeUpdateReminder) await w().beforeUpdateReminder();
+      const item = w().reminders.find(r => r.ref === input.ref);
+      item.title = input.title;
+      if (input.dueChanged) { item.dueDate = input.dueDate ?? null; item.dueTime = input.dueTime ?? null; }
+      w().calls.push(["updateReminder", input]);
+      return {...item};
+    };`,
+  "../services/demo-data.js": `export const isDemoMode = () => false;`,
+  "../services/google-api.js": `
+    const w = () => globalThis.__listSync;
+    export class GoogleApiError extends Error { constructor(status, message) { super(message); this.status = status; } get rateLimited() { return false; } }
+    export const listTasksInList = async (listId, since) => {
+      if (w().beforeListTasks) await w().beforeListTasks();
+      if (w().readTasks) return w().readTasks(listId, since);
+      return { items: w().tasks.filter(t => t.listId === listId).map(t => ({...t})), complete: w().tasksComplete };
+    };
+    export const createTask = async (input) => {
+      const id = "g" + w().nextId++;
+      w().tasks.push({ id, listId: input.listId, listTitle: "Tasks", title: input.title, notes: input.notes ?? null, due: input.due ?? null, completed: false, completedAt: null });
+      w().calls.push(["createTask", input]);
+      return { listId: input.listId, taskId: id };
+    };
+    export const setTaskCompleted = async (listId, taskId, completed) => {
+      w().tasks.find(t => t.id === taskId).completed = completed;
+      w().calls.push(["completeTask", taskId, completed]);
+    };
+    export const updateTask = async (input) => {
+      const item = w().tasks.find(t => t.id === input.taskId);
+      Object.assign(item, { title: input.title, due: input.due });
+      w().calls.push(["updateTask", input]);
+      w().afterUpdateTask?.();
+      return {...item};
+    };`,
+  "../services/google-auth.js": `
+    export class GoogleAuthError extends Error {}
+    export const getGoogleStatus = async () => ({ connected: true, email: "me@example.com" });`,
+  "../services/list-sync-store.js": `
+    const w = () => globalThis.__listSync;
+    export const readListSyncState = async () => structuredClone(w().syncState);
+    export const updateListSyncState = async (scope, change) => { const next = structuredClone(w().syncState); change(next); w().syncState = next; return structuredClone(next); };`,
+  "../services/pending-writes.js": `export const trackPendingWrite = (op) => Promise.resolve().then(op);`,
+  "../services/settings-store.js": `
+    export const getSettings = async () => globalThis.__listSync.settings;
+    export const onSettingsChanged = () => () => {};`,
+  "./productivity.js": `
+    export const onAccountsChanged = () => () => {};
+    export const reconcileReminderAgendaState = async () => {};
+    export const requireAgendaScope = async () => globalThis.__listSync.scope;`,
+};
+const stubPlugin = {
+  name: "list-sync-stubs",
+  setup(build) {
+    build.onResolve({ filter: /.*/ }, (args) =>
+      stubs[args.path] ? { path: args.path, namespace: "list-sync-stub" } : undefined,
+    );
+    build.onLoad({ filter: /.*/, namespace: "list-sync-stub" }, (args) => ({
+      contents: stubs[args.path],
+      loader: "js",
+    }));
+  },
+};
+const engine = await loadTs("main/handlers/list-sync.ts", [stubPlugin]);
+
+const writesOnly = () => world.calls.filter(([kind]) => kind !== "broadcast");
+
+function resetWorld() {
+  Object.assign(world, {
+    settings: { listSync: { enabled: true, taskListId: "L", reminderListId: "R" } },
+    tasks: [],
+    reminders: [],
+    links: [],
+    syncState: { pairs: [], retired: [] },
+    calls: [],
+    nextId: 1,
+    tasksComplete: true,
+    remindersComplete: true,
+    beforeLink: undefined,
+    beforeListTasks: undefined,
+    beforeUpdateReminder: undefined,
+    afterUpdateTask: undefined,
+    readTasks: undefined,
+    readReminders: undefined,
+    scope: "google:test",
+  });
+}
+
+test("engine: copies both ways, links each copy, and a second run changes nothing", async () => {
+  resetWorld();
+  world.tasks.push(task("a", { title: "Call bank", due: "2026-12-03" }));
+  world.reminders.push(reminder("b", { title: "Gym", dueDate: "2026-12-02", dueTime: "07:00" }));
+  world.reminders.push(reminder("other", { listId: "elsewhere" }));
+  const status = await engine.runListSync();
+  assert.equal(status.state, "ok");
+  assert.equal(status.pairs, 2);
+  const writes = world.calls.filter(([kind]) => kind !== "broadcast");
+  assert.deepEqual(
+    writes.map(([kind]) => kind),
+    ["createTask", "link", "createReminder", "link"],
+  );
+  assert.deepEqual(writes[0][1], {
+    title: "Gym",
+    notes: undefined,
+    due: "2026-12-02",
+    listId: "L",
+  });
+  assert.deepEqual(writes[2][1], {
+    title: "Call bank",
+    notes: undefined,
+    dueDate: "2026-12-03",
+    listId: "R",
+  });
+  assert.equal(world.tasks.length, 2);
+  assert.equal(world.reminders.length, 3);
+
+  world.calls = [];
+  const again = await engine.runListSync();
+  assert.equal(again.state, "ok");
+  assert.deepEqual(writesOnly(), []);
+});
+
+test("engine: an existing Agenda partner outside the selected lists survives repeated sync", async () => {
+  resetWorld();
+  world.tasks.push(task("a", { title: "Gym", due: "2026-12-02" }));
+  world.reminders.push(reminder("b", { title: "Gym", dueDate: "2026-12-02" }));
+  const existingLink = link("task:L:a", "reminder:elsewhere");
+  world.links.push(existingLink);
+
+  assert.equal((await engine.runListSync()).state, "ok");
+  assert.deepEqual(
+    world.links.filter((item) => [item.leftKey, item.rightKey].includes("task:L:a")),
+    [existingLink],
+  );
+  assert.ok(world.syncState.pairs.every((pair) => pair.taskKey !== "task:L:a"));
+  const afterFirst = structuredClone({
+    tasks: world.tasks,
+    reminders: world.reminders,
+    links: world.links,
+    syncState: world.syncState,
+  });
+  const firstWrites = writesOnly().length;
+
+  assert.equal((await engine.runListSync()).state, "ok");
+  assert.deepEqual(
+    {
+      tasks: world.tasks,
+      reminders: world.reminders,
+      links: world.links,
+      syncState: world.syncState,
+    },
+    afterFirst,
+  );
+  assert.deepEqual(writesOnly().slice(firstWrites), []);
+});
+
+test("engine: finishing and renaming on one side reaches the other", async () => {
+  resetWorld();
+  world.tasks.push(task("a", { title: "Draft" }));
+  await engine.runListSync();
+  const copy = world.reminders[0];
+  world.calls = [];
+
+  copy.title = "Final draft";
+  await engine.runListSync();
+  assert.equal(world.tasks[0].title, "Final draft");
+  assert.deepEqual(
+    world.calls.filter(([kind]) => kind !== "broadcast").map(([kind]) => kind),
+    ["updateTask"],
+  );
+
+  world.calls = [];
+  world.tasks[0].completed = true;
+  await engine.runListSync();
+  assert.equal(copy.completed, true);
+  assert.deepEqual(
+    world.calls.filter(([kind]) => kind !== "broadcast"),
+    [["completeReminder", copy.ref, true]],
+  );
+
+  world.calls = [];
+  await engine.runListSync();
+  assert.deepEqual(writesOnly(), []);
+});
+
+test("engine: stays off until turned on and asks for both lists", async () => {
+  resetWorld();
+  world.settings = { listSync: { enabled: false, taskListId: "L", reminderListId: "R" } };
+  world.tasks.push(task("a"));
+  assert.equal((await engine.runListSync()).state, "off");
+  world.settings = { listSync: { enabled: true, taskListId: "", reminderListId: "R" } };
+  assert.equal((await engine.runListSync()).state, "needs-setup");
+  assert.deepEqual(
+    world.calls.filter(([kind]) => kind !== "broadcast"),
+    [],
+  );
+});
+
+test("engine: a failed write is reported and retried next run without duplicates", async () => {
+  resetWorld();
+  world.reminders.push(reminder("b", { title: "Gym" }));
+  const realPush = world.calls.push.bind(world.calls);
+  let fail = true;
+  // The stub records createTask after adding the task; refuse the first one instead.
+  world.calls.push = (entry) => {
+    if (fail && entry[0] === "createTask") {
+      fail = false;
+      world.tasks.pop();
+      throw new Error("Google refused");
+    }
+    return realPush(entry);
+  };
+  const first = await engine.runListSync();
+  assert.equal(first.state, "error");
+  assert.match(first.message, /Google refused/);
+  assert.equal(world.tasks.length, 0);
+  const second = await engine.runListSync();
+  assert.equal(second.state, "ok");
+  assert.equal(world.tasks.length, 1);
+  assert.equal(world.syncState.pairs.length, 1);
+});
+
+test("engine: truncation on either provider prevents new copies", async () => {
+  for (const provider of ["tasksComplete", "remindersComplete"]) {
+    resetWorld();
+    world[provider] = false;
+    world.tasks.push(task("a"));
+    world.reminders.push(reminder("b"));
+    const status = await engine.runListSync();
+    assert.match(status.message, /too long/i);
+    assert.deepEqual(writesOnly(), []);
+  }
+});
+
+test("engine: disabling sync during a source read prevents subsequent writes", async () => {
+  resetWorld();
+  world.reminders.push(reminder("b"));
+  world.beforeListTasks = () => {
+    world.settings.listSync = { ...world.settings.listSync, enabled: false };
+  };
+  assert.equal((await engine.runListSync()).state, "off");
+  assert.deepEqual(writesOnly(), []);
+});
+
+for (const [name, change, expectedState] of [
+  ["disabling sync", { enabled: false }, "off"],
+  ["changing the Google Tasks list", { taskListId: "other-tasks" }, "waiting"],
+  ["changing the Reminders list", { reminderListId: "other-reminders" }, "waiting"],
+]) {
+  test(`engine: ${name} while a provider read is paused starts no stale writes`, async () => {
+    resetWorld();
+    world.tasks.push(task("a"));
+    world.reminders.push(reminder("b"));
+    const started = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    world.beforeListTasks = async () => {
+      started.resolve();
+      await resume.promise;
+    };
+    const run = engine.runListSync();
+    try {
+      await Promise.race([
+        started.promise,
+        run.then(() => assert.fail("Sync finished before reaching the paused provider read")),
+      ]);
+      assert.deepEqual(writesOnly(), []);
+      world.settings.listSync = { ...world.settings.listSync, ...change };
+      resume.resolve();
+      const result = await run;
+      assert.deepEqual(writesOnly(), []);
+      assert.equal(result.state, expectedState);
+      assert.deepEqual(world.syncState, { pairs: [], retired: [] });
+      assert.equal(world.tasks.length, 1);
+      assert.equal(world.reminders.length, 1);
+    } finally {
+      resume.resolve();
+      await run;
+    }
+  });
+}
+
+test("engine: changing Google accounts during a source read discards the old plan", async () => {
+  resetWorld();
+  world.reminders.push(reminder("b"));
+  world.beforeListTasks = () => {
+    world.scope = "google:other";
+  };
+  assert.equal((await engine.runListSync()).state, "waiting");
+  assert.deepEqual(writesOnly(), []);
+});
+
+test("engine: deleting either member of a synced pair leaves its counterpart alone", async () => {
+  for (const side of ["tasks", "reminders"]) {
+    resetWorld();
+    world.tasks.push(task("a"));
+    await engine.runListSync();
+    world[side] = [];
+    world.calls = [];
+    assert.equal((await engine.runListSync()).state, "ok");
+    assert.deepEqual(writesOnly(), []);
+    assert.equal(world[side === "tasks" ? "reminders" : "tasks"].length, 1);
+  }
+});
+
+test("engine: retry links the acknowledged copy by ID after an Agenda failure and source edit", async () => {
+  resetWorld();
+  world.reminders.push(reminder("b"));
+  world.beforeLink = () => {
+    world.beforeLink = undefined;
+    throw new Error("Agenda save failed");
+  };
+  assert.equal((await engine.runListSync()).state, "error");
+  assert.equal(world.tasks.length, 1);
+  const copyKey = taskKey(world.tasks[0]);
+  world.reminders[0].title = "Edited after copy";
+
+  assert.equal((await engine.runListSync()).state, "ok");
+  assert.equal(world.tasks.length, 1);
+  assert.equal(world.reminders.length, 1);
+  assert.deepEqual(world.links, [link(copyKey, rKey(world.reminders[0]))]);
+  assert.equal(world.tasks[0].title, "Edited after copy");
+});
+
+test("engine: disabling sync between provider writes stops the remaining write", async () => {
+  resetWorld();
+  world.reminders.push(reminder("b", { dueDate: "2026-12-02" }));
+  await engine.runListSync();
+  world.tasks[0].title = "Edited task";
+  world.reminders[0].dueDate = "2026-12-03";
+  world.afterUpdateTask = () => {
+    world.settings.listSync.enabled = false;
+  };
+  world.calls = [];
+
+  assert.equal((await engine.runListSync()).state, "off");
+  assert.deepEqual(
+    writesOnly().map(([kind]) => kind),
+    ["updateTask"],
+  );
+  assert.equal(world.tasks[0].due, "2026-12-03");
+  assert.notEqual(world.reminders[0].title, "Edited task");
+
+  world.afterUpdateTask = undefined;
+  world.settings.listSync.enabled = true;
+  world.calls = [];
+  assert.equal((await engine.runListSync()).state, "ok");
+  assert.deepEqual(
+    writesOnly().map(([kind]) => kind),
+    ["updateReminder"],
+  );
+  assert.equal(world.reminders[0].title, "Edited task");
+});
+
+test("engine: retry preserves a source date changed after a partially successful update", async () => {
+  resetWorld();
+  world.reminders.push(reminder("b", { dueDate: "2026-12-02" }));
+  await engine.runListSync();
+  world.tasks[0].title = "Edited task";
+  world.reminders[0].dueDate = "2026-12-03";
+  world.beforeUpdateReminder = () => {
+    throw new Error("Synthetic Reminders update failure");
+  };
+  assert.equal((await engine.runListSync()).state, "error");
+  assert.equal(world.tasks[0].due, "2026-12-03");
+
+  world.beforeUpdateReminder = undefined;
+  world.reminders[0].dueDate = "2026-12-02";
+  assert.equal((await engine.runListSync()).state, "ok");
+  assert.equal(world.tasks[0].due, "2026-12-02");
+  assert.equal(world.reminders[0].dueDate, "2026-12-02");
+  assert.equal(world.reminders[0].title, "Edited task");
+});
+
+const fakePlatform = {
+  name: "list-sync-fake-platform",
+  setup(build) {
+    build.onResolve({ filter: /platform\/index\.js$/ }, () => ({
+      path: "platform",
+      namespace: "list-sync-fake-platform",
+    }));
+    build.onLoad({ filter: /.*/, namespace: "list-sync-fake-platform" }, () => ({
+      contents: `
+        const w = () => globalThis.__listSync;
+        export const app = { getPath: () => w().profile };
+        export const logger = { warn: () => {} };
+        export const systemPreferences = {};
+        export const safeStorage = {};
+        export const reminders = {
+          getCalendars: () => w().native.getCalendars(),
+          getReminders: (options) => w().native.getReminders(options),
+          createReminder: (input) => w().native.createReminder(input),
+          getReminder: (ref) => w().native.getReminder(ref),
+        };`,
+      loader: "js",
+    }));
+  },
+};
+
+test("engine: Google pagination stops copies when an existing match is beyond the fetch cap", async () => {
+  resetWorld();
+  world.reminders.push(reminder("b", { title: "Existing match", dueDate: "2026-12-02" }));
+  const adapter = await loadTs("main/services/google-api.ts", [
+    {
+      name: "list-sync-google-fixture-auth",
+      setup(build) {
+        build.onResolve({ filter: /google-auth\.js$/ }, () => ({
+          path: "auth",
+          namespace: "list-sync-google-fixture-auth",
+        }));
+        build.onLoad({ filter: /.*/, namespace: "list-sync-google-fixture-auth" }, () => ({
+          contents: `export class GoogleAuthError extends Error {}
+            export const getGoogleAccessToken = async () => "fixture-token";`,
+          loader: "js",
+        }));
+      },
+    },
+  ]);
+  const destination = [
+    ...Array.from({ length: 200 }, (_, index) => ({
+      id: `unrelated-${index}`,
+      title: `Unrelated ${index}`,
+      status: "needsAction",
+    })),
+    { id: "existing", title: "Existing match", due: "2026-12-02", status: "needsAction" },
+  ];
+  const requests = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input);
+    assert.equal(init.method, "GET");
+    assert.equal(url.origin, "https://tasks.googleapis.com");
+    let body;
+    if (url.pathname === "/tasks/v1/users/@me/lists/L") {
+      body = { id: "L", title: "Tasks" };
+    } else if (url.pathname === "/tasks/v1/lists/L/tasks") {
+      requests.push(url);
+      if (url.searchParams.get("showCompleted") === "true") {
+        body = { items: [] };
+      } else {
+        const offset = Number(url.searchParams.get("pageToken") ?? 0);
+        body = {
+          items: destination.slice(offset, offset + 100),
+          ...(offset + 100 < destination.length ? { nextPageToken: String(offset + 100) } : {}),
+        };
+      }
+    } else {
+      throw new Error(`Unexpected fixture request ${url.pathname}`);
+    }
+    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  };
+  world.readTasks = async (...args) => {
+    const result = await adapter.listTasksInList(...args);
+    assert.equal(result.complete, false);
+    assert.equal(result.items.length, 200);
+    assert.ok(result.items.every((item) => item.id !== "existing"));
+    return result;
+  };
+  try {
+    for (let run = 0; run < 2; run += 1) {
+      assert.match((await engine.runListSync()).message, /too long/i);
+      assert.deepEqual(writesOnly(), []);
+      assert.deepEqual(world.syncState, { pairs: [], retired: [] });
+    }
+    assert.deepEqual(
+      requests
+        .filter((url) => url.searchParams.get("showCompleted") === "false")
+        .map((url) => url.searchParams.get("pageToken")),
+      [null, "100", null, "100"],
+    );
+    assert.equal(world.reminders.length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("engine: unrelated Reminders lists cannot hide an existing match behind the native cap", async () => {
+  resetWorld();
+  world.tasks.push(task("a", { title: "Existing match", due: "2026-12-02" }));
+  const nativeItem = (id, calendarId, title) => ({
+    ref: { value: id },
+    externalId: id,
+    calendarId,
+    title,
+    notes: null,
+    due: { kind: "date", date: "2026-12-02" },
+    priority: 0,
+    isCompleted: false,
+    completionDate: null,
+    recurrenceRules: [],
+  });
+  const allReminders = [
+    ...Array.from({ length: 201 }, (_, index) =>
+      nativeItem(`other-${index}`, "elsewhere", `Unrelated ${index}`),
+    ),
+    nativeItem("existing", "R", "Existing match"),
+  ];
+  const reads = [];
+  world.native = {
+    getCalendars: async () => [{ id: "R", title: "Reminders" }],
+    getReminders: async (options) => {
+      reads.push(options);
+      const selected = allReminders.filter(
+        (item) =>
+          (!options.calendarId || item.calendarId === options.calendarId) &&
+          item.isCompleted === options.completed,
+      );
+      return {
+        reminders: selected.slice(0, options.limit),
+        truncated: selected.length > options.limit,
+      };
+    },
+  };
+  const service = await loadTs("main/services/apple-reminders.ts", [fakePlatform]);
+  world.readReminders = service.listRemindersInList;
+
+  assert.equal((await engine.runListSync()).state, "ok");
+  assert.deepEqual(world.links, [link("task:L:a", 'reminder:["R","existing"]')]);
+  assert.equal(world.syncState.pairs.length, 1);
+  assert.equal(world.tasks.length, 1);
+  assert.deepEqual(
+    writesOnly().filter(([kind]) => kind.startsWith("create")),
+    [],
+  );
+  assert.ok(reads.every((options) => options.calendarId === "R"));
+});
+
+test("store: confirmed copies pending an Agenda link survive reload in their own account scope", async () => {
+  world.profile = await mkdtemp(path.join(tmpdir(), "dayboard-list-sync-store-"));
+  try {
+    const store = await loadTs("main/services/list-sync-store.ts", [fakePlatform]);
+    const pair = { ...pairOf(task("a"), reminder("b")), pendingLink: true };
+    await store.updateListSyncState("google:one", (state) => state.pairs.push(pair));
+    await store.updateListSyncState("google:two", (state) => state.retired.push("task:L:other"));
+    const reopened = await loadTs("main/services/list-sync-store.ts", [fakePlatform]);
+    assert.deepEqual(await reopened.readListSyncState("google:one"), {
+      pairs: [pair],
+      retired: [],
+    });
+    assert.deepEqual(await reopened.readListSyncState("google:two"), {
+      pairs: [],
+      retired: ["task:L:other"],
+    });
+  } finally {
+    await rm(world.profile, { recursive: true, force: true });
+  }
+});
+
+test("Reminders adapter returns a successful create even when a follow-up fetch would fail", async () => {
+  let wrote = false;
+  world.native = {
+    getCalendars: async () => {
+      assert.equal(wrote, false, "read display metadata before creating the item");
+      return [{ id: "R", title: "Test list" }];
+    },
+    createReminder: async (input) => {
+      wrote = true;
+      return {
+        ref: { value: "new-ref" },
+        externalId: "new-external-id",
+        calendarId: input.calendarId,
+        title: input.title,
+        notes: null,
+        due: null,
+        priority: 0,
+        isCompleted: false,
+        completionDate: null,
+        recurrenceRules: [],
+      };
+    },
+    getReminder: async () => {
+      throw new Error("synthetic read-back failure");
+    },
+  };
+  const service = await loadTs("main/services/apple-reminders.ts", [fakePlatform]);
+  const item = await service.createReminderItem({ title: "QA item", listId: "R" });
+  assert.equal(wrote, true);
+  assert.equal(item.ref, "new-ref");
+  assert.equal(item.listTitle, "Test list");
+});
+
+test("Reminders adapter sends the selected list and completion window before native pagination", async () => {
+  const since = new Date("2026-12-01T12:00:00.000Z");
+  const reads = [];
+  world.native = {
+    getCalendars: async () => [],
+    getReminders: async (options) => {
+      reads.push(options);
+      return { reminders: [], truncated: options.completed };
+    },
+  };
+  const service = await loadTs("main/services/apple-reminders.ts", [fakePlatform]);
+  assert.deepEqual(await service.listRemindersInList("R", since), { items: [], complete: false });
+  assert.deepEqual(reads, [
+    { calendarId: "R", completed: false, limit: 200 },
+    { calendarId: "R", completed: true, limit: 400, completedSince: since.getTime() },
+  ]);
+});
+
+test("settings: both fresh and legacy profiles leave list sync off by default", async () => {
+  const settings = await loadTs("main/services/settings-store.ts", [fakePlatform]);
+  const off = { enabled: false, taskListId: "", reminderListId: "" };
+  assert.deepEqual(settings.normalizeSettings({}).listSync, off);
+  assert.deepEqual(settings.normalizeSettings({ general: { refreshMinutes: 10 } }).listSync, off);
+});
