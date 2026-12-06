@@ -727,6 +727,22 @@
             outside agent over the last 30 days, with tool names and outcomes rather than the
             contents they read or wrote.
           </p>
+          <h3 id="mcp-briefings">Use files in briefings and meeting prep</h3>
+          <p>
+            Starting in DayBoard 1.3.20, daily briefings and meeting prep can search your own MCP
+            servers, such as a Google Drive server. In <strong>Settings → MCP Servers</strong>, add
+            or enable your custom server, then turn on
+            <strong>Use MCP tools in briefings and meeting prep</strong>. This switch starts off and
+            stays off in demo mode. You don't need to turn on DayBoard's local MCP server.
+          </p>
+          <p>
+            These runs can only call tools a server marks read-only. With eligible tools, the AI is
+            asked to name the files it used in a <strong>Sources:</strong> line or say it found no
+            matching files. When the switch is on, meeting prep shows
+            <strong>your MCP servers</strong> in its context line; this doesn't mean it used a file.
+            API providers, Claude Code and Codex support the tools; the Antigravity (Gemini) and
+            Grok Build CLIs do not. Quick Capture, reply drafts and triage are unchanged.
+          </p>
 
           <h2 id="data">Where your data goes</h2>
           <ul>

@@ -8,7 +8,9 @@ profile. The web services for distribution, billing, and support deploy separate
 
 The four React windows use the same sandboxed preload. Electron's main process owns provider
 connections and local persistence. The optional assistant can call both DayBoard's loopback MCP
-server and configured MCP servers, such as Granola.
+server and configured MCP servers, such as Granola; when **Use MCP tools in briefings and meeting
+prep** is enabled, daily briefings and meeting prep can also call read-only tools on enabled custom
+MCP servers, such as Google Drive.
 
 ![DayBoard desktop: React windows through the preload and IPC to main-process services, local storage, source providers, and optional AI and MCP integrations](architecture/dayboard-architecture.png)
 
