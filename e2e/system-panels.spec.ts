@@ -1127,6 +1127,52 @@ test("the menu-bar month opens a day's line in place and the command bar searche
   }
 });
 
+test("paging menu-bar Month past the selected date prompts to select a day", async () => {
+  const demo = await launchDemo();
+  try {
+    const panel = await openMenuBarAgenda(demo.app);
+    await panel.getByRole("radio", { name: "Month", exact: true }).click();
+    const month = panel.getByRole("region", { name: "Month", exact: true });
+    await expect(month.getByRole("heading", { level: 3 })).toHaveText("Today");
+    await expect(month.getByRole("button", { name: /^Team standup/ })).toBeVisible();
+
+    // Page forward until Today is outside the 6-week grid (one click except on the last week of a month).
+    await month.getByRole("button", { name: "Next month" }).click();
+    if ((await month.locator('button[aria-current="date"]').count()) > 0) {
+      await month.getByRole("button", { name: "Next month" }).click();
+    }
+    await expect(month.locator('button[aria-current="date"]')).toHaveCount(0);
+    await expect(month.locator('[role="gridcell"] button[aria-pressed="true"]')).toHaveCount(0);
+    await expect(month.getByRole("heading", { level: 3 })).toHaveCount(0);
+    await expect(month.getByText("Nothing on this day in available sources.")).toHaveCount(0);
+    await expect(month.getByText("Select a day", { exact: true })).toBeVisible();
+
+    // Picking a day in the browsed month restores the day footer, and paging away again clears it.
+    await month.getByRole("gridcell").nth(15).getByRole("button").click();
+    await expect(month.locator('[role="gridcell"] button[aria-pressed="true"]')).toHaveCount(1);
+    await expect(month.getByRole("heading", { level: 3 })).toBeVisible();
+    await expect(month.getByText("Select a day", { exact: true })).toHaveCount(0);
+
+    await month.getByRole("button", { name: "Next month" }).click();
+    await expect(month.locator('[role="gridcell"] button[aria-pressed="true"]')).toHaveCount(0);
+    await expect(month.getByRole("heading", { level: 3 })).toHaveCount(0);
+    await expect(month.getByText("Nothing on this day in available sources.")).toHaveCount(0);
+    await expect(month.getByText("Select a day", { exact: true })).toBeVisible();
+
+    // Today returns to Today's month and items.
+    await month.getByRole("button", { name: "Today", exact: true }).click();
+    await expect(month.locator('button[aria-current="date"]')).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(month.getByRole("heading", { level: 3 })).toHaveText("Today");
+    await expect(month.getByRole("button", { name: /^Team standup/ })).toBeVisible();
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
 test("the menu-bar quick add aims at a chosen list and remembers it", async () => {
   const demo = await launchDemo();
   try {
