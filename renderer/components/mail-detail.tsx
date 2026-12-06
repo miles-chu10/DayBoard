@@ -12,6 +12,7 @@ import { queryKeys, useAccounts } from "../lib/queries";
 import { TRIAGE_LABEL, type TriageResult } from "../lib/triage";
 import { DetailPanel } from "./detail-panel";
 import { FollowUpMenu, SnoozeMenu } from "./mail-later";
+import { PersonCard } from "./person-card";
 
 export function MailDetail({
   message,
@@ -136,7 +137,9 @@ export function MailDetail({
       <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="flex min-w-0 items-center gap-2">
           <Text variant="strong" className="min-w-0 break-words">
-            {message.from}
+            <PersonCard person={message.fromEmail} name={message.from}>
+              {message.from}
+            </PersonCard>
           </Text>
           {badge ? (
             <Badge color={badge.color} className="shrink-0">

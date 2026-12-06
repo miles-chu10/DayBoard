@@ -10,6 +10,7 @@ import { DetailPanel } from "./detail-panel";
 import { ItemEditButton } from "./item-editor";
 import { useOpenMeetingPrep } from "./meeting-prep-dialog";
 import { MeetingNotes } from "./meeting-notes";
+import { PersonCard } from "./person-card";
 import { useAgendaClock } from "../lib/use-agenda-clock";
 
 /** Google descriptions are HTML; show them as plain text. DOMParser never runs scripts. */
@@ -63,7 +64,14 @@ export function EventDetail({
         ) : null}
         {event.attendees.length ? (
           <Field label={`Guests · ${event.attendees.length}`} orientation="vertical">
-            <Text className="break-words">{event.attendees.join(", ")}</Text>
+            <Text className="break-words">
+              {event.attendees.map((attendee, index) => (
+                <span key={attendee}>
+                  {index ? ", " : null}
+                  <PersonCard person={attendee}>{attendee}</PersonCard>
+                </span>
+              ))}
+            </Text>
           </Field>
         ) : null}
         {description ? (
