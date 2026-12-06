@@ -519,6 +519,44 @@
       </header>
 
       <div class="wrap changelog">
+      <article class="release" id="v1.3.19" aria-labelledby="v1.3.19-title">
+        <div class="release-meta">
+          <p class="release-date">
+            <span class="release-dot is-stable" aria-hidden="true"></span>
+            <time datetime="2026-12-06">December 6, 2026</time>
+            <span class="release-badge is-stable">Release</span>
+          </p>
+          <h2 id="v1.3.19-title"><a href="#v1.3.19">DayBoard 1.3.19</a></h2>
+        </div>
+        <div class="release-body">
+          <div class="release-card" aria-hidden="true">
+            <img src="assets/icon-180.png" alt="" width="72" height="72" />
+            <span class="release-card-name">DayBoard 1.3.19</span>
+            <span class="release-card-sub">Notes saved on quit, Schedule fixes and an Electron security update</span>
+          </div>
+          <div class="release-notes">
+            <p>DayBoard 1.3.19 keeps checked-off items on the menu-bar day line, saves a Notes edit you typed just before quitting, fixes several Calendar Schedule problems and updates Electron for Chromium and V8 security fixes.</p>
+            <section class="release-section release-new">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.5 2.5M15.2 15.2l2.5 2.5M6.3 17.7l2.5-2.5M15.2 8.8l2.5-2.5" /></svg>New features</h3>
+              <p>These two settings arrived in 1.3.18, but its in-app release notes left them out:</p><ul><li><strong>Choose the language AI writes in.</strong> <strong>Settings → AI → Language → Reply language</strong> is <strong>Automatic</strong> by default, or one of 17 languages. Briefings, summaries, triage, suggested tasks, reply drafts, the Assistant and Quick Capture then answer in that language. The app itself stays in English (#203).</li><li><strong>Send tasks from email to Apple Reminders.</strong> <strong>Settings → Sources → Tasks from email go to</strong> is <strong>Google Tasks</strong> by default, or <strong>Apple Reminders</strong>. It applies to Home&#39;s suggested tasks and to <strong>Add task</strong> on a mail row and in mail detail (#203).</li></ul>
+            </section>
+            <section class="release-section release-fixed">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4 2.5-2.5Z" /></svg>Bug fixes</h3>
+              <ul><li><strong>Checked-off items stay on the menu-bar day line.</strong> With <strong>Checked off today</strong> on, a task or reminder you finish now stays on the day line instead of disappearing (#241).</li><li><strong>Weekly Review dates finished items by your local day.</strong> Something finished on a Pacific evening no longer shows as finished the next day (#241).</li><li><strong>Notes edits typed just before quitting are saved.</strong> An edit made in the last moment before you quit, or before an update restarts DayBoard, is saved instead of lost (#247).</li><li><strong>Mail follow-ups recover sooner after a failed reply check.</strong> If checking for a reply fails, DayBoard tries again within minutes instead of waiting an hour (#243).</li><li><strong>Previous in Calendar Schedule goes back a full week or month.</strong> On <strong>This week</strong> or <strong>Rest of this month</strong>, <strong>Previous</strong> now shows the whole previous week (Monday to Sunday) or month (#244).</li><li><strong>Overnight events read clearly in Schedule and Agenda.</strong> The part after midnight says <strong>Until 1:30 AM</strong> (or <strong>Continues</strong>), as Week already does (#246).</li><li><strong>Past days in Schedule show their events.</strong> A past day with ended events lists them instead of saying nothing is scheduled (#248).</li><li><strong>Refresh in Weekly Review updates everything.</strong> <strong>Refresh</strong> now updates the Overdue count, Slipped items and upcoming events, not only what you finished (#251).</li><li><strong>Opening a task&#39;s details is lighter.</strong> DayBoard loads calendar availability only when you choose <strong>Plan</strong> (#245).</li></ul>
+            </section>
+            <section class="release-section release-other">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>Security</h3>
+              <ul><li><strong>Google data goes only to the AI provider that runs a request.</strong> If you switch AI provider while the Assistant is answering, its Google Calendar and Google Tasks lookups follow the provider actually answering, and a request prepared for one provider isn&#39;t sent to another (#249).</li><li><strong>Electron 44.12.1.</strong> Brings Chromium and V8 security fixes and a fix for a possible hang on quit on macOS (#228).</li></ul>
+            </section>
+            <section class="release-section release-other">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>Updating</h3>
+              <p>Apple Silicon, macOS 14+. AI and MCP remain optional.</p><p>Questions: support@getdayboard.com.</p><ul><li>Your data, sign-ins, trial and license stay where they are.</li></ul>
+            </section>
+            <p class="release-links"><a href="https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.19">GitHub release and checksums</a></p>
+          </div>
+        </div>
+      </article>
+
       <article class="release" id="v1.3.18" aria-labelledby="v1.3.18-title">
         <div class="release-meta">
           <p class="release-date">
