@@ -80,21 +80,38 @@ export function safeOneClickUrl(value: string): URL | null {
   }
 }
 
-/** "mailto:list@x.com?subject=unsubscribe&body=…" → recipient, subject and body to send. */
-export function parseMailto(value: string): { to: string; subject: string; body: string } | null {
+export function sameSiteDomain(a: string, b: string): boolean {
+  const first = a.toLowerCase().replace(/\.$/, "");
+  const second = b.toLowerCase().replace(/\.$/, "");
+  if (!first || !second) return false;
+  if (first === second) return true;
+  return (
+    (first.endsWith(`.${second}`) && second.includes(".")) ||
+    (second.endsWith(`.${first}`) && first.includes("."))
+  );
+}
+
+/** Parses a List-Unsubscribe mailto on the sender's domain or its parent/subdomain, with fixed "unsubscribe" text. */
+export function parseMailto(
+  value: string,
+  senderEmail: string,
+): { to: string; subject: string; body: string } | null {
   const match = /^mailto:([^?]+)(?:\?(.*))?$/i.exec(value.trim());
   if (!match) return null;
-  const params = new URLSearchParams(match[2] ?? "");
   let to: string;
   try {
     to = decodeURIComponent(match[1]).trim();
   } catch {
     return null;
   }
-  if (!/^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(to)) return null;
+  const validEmail = /^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/;
+  if (!validEmail.test(to) || !validEmail.test(senderEmail)) return null;
+  const recipientDomain = to.slice(to.lastIndexOf("@") + 1);
+  const senderDomain = senderEmail.slice(senderEmail.lastIndexOf("@") + 1);
+  if (!sameSiteDomain(recipientDomain, senderDomain)) return null;
   return {
     to,
-    subject: (params.get("subject") ?? "unsubscribe").slice(0, 200) || "unsubscribe",
-    body: (params.get("body") ?? "unsubscribe").slice(0, 2000) || "unsubscribe",
+    subject: "unsubscribe",
+    body: "unsubscribe",
   };
 }
