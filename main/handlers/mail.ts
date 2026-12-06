@@ -17,7 +17,8 @@ import { createOutbox } from "../services/mail-outbox.js";
 import {
   groupSubscriptions,
   parseMailto,
-  safeOneClickUrl,
+  postOneClick,
+  resolveOneClickTarget,
   type Subscription,
   type UnsubscribeMethod,
 } from "../services/mail-subscriptions.js";
@@ -203,20 +204,13 @@ async function unsubscribe(
   method: UnsubscribeMethod,
   senderEmail: string,
 ): Promise<UnsubscribeResult> {
-  const oneClick = method.oneClick ? safeOneClickUrl(method.oneClick) : null;
+  const oneClick = method.oneClick ? await resolveOneClickTarget(method.oneClick) : null;
   if (oneClick) {
     try {
-      const response = await fetch(oneClick, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: "List-Unsubscribe=One-Click",
-        // A redirect could point at this Mac's network, which safeOneClickUrl only checked
-        // for the first URL; treat it as a failure and fall back.
-        redirect: "manual",
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (response.ok) return { method: "one-click" };
-      logger.warn("mail", `one-click unsubscribe answered ${response.status}`);
+      // The connection is pinned to the checked address, and redirects aren't followed.
+      const status = await postOneClick(oneClick);
+      if (status >= 200 && status < 300) return { method: "one-click" };
+      logger.warn("mail", `one-click unsubscribe answered ${status}`);
     } catch (error) {
       logger.warn("mail", "one-click unsubscribe failed", error);
     }

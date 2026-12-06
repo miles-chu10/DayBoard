@@ -1,3 +1,7 @@
+import { lookup as dnsLookup } from "node:dns/promises";
+import { request, type RequestOptions } from "node:https";
+import { BlockList, isIP } from "node:net";
+
 /** Newsletters and lists, grouped by sender from List-Unsubscribe headers. Electron-free. */
 
 export interface SubscriptionMessage {
@@ -65,19 +69,128 @@ export function groupSubscriptions(messages: SubscriptionMessage[]): Subscriptio
   return [...groups.values()].sort((a, b) => b.count - a.count || b.lastAt - a.lastAt);
 }
 
-const PRIVATE_HOST =
-  /^(localhost|.*\.local|.*\.internal|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|0\.0\.0\.0|\[?::1\]?|\[?f[cd][0-9a-f]{2}:.*)$/i;
+const PRIVATE_HOST = /^(localhost|.*\.localhost|.*\.local|.*\.internal)$/i;
+const blocked = new BlockList();
+for (const [address, prefix] of [
+  ["0.0.0.0", 8],
+  ["10.0.0.0", 8],
+  ["100.64.0.0", 10],
+  ["127.0.0.0", 8],
+  ["169.254.0.0", 16],
+  ["172.16.0.0", 12],
+  ["192.0.0.0", 24],
+  ["192.0.2.0", 24],
+  ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["198.51.100.0", 24],
+  ["203.0.113.0", 24],
+  ["224.0.0.0", 4],
+  ["240.0.0.0", 4],
+] as const)
+  blocked.addSubnet(address, prefix, "ipv4");
+for (const [address, prefix] of [
+  ["::", 96],
+  ["64:ff9b::", 96],
+  ["64:ff9b:1::", 48],
+  ["100::", 64],
+  ["2001::", 32],
+  ["2001:db8::", 32],
+  ["2002::", 16],
+  ["fc00::", 7],
+  ["fe80::", 10],
+  ["ff00::", 8],
+] as const)
+  blocked.addSubnet(address, prefix, "ipv6");
+const mappedIpv4 = new BlockList();
+mappedIpv4.addSubnet("::ffff:0:0", 96, "ipv6");
 
-/** One-click targets must be public HTTPS, so a header can't make DayBoard post to this Mac's network. */
+export function isPublicAddress(address: string): boolean {
+  const family = isIP(address);
+  if (!family) return false;
+  if (family === 6 && mappedIpv4.check(address, "ipv6")) return false;
+  return !blocked.check(address, family === 4 ? "ipv4" : "ipv6");
+}
+
+/** One-click targets must be public HTTPS; resolveOneClickTarget also checks the DNS answers. */
 export function safeOneClickUrl(value: string): URL | null {
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.username || url.password) return null;
-    if (PRIVATE_HOST.test(url.hostname)) return null;
+    const hostname = url.hostname.replace(/^\[|\]$/g, "");
+    if (PRIVATE_HOST.test(hostname)) return null;
+    const family = isIP(hostname);
+    if (family && !isPublicAddress(hostname)) return null;
     return url;
   } catch {
     return null;
   }
+}
+
+export interface OneClickTarget {
+  url: URL;
+  addresses: { address: string; family: 4 | 6 }[];
+}
+
+type Lookup = (hostname: string) => Promise<{ address: string; family: number }[]>;
+
+export async function resolveOneClickTarget(
+  value: string,
+  lookup: Lookup = (hostname) => dnsLookup(hostname, { all: true }),
+): Promise<OneClickTarget | null> {
+  const url = safeOneClickUrl(value);
+  if (!url) return null;
+  const hostname = url.hostname.replace(/^\[|\]$/g, "");
+  const literalFamily = isIP(hostname);
+  if (literalFamily === 4 || literalFamily === 6)
+    return { url, addresses: [{ address: hostname, family: literalFamily }] };
+
+  let addresses: { address: string; family: number }[];
+  try {
+    addresses = await lookup(hostname);
+  } catch {
+    return null;
+  }
+  const checked: OneClickTarget["addresses"] = [];
+  for (const { address, family } of addresses) {
+    if ((family !== 4 && family !== 6) || !isPublicAddress(address) || isIP(address) !== family)
+      return null;
+    checked.push({ address, family });
+  }
+  return checked.length ? { url, addresses: checked } : null;
+}
+
+type PinnedLookup = NonNullable<RequestOptions["lookup"]>;
+
+export function pinnedLookup(addresses: OneClickTarget["addresses"]): PinnedLookup {
+  return (_hostname, options, callback) => {
+    if (options.all) callback(null, addresses);
+    else callback(null, addresses[0].address, addresses[0].family);
+  };
+}
+
+export function postOneClick(target: OneClickTarget, timeoutMs = 15_000): Promise<number> {
+  const body = "List-Unsubscribe=One-Click";
+  return new Promise((resolve, reject) => {
+    const req = request(
+      target.url,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "Content-Length": body.length,
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+        lookup: pinnedLookup(target.addresses),
+      },
+      (response) => {
+        resolve(response.statusCode ?? 0);
+        response.on("error", () => {});
+        response.resume();
+      },
+    );
+    req.on("error", reject);
+    req.end(body);
+  });
 }
 
 export function sameSiteDomain(a: string, b: string): boolean {
