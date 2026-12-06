@@ -6,6 +6,7 @@ import { loadTs } from "./helpers/load-ts.mjs";
 
 const {
   groupSubscriptions,
+  isPublicAddress,
   parseListUnsubscribe,
   parseMailto,
   pinnedLookup,
@@ -82,6 +83,27 @@ test("one-click URLs must be public HTTPS", () => {
     "not a url",
   ])
     assert.equal(safeOneClickUrl(bad), null, bad);
+});
+
+test("special-use addresses are rejected while public addresses remain allowed", () => {
+  for (const address of [
+    "64:ff9b::7f00:1",
+    "64:ff9b:1::a00:1",
+    "::7f00:1",
+    "100::1",
+    "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+    "2001:db8::1",
+    "2002:7f00:1::1",
+    "192.0.2.1",
+    "198.51.100.1",
+    "203.0.113.1",
+    "::",
+    "::1",
+  ])
+    assert.equal(isPublicAddress(address), false, address);
+  for (const address of ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "2001:4860:4860::8888"])
+    assert.equal(isPublicAddress(address), true, address);
+  assert.equal(safeOneClickUrl("https://[64:ff9b::7f00:1]/u"), null);
 });
 
 test("one-click targets reject private DNS answers and keep public DNS answers", async () => {
