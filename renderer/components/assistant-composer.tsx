@@ -1,4 +1,12 @@
-import { useCallback, useId, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent,
+} from "react";
 import {
   AIChat,
   Button,
@@ -397,14 +405,24 @@ export function AssistantComposer({
     : null;
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const mentionCaret = useRef<number | null>(null);
   const [caret, setCaret] = useState(0);
   const trigger = input.startsWith("/") ? null : mentionQuery(input, caret);
   const mentionResults = trigger ? filterMentions(mentionCandidates, trigger.query) : [];
   const mentionsFull = mentions.length >= MAX_MENTIONS;
 
+  // Restore the caret in the same commit as the text, before the next input.
+  useLayoutEffect(() => {
+    const start = mentionCaret.current;
+    if (start === null) return;
+    mentionCaret.current = null;
+    textareaRef.current?.setSelectionRange(start, start);
+  }, [input]);
+
   function pickMention(item: MentionItem) {
     if (!trigger) return;
     const start = trigger.start;
+    mentionCaret.current = start;
     setInput(() => input.slice(0, start) + input.slice(caret));
     setMentions((previous) =>
       previous.some((entry) => entry.key === item.key)
@@ -412,7 +430,6 @@ export function AssistantComposer({
         : [...previous, item].slice(0, MAX_MENTIONS),
     );
     setCaret(start);
-    requestAnimationFrame(() => textareaRef.current?.setSelectionRange(start, start));
   }
 
   // Open while the @ token has matches; a space after a query with none closes it.

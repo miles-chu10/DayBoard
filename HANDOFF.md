@@ -4,6 +4,17 @@ Read `docs/EXECPLAN.md` for the objective and `docs/RELEASE.md` for build/releas
 `docs/CODEX-HANDOFF.md` is a 2026-10-28 snapshot; where it differs from this file, this file is
 newer.
 
+## Memory-consolidation prototype (2026-12-06)
+
+- Branch `prototype/memory-replay`, folder `prototypes/memory-replay/`: an offline prototype
+  that replays DayBoard session logs, detects mistakes that repeat across sessions, and writes
+  the corrections as small wiki-style Markdown memory entries. Prototype only; not wired into
+  the app, and no PR is open yet.
+- Design doc: "DayBoard — Memory Consolidation Design" in Google Drive
+  (0. MilesOS -> 3. Projects -> DayBoard — Project).
+- It complements the existing preference memory in `main/services/agent-memory.ts`; it does not
+  replace it. Do not merge or productionize it without Miles's go-ahead.
+
 ## Current state
 
 Snapshot of 2026-11-04. It rests on that day's audit of release, features, website and Glaze
