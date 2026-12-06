@@ -144,11 +144,7 @@ export async function resolveOneClickTarget(
   }
   const checked: OneClickTarget["addresses"] = [];
   for (const { address, family } of addresses) {
-    if (
-      (family !== 4 && family !== 6) ||
-      !isPublicAddress(address) ||
-      isIP(address) !== family
-    )
+    if ((family !== 4 && family !== 6) || !isPublicAddress(address) || isIP(address) !== family)
       return null;
     checked.push({ address, family });
   }
@@ -179,8 +175,8 @@ export function postOneClick(target: OneClickTarget, timeoutMs = 15_000): Promis
         lookup: pinnedLookup(target.addresses),
       },
       (response) => {
-        response.on("error", reject);
-        response.on("end", () => resolve(response.statusCode ?? 0));
+        resolve(response.statusCode ?? 0);
+        response.on("error", () => {});
         response.resume();
       },
     );
