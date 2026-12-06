@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { CalendarEventItem, MailItem } from "@main/shared-types";
 
-import { emailOf, nameFromEmail, summarizePerson } from "./people";
+import { createPersonCardVisibility, emailOf, nameFromEmail, summarizePerson } from "./people";
 import type { Todo } from "./todos";
 
 const NOW = new Date(2026, 11, 6, 12, 0);
@@ -53,6 +53,34 @@ function todo(title: string, completed = false, notes: string | null = null): To
 }
 
 const local = (d: number, h: number) => new Date(2026, 11, d, h).toISOString();
+
+test("explicit People card changes cancel a pending hover open", ({ mock }) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const changes: boolean[] = [];
+  const visibility = createPersonCardVisibility((open) => changes.push(open));
+  visibility.enter(false);
+  mock.timers.tick(50);
+  visibility.change(true);
+  visibility.change(false);
+  mock.timers.tick(400);
+  assert.deepEqual(changes, [true, false]);
+});
+
+test("entering the open card cancels its pending hover close", ({ mock }) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const changes: boolean[] = [];
+  const visibility = createPersonCardVisibility((open) => changes.push(open));
+  visibility.enter(false);
+  mock.timers.tick(400);
+  visibility.leave();
+  mock.timers.tick(100);
+  visibility.enter(true);
+  mock.timers.tick(200);
+  assert.deepEqual(changes, [true]);
+  visibility.leave();
+  mock.timers.tick(200);
+  assert.deepEqual(changes, [true, false]);
+});
 
 test("emailOf reads a bare or named address and lower-cases it", () => {
   assert.equal(emailOf("Priya Shah <Priya@Example.com>"), "priya@example.com");

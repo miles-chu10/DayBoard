@@ -1,19 +1,17 @@
-import { Popover, PopoverAnchor, PopoverContent, Status, Text } from "@renderer/ui";
+import { Popover, PopoverContent, PopoverTrigger, Status, Text } from "@renderer/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { CalendarClock, CheckCircle2, Mail } from "lucide-react";
 import type { CalendarEventItem, MailItem, SourceResult } from "@main/shared-types";
 
 import { addDays, formatMailDate, todayISO } from "../lib/dates";
 import { invoke } from "../lib/ipc";
-import { emailOf, nameFromEmail, summarizePerson } from "../lib/people";
+import { createPersonCardVisibility, emailOf, nameFromEmail, summarizePerson } from "../lib/people";
 import { useAccounts, useCalendarRange, useReminders, useTasks } from "../lib/queries";
 import { sourceOn, useSettings } from "../lib/settings";
 import { buildTodos } from "../lib/todos";
 
 const WINDOW_DAYS = 42;
-const OPEN_DELAY = 400;
-const CLOSE_DELAY = 200;
 
 function meetingWhen(event: CalendarEventItem): string {
   const date = event.allDay ? new Date(`${event.start.slice(0, 10)}T00:00`) : new Date(event.start);
@@ -155,46 +153,32 @@ export function PersonCard({
 }) {
   const accounts = useAccounts();
   const [open, setOpen] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const email = emailOf(person);
   const self = accounts.data?.google.email?.toLowerCase();
+  const [visibility] = useState(() => createPersonCardVisibility(setOpen));
+  useEffect(() => visibility.cancel, [visibility]);
   if (!email || email === self) return <>{children}</>;
 
   const displayName = name?.trim() && !name.includes("@") ? name.trim() : null;
-  const schedule = (next: boolean, delay: number) => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setOpen(next), delay);
-  };
   const hover = {
-    onMouseEnter: () => schedule(true, open ? 0 : OPEN_DELAY),
-    onMouseLeave: () => schedule(false, CLOSE_DELAY),
+    onMouseEnter: () => visibility.enter(open),
+    onMouseLeave: visibility.leave,
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverAnchor asChild>
-        <span
-          role="button"
-          tabIndex={0}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          className="cursor-default rounded-sm underline decoration-separator decoration-dotted underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
-          onClick={() => setOpen((value) => !value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" && event.key !== " ") return;
-            event.preventDefault();
-            setOpen((value) => !value);
-          }}
-          {...hover}
-        >
-          {children}
-        </span>
-      </PopoverAnchor>
+    <Popover open={open} onOpenChange={visibility.change}>
+      <PopoverTrigger
+        className="cursor-default rounded-sm text-left underline decoration-separator decoration-dotted underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
+        {...hover}
+      >
+        {children}
+      </PopoverTrigger>
       <PopoverContent
         side="bottom"
         align="start"
         className="w-80"
         onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
         {...hover}
       >
         <div className="mb-3 flex min-w-0 flex-col">

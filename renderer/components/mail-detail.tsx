@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, Dialog, Kbd, Status, Text, toast } from "@renderer/ui";
 import { Archive, ExternalLink, ListPlus, Reply, Sparkles } from "lucide-react";
-import { isTypingTarget } from "../lib/shortcuts";
+import { hasBlockingModal, isTypingTarget } from "../lib/shortcuts";
 import type { MailItem, SourceResult } from "@main/shared-types";
 
 import { formatMailDate } from "../lib/dates";
@@ -84,8 +84,7 @@ export function MailDetail({
       return;
     // Only while this email is the topmost thing: no other dialog over it.
     const ownDialogs = presentation === "dialog" ? 1 : 0;
-    const dialogs = document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length;
-    if (isTypingTarget(event.target) || dialogs > ownDialogs) return;
+    if (isTypingTarget(event.target) || hasBlockingModal(document, ownDialogs)) return;
     const key = event.key.toLowerCase();
     if (key === "e" && !event.shiftKey && !archive.isPending) {
       event.preventDefault();

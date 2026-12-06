@@ -51,3 +51,63 @@ test("typing a snooze time previews it and Enter snoozes", async () => {
     await close();
   }
 });
+
+test("hovering a sender leaves the snooze shortcut available", async () => {
+  const { page, close } = await launchDemo();
+  try {
+    await page
+      .getByRole("button")
+      .filter({ has: page.getByText("Inbox", { exact: true }) })
+      .first()
+      .click();
+    await page.getByRole("button", { name: "Open email from Priya Shah" }).click();
+    const detail = page.getByRole("dialog", { name: "Launch announcement — final copy?" });
+    const sender = detail.getByRole("button", { name: "Priya Shah", exact: true });
+    await detail.getByRole("button", { name: "Archive" }).focus();
+    await sender.hover();
+    await expect(sender).not.toBeFocused();
+    await expect(page.getByRole("dialog").filter({ hasText: "priya@example.com" })).toBeVisible();
+
+    await page.keyboard.press("s");
+    await expect(page.getByRole("textbox", { name: "Snooze until a time you type" })).toBeFocused();
+  } finally {
+    await close();
+  }
+});
+
+for (const input of ["click", "Enter"] as const) {
+  test(`two quick ${input} activations do not leave a delayed hover open`, async () => {
+    const { page, close } = await launchDemo();
+    try {
+      await page
+        .getByRole("button")
+        .filter({ has: page.getByText("Inbox", { exact: true }) })
+        .first()
+        .click();
+      await page.getByRole("button", { name: "Open email from Priya Shah" }).click();
+      const detail = page.getByRole("dialog", { name: "Launch announcement — final copy?" });
+      const sender = detail.getByRole("button", { name: "Priya Shah", exact: true });
+      await expect(sender).toBeVisible();
+      const now = new Date();
+      await page.clock.install({ time: now });
+      await page.clock.pauseAt(new Date(now.getTime() + 1_000));
+      const box = (await sender.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      if (input === "Enter") await sender.focus();
+      const activate = () =>
+        input === "click" ? page.mouse.click(x, y) : page.keyboard.press(input);
+      await page.mouse.move(x, y);
+      await expect(sender).toHaveAttribute("aria-expanded", "false");
+      await activate();
+      await expect(sender).toHaveAttribute("aria-expanded", "true");
+      await page.clock.runFor(50);
+      await activate();
+      await expect(sender).toHaveAttribute("aria-expanded", "false");
+      await page.clock.runFor(500);
+      await expect(sender).toHaveAttribute("aria-expanded", "false");
+    } finally {
+      await close();
+    }
+  });
+}

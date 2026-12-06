@@ -18,6 +18,29 @@ export interface PersonSummary {
 
 const MAX_THREADS = 3;
 const MAX_TODOS = 3;
+const OPEN_DELAY = 400;
+const CLOSE_DELAY = 200;
+
+export function createPersonCardVisibility(setOpen: (open: boolean) => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cancel = () => clearTimeout(timer);
+  const schedule = (next: boolean, delay: number) => {
+    cancel();
+    timer = setTimeout(() => setOpen(next), delay);
+  };
+  return {
+    enter(open: boolean) {
+      if (open) cancel();
+      else schedule(true, OPEN_DELAY);
+    },
+    leave: () => schedule(false, CLOSE_DELAY),
+    change(next: boolean) {
+      cancel();
+      setOpen(next);
+    },
+    cancel,
+  };
+}
 
 /** "Priya Shah <priya@x.com>" or "priya@x.com" → the bare, lower-case address, or null. */
 export function emailOf(text: string): string | null {
