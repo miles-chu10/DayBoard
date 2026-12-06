@@ -144,6 +144,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     assistantProvider: "",
     assistantEffort: {},
     useMcpInAssistant: true,
+    useMcpInPrep: false,
     assistantPermission: "ask",
     memory: true,
     replyLanguage: "",
@@ -369,6 +370,7 @@ export function normalizeSettings(value: unknown): AppSettings {
         }),
       ),
       useMcpInAssistant: bool(ai.useMcpInAssistant, defaults.ai.useMcpInAssistant),
+      useMcpInPrep: bool(ai.useMcpInPrep, defaults.ai.useMcpInPrep),
       assistantPermission: oneOf(
         ai.assistantPermission,
         ["read-only", "ask", "auto"] as const,
@@ -456,6 +458,7 @@ function safeDemoSettings(value: unknown): AppSettings {
       enabled: true,
       providerChosen: true,
       useMcpInAssistant: false,
+      useMcpInPrep: false,
     },
   };
 }

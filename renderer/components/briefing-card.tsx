@@ -75,6 +75,7 @@ export function BriefingCard({
       prompt: buildPrompt(),
       expectedProvider,
       maxOutputTokens: 600,
+      useMcp: true,
     });
   }, [autoGenerate, ready, stored, ai, buildPrompt, expectedProvider]);
 
@@ -84,6 +85,7 @@ export function BriefingCard({
       prompt: buildPrompt(),
       expectedProvider,
       maxOutputTokens: 600,
+      useMcp: true,
     });
   }
 

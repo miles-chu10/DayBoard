@@ -21,6 +21,8 @@ export interface McpToolHandle {
   qualifiedName: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /** The server marks the tool read-only (`readOnlyHint`). */
+  readOnly?: boolean;
   call: (args: unknown) => Promise<string>;
 }
 
@@ -175,6 +177,7 @@ export async function openMcpSession(
             server: server.name,
             tool: tool.name,
             description: tool.description ?? "",
+            readOnly: tool.annotations?.readOnlyHint === true,
             inputSchema: {
               type: "object",
               properties: {},

@@ -39,26 +39,12 @@ import {
 } from "./assistant-effort.js";
 import { resolveAssistantMcpServers } from "./assistant-mcp.js";
 import { resolveConfiguredProvider } from "./provider-resolution.js";
+import { jsonSchemaInput } from "./json-schema-input.js";
 import { openMcpSession, type McpSession } from "./mcp-client.js";
 import { asError } from "./stream-error.js";
 import { emitRequestUsage } from "./usage-events.js";
 
 const ASSISTANT_TIMEOUT_MS = 5 * 60_000;
-
-/**
- * The AI SDK recognizes schema objects by this registered symbol. MCP tools publish raw
- * JSON Schema, so wrap it directly instead of converting through zod.
- */
-const AI_SCHEMA_SYMBOL = Symbol.for("vercel.ai.schema");
-
-function jsonSchemaInput(schema: Record<string, unknown>) {
-  return {
-    [AI_SCHEMA_SYMBOL]: true,
-    _type: undefined,
-    jsonSchema: schema,
-    validate: (value: unknown) => ({ success: true as const, value }),
-  };
-}
 
 function transcript(messages: AssistantMessageInput[]): string {
   const history = messages.slice(0, -1);

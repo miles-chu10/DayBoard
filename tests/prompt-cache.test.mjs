@@ -13,7 +13,7 @@ after(() => rm(temporary, { recursive: true, force: true }));
 const root = fileURLToPath(new URL("../", import.meta.url));
 const stubs = {
   "api-keys.js": `export const API_PROVIDERS = ['openai','anthropic','google','xai']; export const isApiProvider = p => API_PROVIDERS.includes(p); export const getApiKey = async () => 'synthetic-key'; export const clearApiKey = async()=>{}; export const saveApiKey=async()=>{}; export const getApiKeyStatuses=async()=>({});`,
-  "settings-store.js": `export const getSettings=async()=>{const f=globalThis.__cacheFixture; if(f.settingsDelay) await new Promise(r=>setTimeout(r,f.settingsDelay)); return f.settings}; export const getMcpServers=async()=>[]; export const deleteMcpServer=()=>{}; export const normalizeMcpServer=x=>x; export const saveMcpServer=()=>{}; export const saveSettings=()=>{}; export const settingsAffectData=()=>false;`,
+  "settings-store.js": `export const getSettings=async()=>{const f=globalThis.__cacheFixture; if(f.settingsDelay) await new Promise(r=>setTimeout(r,f.settingsDelay)); return f.settings}; export const getMcpServers=async()=>globalThis.__cacheFixture.mcpServers??[]; export const deleteMcpServer=()=>{}; export const normalizeMcpServer=x=>x; export const saveMcpServer=()=>{}; export const saveSettings=()=>{}; export const settingsAffectData=()=>false;`,
   "demo-data.js": `export const isDemoMode=()=>false; export const assertNotDemo=()=>{}; export const demoAssistantReply=()=>''; export const demoCompletion=()=>'';`,
   "attachments.js": `export const attachmentContext=async()=>''; export const pickAttachments=async()=>[];`,
   "codex-models.js": `export const listCodexModels=async()=>globalThis.__cacheFixture.codexModels??[];`,
@@ -1641,6 +1641,95 @@ test("one-shot CLI usage records the configured model id and the model the CLI r
   // Nothing configured means nothing was requested, so no model id is claimed.
   assert.equal((await run("gemini", { geminiModel: "" })).requestedModelId, null);
   assert.equal((await run("codex", { codexModel: "" })).requestedModelId, null);
+});
+test("one-shot prep runs get the user's enabled MCP servers only when asked and turned on", async () => {
+  const handlers = await load("main/handlers/ai.ts", { fixtures: true });
+  const run = async (provider, { setting, useMcp }) => {
+    let seen;
+    cliFixture(
+      provider,
+      { useMcpInPrep: setting, codexModel: "codex-configured" },
+      async (options) => {
+        seen = options;
+        return "ok";
+      },
+    );
+    globalThis.__cacheFixture.mcpServers = [
+      { id: "drive", name: "Drive", enabled: true },
+      { id: "off", name: "Off", enabled: false },
+      { id: "writer", name: "Writer", enabled: true },
+    ];
+    const handle = (server, tool, readOnly) => ({ server, tool, qualifiedName: tool, readOnly });
+    globalThis.__cacheFixture.tools = [
+      handle("Drive", "search", true),
+      handle("Drive", "delete", false),
+      handle("Writer", "send", false),
+    ];
+    handlers.registerAIHandlers();
+    await globalThis.__cacheFixture.handlers["ai:run"](
+      { system: "policy", prompt: "question", ...(useMcp ? { useMcp: true } : {}) },
+      () => {},
+      { signal: new globalThis.AbortController().signal },
+    );
+    return seen;
+  };
+  const on = await run("codex", { setting: true, useMcp: true });
+  assert.deepEqual(
+    on.mcpServers.map((server) => server.id),
+    ["drive"],
+  );
+  assert.deepEqual(on.mcpTools, { drive: ["search"] });
+  assert.equal(globalThis.__cacheFixture.closed, 1);
+  assert.match(on.system, /\*\*Sources:\*\*/);
+  for (const off of [
+    await run("codex", { setting: false, useMcp: true }),
+    await run("codex", { setting: true, useMcp: false }),
+    await run("gemini", { setting: true, useMcp: true }),
+    await run("grok", { setting: true, useMcp: true }),
+  ]) {
+    assert.deepEqual(off.mcpServers ?? [], []);
+    assert.doesNotMatch(off.system, /Sources:/);
+  }
+});
+test("one-shot API prep run exposes MCP tools and closes the session", async () => {
+  fixture("gpt-6-sol", [
+    {
+      server: "fixture",
+      tool: "search_drive",
+      qualifiedName: "search_drive",
+      description: "fixture search",
+      inputSchema: { type: "object", properties: {} },
+      readOnly: true,
+      call: async () => "synthetic doc",
+    },
+    {
+      server: "fixture",
+      tool: "delete_file",
+      qualifiedName: "delete_file",
+      description: "fixture write",
+      inputSchema: { type: "object", properties: {} },
+      call: async () => "deleted",
+    },
+  ]);
+  Object.assign(globalThis.__cacheFixture.settings.ai, { useMcpInPrep: true });
+  globalThis.__cacheFixture.mcpServers = [{ id: "drive", name: "fixture", enabled: true }];
+  const handlers = await load("main/handlers/ai.ts", { fixtures: true });
+  handlers.registerAIHandlers();
+  const chunks = [];
+  const result = await withFetch(
+    () =>
+      globalThis.__cacheFixture.handlers["ai:run"](
+        { system: "policy", prompt: "prep my meeting", useMcp: true },
+        (chunk) => chunks.push(chunk),
+        { signal: new globalThis.AbortController().signal },
+      ),
+    { toolFirst: true },
+  );
+  assert.equal(result.bodies.length, 2);
+  assert.ok(JSON.stringify(result.bodies[0].tools).includes("search_drive"));
+  assert.ok(!JSON.stringify(result.bodies[0].tools).includes("delete_file"));
+  assert.ok(chunks.some((chunk) => chunk.type === "tool"));
+  assert.equal(globalThis.__cacheFixture.closed, 1);
 });
 test("one-shot Codex default runs the first listed model, as the Assistant does", async () => {
   const handlers = await load("main/handlers/ai.ts", { fixtures: true });

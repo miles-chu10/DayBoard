@@ -454,6 +454,22 @@ export function McpTab() {
               aria-label="Use MCP tools in Assistant"
             />
           </Field>
+        ) : null}
+        {settings ? (
+          <Field
+            label="Use MCP tools in briefings and meeting prep"
+            description="Let the daily briefing and meeting prep search your enabled custom servers, such as a Google Drive server, for related notes and files, using only the tools a server marks read-only. They list the files they used. Runs take longer."
+          >
+            <Switch
+              checked={settings.ai.useMcpInPrep}
+              onCheckedChange={(checked) =>
+                edit((draft) => {
+                  draft.ai.useMcpInPrep = checked;
+                })
+              }
+              aria-label="Use MCP tools in briefings and meeting prep"
+            />
+          </Field>
         ) : (
           <Status variant="loading">Loading…</Status>
         )}

@@ -164,6 +164,8 @@ export interface AppSettings {
      */
     assistantEffort: Partial<Record<AIProvider, string>>;
     useMcpInAssistant: boolean;
+    /** Let meeting prep and the daily briefing call the user's enabled custom MCP servers (e.g. Google Drive). */
+    useMcpInPrep: boolean;
     assistantPermission: AssistantPermission;
     /** Saved preferences go into Assistant and reply-draft prompts, and edits to drafts teach new ones. */
     memory: boolean;

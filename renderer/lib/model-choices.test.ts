@@ -65,6 +65,7 @@ function settings(overrides: Partial<AppSettings["ai"]> = {}): AppSettings["ai"]
     assistantProvider: "",
     assistantEffort: {},
     useMcpInAssistant: true,
+    useMcpInPrep: false,
     assistantPermission: "ask",
     memory: true,
     replyLanguage: "",

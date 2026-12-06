@@ -45,6 +45,8 @@ export interface CliRunOptions {
   system: string;
   prompt: string;
   mcpServers: McpServerConfig[];
+  /** Tool names each server (by id) may use; omitted, every tool of the server is allowed. */
+  mcpTools?: Record<string, string[]>;
   signal: AbortSignal;
   timeoutMs: number;
   onDelta: (text: string) => void;
@@ -457,7 +459,13 @@ async function claudeArgs(options: CliRunOptions): Promise<string[]> {
       JSON.stringify({ mcpServers }),
       "--strict-mcp-config",
       "--allowedTools",
-      options.mcpServers.map((server) => `mcp__${serverKey(server)}`).join(","),
+      options.mcpServers
+        .flatMap((server) =>
+          options.mcpTools?.[server.id]
+            ? options.mcpTools[server.id].map((tool) => `mcp__${serverKey(server)}__${tool}`)
+            : [`mcp__${serverKey(server)}`],
+        )
+        .join(","),
     );
   } else {
     args.push("--strict-mcp-config");
@@ -619,6 +627,8 @@ async function runCodex(options: CliRunOptions): Promise<string> {
       if (Object.keys(server.headers).length)
         args.push("-c", `${key}.http_headers=${tomlTable(server.headers)}`);
     }
+    const tools = options.mcpTools?.[server.id];
+    if (tools) args.push("-c", `${key}.enabled_tools=${JSON.stringify(tools)}`);
   }
   const env = await getCliEnv(bin, CLI_ENV_STRIP.codex);
   args.push(...(await codexAuthArgs(env)), "-");

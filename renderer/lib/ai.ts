@@ -17,6 +17,8 @@ interface RunOptions {
   maxOutputTokens: number;
   /** Adds the user's saved memories to the prompt (reply drafts). */
   memory?: boolean;
+  /** Lets the run call the user's enabled MCP servers when Settings → MCP allows it. */
+  useMcp?: boolean;
 }
 
 interface CliState {
@@ -64,6 +66,7 @@ export function useAITask() {
           prompt: options.prompt,
           expectedProvider: options.expectedProvider,
           ...(options.memory ? { memory: true } : {}),
+          ...(options.useMcp ? { useMcp: true } : {}),
         },
         (chunk) => {
           if (streamRef.current === id && chunk.type === "usage") setUsage(chunk.usage);

@@ -112,6 +112,7 @@ export function useMeetingPrep(event: CalendarEventItem) {
       expectedProvider: settings?.ai.provider,
       prompt: buildMeetingPrepPrompt({ event, attendees, relatedMail, relatedTodos, googleData }),
       maxOutputTokens: 800,
+      useMcp: true,
     });
   }
 
@@ -122,6 +123,7 @@ export function useMeetingPrep(event: CalendarEventItem) {
         : `${relatedMail?.length ?? 0} related emails`
       : null,
     `${relatedTodos.length} related to-dos`,
+    settings?.ai.useMcpInPrep ? "your MCP servers" : null,
     stored && !ai.isRunning ? `prepared ${formatTimeOfDay(stored.generatedAt)}` : null,
   ]
     .filter(Boolean)
