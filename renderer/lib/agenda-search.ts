@@ -1,6 +1,6 @@
 import type { CalendarRange } from "@main/shared-types";
 
-import { parseISODate, toISODate } from "./dates";
+import { addDays, parseISODate, toISODate } from "./dates";
 
 /** `week` remains valid for existing saved and linked Agenda routes. */
 export type AgendaSpan = CalendarRange | "week";
@@ -51,6 +51,18 @@ export function agendaSpanDays(span: AgendaSpan, startDate: string): number {
       return Math.round((end.getTime() - start.getTime()) / 86_400_000);
     }
   }
+}
+
+export function previousAgendaSpanStart(span: AgendaSpan, startDate: string): string {
+  if (span === "this-week") {
+    const daysSinceMonday = (parseISODate(startDate).getDay() + 6) % 7;
+    return addDays(startDate, -daysSinceMonday - 7);
+  }
+  if (span === "this-month") {
+    const start = parseISODate(startDate);
+    return toISODate(new Date(start.getFullYear(), start.getMonth() - 1, 1));
+  }
+  return addDays(startDate, -agendaSpanDays(span, startDate));
 }
 
 export function validateAgendaSearch(search: Record<string, unknown>): AgendaSearch {

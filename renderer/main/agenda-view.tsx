@@ -40,14 +40,19 @@ import { SourceIcon } from "../components/source-dot";
 import { UpNextCard } from "../components/up-next-card";
 import { ViewActions } from "../components/view-actions";
 import { HistoryNav } from "../components/history-nav";
-import { buildAgenda } from "../lib/agenda";
+import { agendaDaySections, buildAgenda, searchAgendaTodos } from "../lib/agenda";
 import {
   calendarEventKey,
   identifyCalendarEvents,
   selectedCalendarEvent,
 } from "../lib/calendar-identity";
 import { CALENDAR_OPTIONS } from "../lib/calendar-range-options";
-import { agendaSpanDays, type AgendaSearch, type AgendaSpan } from "../lib/agenda-search";
+import {
+  agendaSpanDays,
+  previousAgendaSpanStart,
+  type AgendaSearch,
+  type AgendaSpan,
+} from "../lib/agenda-search";
 import { mayShareGoogleData } from "../lib/google-data";
 import { buildBriefingPrompt } from "../lib/ai-prompts";
 import { addDays, dayHeading, formatTimeOfDay, parseISODate, toISODate } from "../lib/dates";
@@ -387,14 +392,7 @@ export function AgendaView({
   const attention = triageOn
     ? [...needsReply, ...unreviewed].slice(0, 3)
     : messages.filter((message) => message.unread).slice(0, 3);
-  const searchTodos = todos.filter(
-    (todo) =>
-      !todo.completed &&
-      visible[todo.source] &&
-      `${todo.title} ${todo.notes ?? ""} ${todo.listTitle}`
-        .toLocaleLowerCase()
-        .includes(search.q?.trim().toLocaleLowerCase() ?? ""),
-  );
+  const searchTodos = searchAgendaTodos(todos, search.q, visible);
 
   const sidePanel =
     detailView === "sidebar"
@@ -495,7 +493,7 @@ export function AgendaView({
                     size="small"
                     variant="transparent"
                     aria-label="Previous date"
-                    onClick={() => updateSearch({ date: addDays(startDate, -days) })}
+                    onClick={() => updateSearch({ date: previousAgendaSpanStart(span, startDate) })}
                   >
                     <ChevronLeft />
                   </Button>
@@ -592,6 +590,7 @@ export function AgendaView({
                     }
                     ready={allReady && !mail.isPending}
                     autoGenerate={featureOn(settings, "autoBriefing") && startDate === today}
+                    expectedProvider={settings?.ai.provider}
                     buildPrompt={() =>
                       buildBriefingPrompt({
                         todos,
@@ -654,13 +653,7 @@ export function AgendaView({
                   ? overdueSummary
                   : null}
                 {agenda.days.map((day) => {
-                  const earlier = day.timed.filter(
-                    (entry) => entry.kind === "event" && new Date(entry.event.end) <= now,
-                  );
-                  const active = day.timed.filter(
-                    (entry) => entry.kind !== "event" || new Date(entry.event.end) > now,
-                  );
-                  const empty = !day.allDay.length && !active.length && !day.anytime.length;
+                  const { earlier, active, empty } = agendaDaySections(day, now);
                   const entries = [
                     ...day.allDay.map(eventEntry),
                     ...active,
@@ -669,7 +662,9 @@ export function AgendaView({
                   return (
                     <SectionCard key={day.date} title={dayHeading(day.date)}>
                       {showOverdue && day.date === overdueDay ? overdueSummary : null}
-                      {entries.length ? <AgendaList entries={entries} {...listProps} /> : null}
+                      {entries.length ? (
+                        <AgendaList entries={entries} displayDate={day.date} {...listProps} />
+                      ) : null}
                       {mailByDay.get(day.date)?.length ? (
                         <MailDigest messages={mailByDay.get(day.date)!}>
                           <ListCard>
@@ -704,7 +699,7 @@ export function AgendaView({
                       ) : null}
                       {earlier.length ? (
                         <Disclosure title="Earlier" count={earlier.length}>
-                          <AgendaList entries={earlier} {...listProps} />
+                          <AgendaList entries={earlier} displayDate={day.date} {...listProps} />
                         </Disclosure>
                       ) : null}
                     </SectionCard>

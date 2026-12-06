@@ -50,6 +50,77 @@ test("a retitled event keeps its times and never sends a description", () => {
   assert.equal("description" in (draft ?? {}), false);
 });
 
+test("a title edit can be saved when the event spans the fall-back transition", () => {
+  const previousTimezone = process.env.TZ;
+  process.env.TZ = "America/Los_Angeles";
+  try {
+    const item = event({ start: "2026-11-01T08:45:00Z", end: "2026-11-01T09:15:00Z" });
+    const fields = { ...eventFields(item), title: "Renamed" };
+    assert.equal(fields.start, "2026-11-01T01:45");
+    assert.equal(fields.end, "2026-11-01T01:15");
+    assert.deepEqual(eventDraft(item, fields), {
+      title: "Renamed",
+      location: item.location,
+      allDay: false,
+      start: item.start,
+      end: item.end,
+      timesChanged: false,
+    });
+  } finally {
+    if (previousTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTimezone;
+  }
+});
+
+test("an end-only edit keeps the original start in the second repeated hour", () => {
+  const previousTimezone = process.env.TZ;
+  process.env.TZ = "America/Los_Angeles";
+  try {
+    const item = event({ start: "2026-11-01T09:30:00Z", end: "2026-11-01T10:00:00Z" });
+    const fields = { ...eventFields(item), end: "2026-11-01T02:15" };
+    assert.equal(fields.start, "2026-11-01T01:30");
+    assert.deepEqual(eventDraft(item, fields), {
+      title: item.title,
+      location: item.location,
+      allDay: false,
+      start: item.start,
+      end: "2026-11-01T10:15:00.000Z",
+      timesChanged: true,
+    });
+  } finally {
+    if (previousTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTimezone;
+  }
+});
+
+const repeatedHourEdits = [
+  { field: "end", clock: "01:50", instant: "2026-11-01T09:50:00.000Z" },
+  { field: "start", clock: "01:20", instant: "2026-11-01T09:20:00.000Z" },
+] as const;
+
+for (const { field, clock, instant } of repeatedHourEdits) {
+  test(`an edited ${field} stays in the second repeated hour`, () => {
+    const previousTimezone = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles";
+    try {
+      const item = event({ start: "2026-11-01T09:15:00Z", end: "2026-11-01T09:45:00Z" });
+      const draft = eventDraft(item, { ...eventFields(item), [field]: `2026-11-01T${clock}` });
+      assert.deepEqual(draft, {
+        title: item.title,
+        location: item.location,
+        allDay: false,
+        start: item.start,
+        end: item.end,
+        [field]: instant,
+        timesChanged: true,
+      });
+    } finally {
+      if (previousTimezone === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTimezone;
+    }
+  });
+}
+
 test("an empty title or an end before the start can't be saved", () => {
   const item = event();
   assert.equal(eventDraft(item, { ...eventFields(item), title: " " }), null);

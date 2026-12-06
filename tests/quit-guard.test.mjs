@@ -3,6 +3,7 @@ import { URL } from "node:url";
 import { Buffer } from "node:buffer";
 import test from "node:test";
 import { build } from "esbuild";
+import { loadTs } from "./helpers/load-ts.mjs";
 
 const bundled = await build({
   entryPoints: [new URL("../main/services/quit-guard.ts", import.meta.url).pathname],
@@ -14,6 +15,7 @@ const bundled = await build({
 const { createSaveQuitGuard } = await import(
   `data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString("base64")}`
 );
+const { createOutbox } = await loadTs("main/services/mail-outbox.ts");
 
 test("normal quit waits for saved state and ignores duplicate quit requests", async () => {
   let finish;
@@ -120,6 +122,51 @@ test("cancelling the held-mail confirmation never starts the drain", async () =>
   await guard({ preventDefault() {} });
   assert.equal(drains, 0);
   assert.equal(quits, 0);
+});
+
+test("confirmed held mail sends before quitting despite a failed Notes flush", async () => {
+  const failure = new Error("A note could not be saved.");
+  const steps = [];
+  const outbox = createOutbox({
+    send: async (message) => void steps.push(message),
+    onResult: () => {},
+  });
+  const ticket = outbox.queue("mail sent", 30_000);
+  try {
+    const guard = createSaveQuitGuard({
+      confirmBeforeDrain: async () => {
+        assert.equal(outbox.held(), 1);
+        steps.push("Send and Quit");
+        return true;
+      },
+      flushBeforeDrain: async () => {
+        steps.push("Notes flush");
+        throw failure;
+      },
+      drain: async () => {
+        await outbox.drain();
+        steps.push("other saves drained");
+      },
+      confirmUnfinished: async (error) => {
+        assert.equal(error, failure);
+        steps.push("Quit Without Waiting");
+        return true;
+      },
+      resumeQuit: () => steps.push("quit"),
+    });
+    await guard({ preventDefault() {} });
+    assert.deepEqual(steps, [
+      "Send and Quit",
+      "Notes flush",
+      "mail sent",
+      "other saves drained",
+      "Quit Without Waiting",
+      "quit",
+    ]);
+    assert.equal(outbox.held(), 0);
+  } finally {
+    outbox.cancel(ticket.id);
+  }
 });
 
 test("a failed drain tells the confirmation what went wrong", async () => {

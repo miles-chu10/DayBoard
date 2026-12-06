@@ -23,6 +23,8 @@ export interface BuildAgendaInput {
   search?: string;
   /** Sources to include. Omitted source flags are included. */
   sources?: AgendaSources;
+  /** Also place overdue to-dos on their due date when it is in range. */
+  includeOverdueInDays?: boolean;
 }
 
 export type AgendaEntry =
@@ -42,6 +44,32 @@ export interface Agenda {
   undated: Todo[];
 }
 
+export interface AgendaDaySections {
+  /** Timed events that ended earlier today, tucked under "Earlier". */
+  earlier: AgendaEntry[];
+  /** Timed entries shown inline: upcoming/live today, or all timed entries on other days. */
+  active: AgendaEntry[];
+  /** True when the day has no events or to-dos (including ended events). */
+  empty: boolean;
+}
+
+/**
+ * Splits a day's timed items for Agenda and Schedule views. Ended events collapse into
+ * "Earlier" only on today; past dates show their events inline, and ended events still
+ * count as content so the empty-state hint is not shown above them.
+ */
+export function agendaDaySections(day: AgendaDay, now: Date): AgendaDaySections {
+  const isToday = day.date === toISODate(now);
+  const earlier = isToday
+    ? day.timed.filter((entry) => entry.kind === "event" && new Date(entry.event.end) <= now)
+    : [];
+  const active = isToday
+    ? day.timed.filter((entry) => entry.kind !== "event" || new Date(entry.event.end) > now)
+    : day.timed;
+  const empty = !day.allDay.length && !day.timed.length && !day.anytime.length;
+  return { earlier, active, empty };
+}
+
 export interface AvailableSlot {
   /** Local Date objects; each slot has exactly the requested duration. */
   start: Date;
@@ -59,11 +87,17 @@ function endOfDay(isoDate: string): Date {
   return startOfDay(addDays(isoDate, 1));
 }
 
-function normalize(value: string): string {
+function foldSearchText(value: string): string {
   return value
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
+    .normalize("NFC")
     .toLocaleLowerCase()
+    .normalize("NFD")
+    .replace(/(?=\p{M})\p{Diacritic}/gu, "")
+    .normalize("NFC");
+}
+
+function normalize(value: string): string {
+  return foldSearchText(value)
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
@@ -83,6 +117,16 @@ function sourceEnabled(
   sources: AgendaSources | undefined,
 ): boolean {
   return sources?.[source] !== false;
+}
+
+export function searchAgendaTodos(todos: Todo[], search = "", sources?: AgendaSources): Todo[] {
+  const needle = foldSearchText(search.trim());
+  return todos.filter(
+    (todo) =>
+      !todo.completed &&
+      sourceEnabled(todo.source, sources) &&
+      foldSearchText(`${todo.title} ${todo.notes ?? ""} ${todo.listTitle}`).includes(needle),
+  );
 }
 
 function eventBounds(event: CalendarEventItem): { start: number; end: number } | null {
@@ -139,6 +183,7 @@ export function buildAgenda({
   now,
   search = "",
   sources,
+  includeOverdueInDays = false,
 }: BuildAgendaInput): Agenda {
   const count = Math.max(0, Math.floor(days));
   const displayedDates = Array.from({ length: count }, (_, index) => addDays(startDate, index));
@@ -183,7 +228,7 @@ export function buildAgenda({
     }
     if (todo.dueDate < today) {
       overdue.push(todo);
-      continue;
+      if (!includeOverdueInDays) continue;
     }
     const day = dayByDate.get(todo.dueDate);
     if (!day) continue;
@@ -316,7 +361,9 @@ function titleTokens(title: string): Set<string> {
   return new Set(
     normalize(title)
       .split(" ")
-      .filter((token) => token.length > 1 && !STOP_WORDS.has(token)),
+      .filter(
+        (token) => (token.length > 1 || /\p{Script=Hangul}/u.test(token)) && !STOP_WORDS.has(token),
+      ),
   );
 }
 

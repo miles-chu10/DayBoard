@@ -12,7 +12,7 @@ import { WindowActions } from "../components/view-actions";
 import { useAITask } from "../lib/ai";
 import { mayShareGoogleData } from "../lib/google-data";
 import { REVIEW_SYSTEM, buildWeeklyReviewPrompt } from "../lib/ai-prompts";
-import { formatTimeOfDay, shortDate, todayISO } from "../lib/dates";
+import { formatTimeOfDay, localDateOf, shortDate, todayISO } from "../lib/dates";
 import { useCalendar, useReminders, useReview, useTasks } from "../lib/queries";
 import { featureOn, useSettings } from "../lib/settings";
 import { readStored, writeStored } from "../lib/storage";
@@ -69,6 +69,7 @@ export function ReviewView() {
   const tasks = useTasks();
   const reminders = useReminders();
   const calendar = useCalendar();
+  const queries = [review, tasks, reminders, calendar];
   const ai = useAITask();
   const [stored, setStored] = useState(() => readStored(STORAGE_KEY, isStoredReview));
 
@@ -107,6 +108,7 @@ export function ReviewView() {
     if (!data) return;
     void ai.run({
       system: REVIEW_SYSTEM,
+      expectedProvider: settings?.ai.provider,
       prompt: buildWeeklyReviewPrompt({
         since: data.since,
         completed,
@@ -128,7 +130,7 @@ export function ReviewView() {
       viewportClassName="[&>div]:block!"
       title="Weekly Review"
       subtitle={
-        data ? `${shortDate(data.since.slice(0, 10))} – ${shortDate(today)}` : "Past 7 days"
+        data ? `${shortDate(localDateOf(data.since))} – ${shortDate(today)}` : "Past 7 days"
       }
       actions={
         <>
@@ -137,8 +139,10 @@ export function ReviewView() {
             iconOnly
             aria-label="Refresh"
             title="Refresh"
-            onClick={() => void review.refetch()}
-            disabled={review.isFetching}
+            onClick={() => {
+              for (const query of queries) void query.refetch();
+            }}
+            disabled={queries.some((query) => query.isFetching)}
           >
             <RotateCw />
           </Button>
@@ -179,7 +183,7 @@ export function ReviewView() {
               <>
                 {stored && !ai.isRunning ? (
                   <Text variant="small" color="tertiary">
-                    {`${shortDate(stored.generatedAt.slice(0, 10))}, ${formatTimeOfDay(stored.generatedAt)}`}
+                    {`${shortDate(localDateOf(stored.generatedAt))}, ${formatTimeOfDay(stored.generatedAt)}`}
                   </Text>
                 ) : null}
                 {ai.isRunning ? (
@@ -236,7 +240,7 @@ export function ReviewView() {
                   </div>
                   {todo.completedAt ? (
                     <Text variant="small" color="tertiary" className="shrink-0 tabular-nums">
-                      {shortDate(todo.completedAt.slice(0, 10))}
+                      {shortDate(localDateOf(todo.completedAt))}
                     </Text>
                   ) : null}
                 </div>

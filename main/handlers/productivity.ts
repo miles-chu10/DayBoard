@@ -21,6 +21,7 @@ import {
   createReplyDraft,
   disconnectGmail,
   getGmailStatus,
+  getMessage,
   getMessageBody,
   listInbox,
   modifyMessage,
@@ -83,6 +84,7 @@ import {
   demoEventsForDays,
   demoMail,
   demoMailBody,
+  demoMailMessage,
   demoRelatedMail,
   demoReminders,
   demoReminderLists,
@@ -136,7 +138,6 @@ async function changeAccount(operation: () => Promise<unknown>): Promise<Account
   });
 }
 /** Used by normal quit to avoid ending an acknowledged provider write mid-flight. */
-export const hasPendingProductivityWrites = hasPendingWrites;
 export const drainProductivityWrites = drainPendingWrites;
 
 function asObject(value: unknown, channel: string): Record<string, unknown> {
@@ -835,6 +836,17 @@ export function registerProductivityHandlers(): void {
     const id = requireString(asObject(payload, channel), "id", channel);
     if (isDemoMode()) return { text: demoMailBody(id) };
     return { text: await googleMutation(channel, () => getMessageBody(id)) };
+  });
+
+  ipcMain.handle("mail:getMessage", async (_event, payload: unknown) => {
+    const channel = "mail:getMessage";
+    const id = requireString(asObject(payload, channel), "id", channel);
+    return googleMutation(channel, async () => {
+      if (!isDemoMode()) return getMessage(id);
+      const message = demoMailMessage(id);
+      if (!message) throw new Error("That email is no longer available.");
+      return message;
+    });
   });
 
   ipcMain.handle("mail:createDraft", async (_event, payload: unknown) => {

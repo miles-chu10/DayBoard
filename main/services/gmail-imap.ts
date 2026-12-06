@@ -262,6 +262,21 @@ function internalTime(message: FetchMessageObject): number {
   return date instanceof Date ? date.getTime() : date ? Date.parse(date) || 0 : 0;
 }
 
+function mailItem(message: FetchMessageObject, emailId: string, snippet = ""): MailItem {
+  const from = addressOf(message.envelope?.from);
+  const id = gmailHexId(emailId);
+  return {
+    id,
+    threadId: message.threadId ? gmailHexId(message.threadId) : id,
+    from: from.name,
+    fromEmail: from.email,
+    subject: message.envelope?.subject?.trim() || "(no subject)",
+    snippet,
+    date: new Date(internalTime(message) || Date.now()).toISOString(),
+    unread: !message.flags?.has("\\Seen"),
+  };
+}
+
 /** The start of each message's text, with one FETCH per distinct MIME section. */
 async function snippets(
   client: ImapFlow,
@@ -312,24 +327,25 @@ async function listMessages(query: string, max: number): Promise<MailItem[]> {
     return messages
       .filter((message) => message.emailId)
       .sort((a, b) => internalTime(b) - internalTime(a))
-      .map((message) => {
-        const from = addressOf(message.envelope?.from);
-        return {
-          id: gmailHexId(message.emailId!),
-          threadId: message.threadId ? gmailHexId(message.threadId) : gmailHexId(message.emailId!),
-          from: from.name,
-          fromEmail: from.email,
-          subject: message.envelope?.subject?.trim() || "(no subject)",
-          snippet: previews.get(message.uid) ?? "",
-          date: new Date(internalTime(message) || Date.now()).toISOString(),
-          unread: !message.flags?.has("\\Seen"),
-        };
-      });
+      .map((message) => mailItem(message, message.emailId!, previews.get(message.uid)));
   });
 }
 
 export function listInbox(max: number): Promise<MailItem[]> {
   return listMessages("in:inbox", max);
+}
+
+export function getMessage(id: string): Promise<MailItem> {
+  return withGmail("read", async ({ client }) => {
+    const uid = await uidFor(client, id);
+    const message = await client.fetchOne(
+      String(uid),
+      { envelope: true, flags: true, threadId: true, internalDate: true },
+      { uid: true },
+    );
+    if (!message || !message.emailId) throw new Error("That email is no longer in Gmail.");
+    return mailItem(message, message.emailId);
+  });
 }
 
 /** Recent mail involving any of the given people, or mentioning the keywords when there are none. */

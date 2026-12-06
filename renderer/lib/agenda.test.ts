@@ -3,8 +3,20 @@ import test from "node:test";
 
 import type { CalendarEventItem, SourceResult, TaskItem } from "@main/shared-types";
 
-import { buildAgenda, findRelatedTodos, findTimedTwin, getAvailableSlots } from "./agenda";
-import { agendaSpanDays, validateAgendaSearch } from "./agenda-search";
+import {
+  agendaDaySections,
+  buildAgenda,
+  findRelatedTodos,
+  findTimedTwin,
+  getAvailableSlots,
+  searchAgendaTodos,
+} from "./agenda";
+import {
+  agendaSpanDays,
+  previousAgendaSpanStart,
+  validateAgendaSearch,
+  type AgendaSpan,
+} from "./agenda-search";
 import { groupByDay, monthGridDays } from "./day-items";
 import { toISODate } from "./dates";
 import { buildTodos, type Todo } from "./todos";
@@ -79,6 +91,30 @@ test("Agenda route spans include saved relative ranges and retain the week alias
   assert.equal(validateAgendaSearch({ span: "forever" }).span, undefined);
 });
 
+const previousSpanCases: [AgendaSpan, string, string, number][] = [
+  ["this-week", "2026-12-05", "2026-11-23", 7],
+  ["this-week", "2026-12-06", "2026-11-23", 7],
+  ["this-week", "2026-12-07", "2026-11-30", 7],
+  ["this-month", "2026-12-05", "2026-11-01", 30],
+  ["this-month", "2027-01-15", "2026-12-01", 31],
+  ["this-month", "2026-03-31", "2026-02-01", 28],
+  ["this-month", "2024-03-31", "2024-02-01", 29],
+  ["today", "2026-12-05", "2026-12-04", 1],
+  ["today-tomorrow", "2026-12-05", "2026-12-03", 2],
+  ["next-3-days", "2026-12-05", "2026-12-02", 3],
+  ["week", "2026-12-05", "2026-11-28", 7],
+  ["next-7-days", "2026-12-05", "2026-11-28", 7],
+  ["next-14-days", "2026-12-05", "2026-11-21", 14],
+];
+
+for (const [span, date, expectedStart, expectedDays] of previousSpanCases) {
+  test(`Previous in ${span} from ${date} starts on ${expectedStart}`, () => {
+    const start = previousAgendaSpanStart(span, date);
+    assert.equal(start, expectedStart);
+    assert.equal(agendaSpanDays(span, start), expectedDays);
+  });
+}
+
 function event(overrides: Partial<CalendarEventItem> = {}): CalendarEventItem {
   return {
     id: "event-1",
@@ -112,6 +148,47 @@ function todo(overrides: Partial<Todo> = {}): Todo {
     ...overrides,
   };
 }
+
+test("buildAgenda can place open overdue to-dos on their original days", () => {
+  const anytime = todo({ key: "anytime", dueDate: "2026-09-20" });
+  const timed = todo({
+    key: "timed",
+    source: "reminders",
+    dueDate: "2026-09-21",
+    dueTime: "09:30",
+  });
+  const outside = todo({ key: "outside", dueDate: "2026-09-19" });
+  const today = todo({ key: "today" });
+  const eventBefore = event({
+    start: "2026-09-21T09:00:00",
+    end: "2026-09-21T10:00:00",
+  });
+  const agenda = buildAgenda({
+    events: [eventBefore],
+    todos: [
+      anytime,
+      timed,
+      outside,
+      today,
+      todo({ key: "done", dueDate: "2026-09-20", completed: true }),
+      todo({ key: "undated", dueDate: null }),
+    ],
+    startDate: "2026-09-20",
+    days: 3,
+    now,
+    includeOverdueInDays: true,
+  });
+
+  assert.deepEqual(
+    agenda.days.map((day) => day.anytime),
+    [[anytime], [], [today]],
+  );
+  assert.deepEqual(
+    agenda.days.map((day) => day.timed.map((entry) => entry.kind)),
+    [[], ["event", "todo"], []],
+  );
+  assert.deepEqual(agenda.overdue, [outside, anytime, timed]);
+});
 
 test("buildAgenda preserves duplicate provider ids and spans overnight timed events", () => {
   const agenda = buildAgenda({
@@ -192,6 +269,63 @@ test("buildAgenda keeps an earlier timed deadline visible today and applies norm
 
   assert.equal(agenda.days[0].timed.length, 2);
   assert.equal(agenda.days[0].timed.find((entry) => entry.kind === "todo")?.kind, "todo");
+});
+
+test("Agenda search finds open, visible tasks with or without accents, regardless of due date", () => {
+  const todos = [
+    todo({ key: "title", title: "Café supplies", notes: "Pick up Monday", dueDate: "2026-11-01" }),
+    todo({ key: "notes", notes: "Visit the café", dueDate: null }),
+    todo({ key: "list", listTitle: "Cafe errands" }),
+    todo({ key: "completed", title: "Café receipts", completed: true }),
+    todo({ key: "hidden", title: "Café reservation", source: "reminders" }),
+    todo({ key: "unrelated" }),
+  ];
+
+  for (const query of ["cafe", " CAFÉ "]) {
+    assert.deepEqual(
+      searchAgendaTodos(todos, query, { reminders: false }).map((match) => match.key),
+      ["title", "notes", "list"],
+      query,
+    );
+  }
+  assert.deepEqual(
+    searchAgendaTodos(todos, "supplies pick").map((match) => match.key),
+    ["title"],
+  );
+});
+
+test("Agenda search handles dotted and dotless I under the Turkish locale", ({ mock }) => {
+  const toLocaleLowerCase = String.prototype.toLocaleLowerCase;
+  mock.method(String.prototype, "toLocaleLowerCase", function (this: string) {
+    return toLocaleLowerCase.call(this, "tr");
+  });
+  const task = todo({ title: "İstanbul uçuşu" });
+  assert.deepEqual(searchAgendaTodos([task], "istanbul"), [task]);
+  const light = todo({ title: "IŞIK" });
+  assert.deepEqual(searchAgendaTodos([light], "ışık"), [light]);
+  const composed = "Î";
+  const decomposed = composed.normalize("NFD");
+  const composedTask = todo({ title: composed });
+  const decomposedTask = todo({ title: decomposed });
+  assert.deepEqual(searchAgendaTodos([composedTask], decomposed), [composedTask]);
+  assert.deepEqual(searchAgendaTodos([decomposedTask], composed), [decomposedTask]);
+});
+
+test("Agenda search preserves literal punctuation in tasks and queries", () => {
+  const caret = todo({ title: "Calculate 2^3" });
+  const backtick = todo({ title: "Use `code`" });
+  const plain = todo({ title: "Calculate 23" });
+  const todos = [caret, backtick, plain];
+  assert.deepEqual(searchAgendaTodos(todos, "^"), [caret]);
+  assert.deepEqual(searchAgendaTodos(todos, "2^3"), [caret]);
+  assert.deepEqual(searchAgendaTodos(todos, "`"), [backtick]);
+});
+
+test("Agenda search matches Hangul syllables rather than partial Jamo sequences", () => {
+  const task = todo({ title: "가사 정리" });
+  const other = todo({ title: "가상 회의" });
+  assert.deepEqual(searchAgendaTodos([task, other], "가사"), [task]);
+  assert.deepEqual(searchAgendaTodos([task, other], "가사".normalize("NFD")), [task]);
 });
 
 test("buildAgenda orders offset calendar instants and local deadlines across the DST boundary", () => {
@@ -359,6 +493,15 @@ test("findTimedTwin offers a same-day timed reminder's time for a Google task", 
   assert.equal(findTimedTwin({ ...twin, dueTime: null, key: "r2" }, [twin]), undefined);
 });
 
+test("findTimedTwin distinguishes titles that differ by a standalone Hangul syllable", () => {
+  const task = todo({ title: "집 청소" });
+  const twin = todo({ key: "twin", source: "reminders", title: "집 청소", dueTime: "13:30" });
+  const other = { ...twin, key: "other", title: "방 청소" };
+
+  assert.equal(findTimedTwin(task, [other]), undefined);
+  assert.equal(findTimedTwin(task, [other, twin]), twin);
+});
+
 test("buildTodos scopes Google task keys by list and provider id", () => {
   const tasks: SourceResult<TaskItem> = {
     state: "ok",
@@ -473,4 +616,106 @@ test("groupByDay orders timed events by instant across offsets", () => {
   });
   const day = toISODate(new Date(earlier.start));
   assert.deepEqual(groupByDay([later, earlier], [], [day]).get(day)?.timed, [earlier, later]);
+});
+
+test("agendaDaySections keeps past days inline, preserves today's Earlier disclosure, and excludes ended events from empty", () => {
+  const agenda = buildAgenda({
+    events: [
+      event({
+        id: "past",
+        title: "Team offsite planning",
+        start: "2026-09-20T10:00:00",
+        end: "2026-09-20T12:00:00",
+      }),
+      event({
+        id: "today-ended",
+        title: "Morning standup",
+        start: "2026-09-22T09:30:00",
+        end: "2026-09-22T09:45:00",
+      }),
+      event({
+        id: "today-upcoming",
+        title: "Design review",
+        start: "2026-09-22T11:00:00",
+        end: "2026-09-22T12:00:00",
+      }),
+      event({
+        id: "future",
+        title: "Dentist",
+        start: "2026-09-23T14:00:00",
+        end: "2026-09-23T15:00:00",
+      }),
+    ],
+    todos: [
+      todo({
+        key: "today-timed",
+        source: "reminders",
+        dueDate: "2026-09-22",
+        dueTime: "09:00",
+      }),
+    ],
+    startDate: "2026-09-20",
+    days: 4,
+    now,
+  });
+
+  // Past day with ended event: shown inline (not under Earlier) and not empty.
+  const pastWithEvent = agendaDaySections(agenda.days[0], now);
+  assert.equal(pastWithEvent.empty, false);
+  assert.deepEqual(pastWithEvent.earlier, []);
+  assert.deepEqual(
+    pastWithEvent.active.map((entry) => (entry.kind === "event" ? entry.event.title : "")),
+    ["Team offsite planning"],
+  );
+
+  // Truly empty past day: remains empty.
+  const pastEmpty = agendaDaySections(agenda.days[1], now);
+  assert.equal(pastEmpty.empty, true);
+  assert.deepEqual(pastEmpty.earlier, []);
+  assert.deepEqual(pastEmpty.active, []);
+
+  // Today: ended events go to Earlier; timed reminders and upcoming events stay active.
+  const todayMixed = agendaDaySections(agenda.days[2], now);
+  assert.equal(todayMixed.empty, false);
+  assert.deepEqual(
+    todayMixed.earlier.map((entry) => (entry.kind === "event" ? entry.event.title : "")),
+    ["Morning standup"],
+  );
+  assert.deepEqual(
+    todayMixed.active.map((entry) => (entry.kind === "event" ? entry.event.title : entry.todo.key)),
+    ["today-timed", "Design review"],
+  );
+
+  // Future day: all timed events stay active.
+  const futureDay = agendaDaySections(agenda.days[3], now);
+  assert.equal(futureDay.empty, false);
+  assert.deepEqual(futureDay.earlier, []);
+  assert.deepEqual(
+    futureDay.active.map((entry) => (entry.kind === "event" ? entry.event.title : "")),
+    ["Dentist"],
+  );
+
+  // Today with only ended events: keeps Earlier disclosure and is NOT empty.
+  const lateNow = new Date("2026-09-22T20:00:00");
+  const todayOnlyEnded = buildAgenda({
+    events: [
+      event({
+        id: "today-only",
+        title: "Morning standup",
+        start: "2026-09-22T09:30:00",
+        end: "2026-09-22T09:45:00",
+      }),
+    ],
+    todos: [],
+    startDate: "2026-09-22",
+    days: 1,
+    now: lateNow,
+  });
+  const lateSections = agendaDaySections(todayOnlyEnded.days[0], lateNow);
+  assert.equal(lateSections.empty, false);
+  assert.deepEqual(lateSections.active, []);
+  assert.deepEqual(
+    lateSections.earlier.map((entry) => (entry.kind === "event" ? entry.event.title : "")),
+    ["Morning standup"],
+  );
 });

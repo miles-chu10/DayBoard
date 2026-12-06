@@ -21,6 +21,7 @@ import { useNoteActions, useNotes } from "../lib/agent-data";
 import { registerNavigationGuard } from "../lib/navigation-guard";
 import { errorMessage } from "../lib/ipc";
 import { createNoteAutosave, type NoteSaveState } from "../lib/note-autosave";
+import { registerNoteDraft } from "../lib/note-drafts";
 
 function edited(at: number): string {
   const date = new Date(at);
@@ -165,7 +166,13 @@ function NoteEditor({ note, onBack }: { note: Note | null; onBack: () => void })
   );
 
   // Best effort for non-router teardown; route navigation is guarded above.
-  useEffect(() => () => void autosave.flush(), [autosave]);
+  useEffect(() => {
+    const unregister = registerNoteDraft(autosave.flush);
+    return () => {
+      unregister();
+      void autosave.flush();
+    };
+  }, [autosave]);
 
   async function back() {
     if (recovering) return;

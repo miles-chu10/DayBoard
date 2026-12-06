@@ -463,6 +463,21 @@ export function demoMail(max: number): SourceResult<MailItem> {
   return ok(MAIL.slice(0, max));
 }
 
+const ARCHIVED_MAIL: MailItem = {
+  id: "m-archived",
+  threadId: "m-archived",
+  from: "Taylor Brooks",
+  fromEmail: "taylor@example.com",
+  subject: "October project handoff",
+  snippet: "Could you confirm who is taking over the rollout? I shared the handoff notes yesterday",
+  date: hoursAgo(120),
+  unread: false,
+};
+
+export function demoMailMessage(id: string): MailItem | undefined {
+  return id === ARCHIVED_MAIL.id ? ARCHIVED_MAIL : MAIL.find((item) => item.id === id);
+}
+
 /** Fictional newsletters for the subscriptions manager; demo mode never unsubscribes. */
 export function demoSubscriptionMessages(): SubscriptionMessage[] {
   const list = (
@@ -493,7 +508,7 @@ export function demoRelatedMail(emails: string[]): SourceResult<MailItem> {
 }
 
 export function demoMailBody(id: string): string {
-  const mail = MAIL.find((item) => item.id === id);
+  const mail = demoMailMessage(id);
   return mail
     ? `Hi Alex,\n\n${mail.snippet}.\n\nThanks,\n${mail.from}`
     : "This message isn't available in demo mode.";

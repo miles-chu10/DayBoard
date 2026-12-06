@@ -12,6 +12,7 @@ import { hydrateLaunchCache, startLaunchCacheWriter } from "../lib/launch-cache"
 import { queryKeys } from "../lib/queries";
 import type { AccountsStatus } from "@main/shared-types";
 import { UpdateBoundary } from "../components/update-boundary";
+import { listenForNoteDraftFlush } from "../lib/note-drafts";
 
 declare const __APP_DISPLAY_NAME__: string | undefined;
 
@@ -24,6 +25,7 @@ if (!rootElement) {
 }
 
 const root = ReactDOM.createRoot(rootElement);
+const stopNoteDraftListener = listenForNoteDraftFlush();
 try {
   // Fail closed if the backend cannot determine the mode: no cached real data may render first.
   const demo = await initializeDemoMode();
@@ -79,5 +81,6 @@ async function restoreLastDashboard(): Promise<void> {
 
 // Hot Module Replacement (HMR) support
 if (import.meta.hot) {
+  import.meta.hot.dispose(stopNoteDraftListener);
   import.meta.hot.accept();
 }

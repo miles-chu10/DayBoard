@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { access, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -7,6 +8,24 @@ import {
   snapshotPackagingOutputs,
   withPackagingWorkspace,
 } from "./helpers/packaging-workspace.mjs";
+
+test("installer temp directories support async and sync cleanup", async () => {
+  const require = createRequire(import.meta.resolve("electron-winstaller"));
+  const temp = require("temp").track();
+  try {
+    const asyncDir = await temp.mkdir("dayboard-installer-");
+    await access(asyncDir);
+    assert.equal((await temp.cleanup()).dirs, 1);
+    await assert.rejects(access(asyncDir), { code: "ENOENT" });
+
+    const syncDir = temp.mkdirSync("dayboard-installer-");
+    await access(syncDir);
+    assert.equal(temp.cleanupSync().dirs, 1);
+    await assert.rejects(access(syncDir), { code: "ENOENT" });
+  } finally {
+    temp.cleanupSync();
+  }
+});
 
 // Real macOS packaging, with a synthetic Desktop client and no live integrations.
 // All source, dependency rebuilds and outputs live in a disposable private copy.

@@ -252,8 +252,9 @@ export function DialogBody({
     <ScrollArea
       fadeEdges
       className={cn(scrollAreaClassName)}
-      style={{ maxHeight }}
-      viewportClassName="px-4 py-3"
+      style={{ maxHeight, "--dialog-body-max-h": maxHeight } as React.CSSProperties}
+      // A max-height alone leaves the viewport's full height unresolved, so it gets its own cap.
+      viewportClassName="max-h-(--dialog-body-max-h) px-4 py-3"
     >
       <div className={cn("space-y-3", className)} {...props}>
         {children}

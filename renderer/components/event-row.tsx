@@ -4,7 +4,7 @@ import { Badge, Button, Text } from "@renderer/ui";
 import { ExternalLink, Sparkles } from "lucide-react";
 import type { CalendarEventItem } from "@main/shared-types";
 
-import { formatTimeOfDay } from "../lib/dates";
+import { addDays, formatTimeOfDay, parseISODate } from "../lib/dates";
 import { openExternal } from "../lib/ipc";
 import { featureOn, useSettings } from "../lib/settings";
 import { sourceColor, sourceColorVar } from "../lib/sources";
@@ -20,32 +20,35 @@ function compactRange(event: CalendarEventItem): string {
 /** KiteTasks-style event: a tinted bar with a calendar-colored edge, time, then title. */
 export function EventBar({
   event,
+  displayDate,
   now = new Date(),
-  calendarColor = true,
-  showCalendar,
   onOpen,
   expanded,
 }: {
   event: CalendarEventItem;
+  displayDate?: string;
   now?: Date;
   /** Opens event details; without it, a click opens meeting prep or Google Calendar. */
   onOpen?: () => void;
   /** Set when details are expanded inline under this bar. */
   expanded?: boolean;
-  /** Tint by the event's Google calendar; otherwise by the Calendar source color. */
-  calendarColor?: boolean;
-  showCalendar?: boolean;
 }) {
   const settings = useSettings().data;
   const openPrep = useOpenMeetingPrep();
   const prepOn = featureOn(settings, "meetingPrep");
   const past = !event.allDay && new Date(event.end) <= now;
   const current = !event.allDay && new Date(event.start) <= now && !past;
-  const color =
-    (calendarColor && event.calendarColor) || sourceColorVar(sourceColor(settings, "calendar"));
-  const detail = [event.location, showCalendar ? event.calendarName : null]
-    .filter(Boolean)
-    .join(" · ");
+  const color = event.calendarColor || sourceColorVar(sourceColor(settings, "calendar"));
+  const continuationLabel =
+    displayDate && !event.allDay && new Date(event.start) < parseISODate(displayDate)
+      ? new Date(event.end) > parseISODate(addDays(displayDate, 1))
+        ? "Continues"
+        : `Until ${formatTimeOfDay(event.end)}`
+      : undefined;
+  const timeLabel = continuationLabel ?? compactRange(event);
+  const narrowTimeLabel =
+    displayDate && !event.allDay ? (continuationLabel ?? formatTimeOfDay(event.start)) : timeLabel;
+  const detail = event.location;
 
   function activate() {
     if (onOpen) onOpen();
@@ -69,7 +72,7 @@ export function EventBar({
         role="group"
         tabIndex={0}
         data-agenda-row
-        aria-label={`${event.title}, ${compactRange(event)}`}
+        aria-label={`${event.title}, ${timeLabel}`}
         aria-expanded={expanded}
         onClick={activate}
         onKeyDown={keydown}
@@ -89,10 +92,14 @@ export function EventBar({
             color={past ? "tertiary" : "secondary"}
             className="shrink-0 tabular-nums"
           >
-            <span className="@max-[22rem]/event-row:hidden">{compactRange(event)}</span>
-            <span className="hidden @max-[22rem]/event-row:inline">
-              {event.allDay ? "All day" : formatTimeOfDay(event.start)}
-            </span>
+            {timeLabel === narrowTimeLabel ? (
+              timeLabel
+            ) : (
+              <>
+                <span className="@max-[22rem]/event-row:hidden">{timeLabel}</span>
+                <span className="hidden @max-[22rem]/event-row:inline">{narrowTimeLabel}</span>
+              </>
+            )}
           </Text>
           <Text
             variant="small"
@@ -163,23 +170,6 @@ export function EventBar({
           ) : null}
         </div>
       </div>
-    </div>
-  );
-}
-
-export function EventRow({
-  event,
-  dot = "source",
-  showCalendar,
-}: {
-  event: CalendarEventItem;
-  /** "calendar" colors the bar by the event's Google calendar instead of the Calendar source. */
-  dot?: "source" | "calendar";
-  showCalendar?: boolean;
-}) {
-  return (
-    <div className="px-2 py-[var(--density-bar-py)]">
-      <EventBar event={event} calendarColor={dot === "calendar"} showCalendar={showCalendar} />
     </div>
   );
 }
