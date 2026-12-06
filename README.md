@@ -101,13 +101,19 @@ the selected occurrence, never the whole series.
 With Google signed in and full Reminders access, go to **Settings → Sources → Sync Reminders and
 Google Tasks**, choose one list from each source, and turn on **Sync these lists**. It's off by
 default, free to use, and unavailable in demo mode. Sync runs every few minutes while DayBoard is
-open, or immediately when you click **Sync Now**.
+open, or on demand when you click **Sync Now**. Changing either list turns sync off; turn it back
+on once both selections are correct.
 
-DayBoard pairs open items that are already linked or match by title and due date, and copies other
-eligible open items across. Paired items are linked so they appear once in Agenda, Home, and the
-menu bar. Completion and reopening sync both ways, as do title and due-date edits on open items.
-If the same field changes on both sides before sync, the Reminders value wins. Notes are included
-when creating a copy, but later note edits don't sync.
+DayBoard adopts existing links, including those with recently completed items, and pairs open
+items that match uniquely by title and due date. If there are multiple possible matches, link the
+items manually; DayBoard won't pair or copy them automatically. Other eligible open items can be
+copied across, up to 200 open items per destination list.
+
+Paired items appear once in Agenda, Home, and the menu bar. Completion and reopening sync both
+ways, as do title and due-date edits on open items. If the same field changes on both sides before
+sync, the Reminders value wins. Notes are included when creating a copy and left untouched on
+existing items. Moving a reminder to a different date keeps its time of day and time zone, or its
+floating time (a time without a time zone).
 
 Recurring reminders are skipped, and deletions don't cross over. **Unlink** stops sync for that
 pair without deleting either item. Turning sync off leaves existing copies and links in place.

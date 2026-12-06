@@ -556,11 +556,12 @@
 
           <h3 id="list-sync">Sync Reminders and Google Tasks</h3>
           <p>
-            This feature is in the source code but not in the current download (1.3.18). In a build
+            This feature is in the source code but not in DayBoard 1.3.19 or earlier. In a build
             that includes it, sign in with Google and grant full Apple Reminders access. Open
             <strong>Settings → Sources → Sync Reminders and Google Tasks</strong>, choose one list
             from each source, and turn on <strong>Sync these lists</strong>. It's off by default,
-            free to use, and unavailable in demo mode.
+            free to use, and unavailable in demo mode. Changing either list turns sync off; turn it
+            back on when you're ready to use the new lists.
           </p>
           <ul>
             <li>
@@ -568,14 +569,22 @@
               to run it on demand.
             </li>
             <li>
-              DayBoard pairs open to-dos you've already linked or that have the same title and due
-              date. It copies other eligible open items across, including their notes. Paired items
-              show up once in Agenda, Home, and the menu bar.
+              DayBoard uses existing links, including those with recently completed to-dos. It also
+              pairs open items when their title and due date match uniquely. If there are multiple
+              possible matches, DayBoard leaves the items in place so you can
+              <strong>Link</strong> them yourself. Paired items show up once in Agenda, Home, and
+              the menu bar.
+            </li>
+            <li>
+              DayBoard copies other eligible open items, including their notes. Copies won't take a
+              list over 200 open items. If either list is too long to read in full, DayBoard doesn't
+              make new copies.
             </li>
             <li>
               Checking off or reopening a paired item syncs both ways, as do title and due-date
               changes on open items. If both sides change the same field, the Reminders value wins.
-              Edits to notes aren't synced, and due dates sync without times.
+              Sync leaves notes on existing items untouched. Only the date syncs; moving an existing
+              reminder to a new date keeps its time of day and time zone (or floating time).
             </li>
             <li>
               Recurring reminders aren't synced. Deleting on one side doesn't delete the other. Use
