@@ -250,6 +250,21 @@ const stubs = {
         mail: { undoSendSeconds: globalThis.__mailFixture.undoSeconds },
       });`,
       "../services/pending-writes.js": "export const trackPendingWrite = (run) => run();",
+      "node:dns/promises": `export const lookup = async () => [
+        { address: "93.184.215.14", family: 4 },
+      ];`,
+      "node:https": `import { EventEmitter } from "node:events";
+      export function request(url, options, callback) {
+        const req = new EventEmitter();
+        req.end = (body) => {
+          globalThis.__mailPosts.push([String(url), options.method, body]);
+          const response = new EventEmitter();
+          response.statusCode = globalThis.__mailFixture.oneClickStatus ?? 200;
+          response.resume = () => queueMicrotask(() => response.emit("end"));
+          callback(response);
+        };
+        return req;
+      }`,
     };
     build.onResolve({ filter: /.*/ }, (args) =>
       map[args.path] ? { path: args.path, namespace: "mail-stub" } : undefined,
@@ -498,12 +513,9 @@ const newsletter = (fromEmail, overrides = {}) => ({
 
 test("subscriptions unsubscribe by one-click POST, then by email, then in the browser", async () => {
   globalThis.__mailFixture.demoData = false;
-  const realFetch = globalThis.fetch;
   const posts = [];
-  globalThis.fetch = async (url, init) => {
-    posts.push([String(url), init.method, init.body]);
-    return new Response(null, { status: 200 });
-  };
+  globalThis.__mailPosts = posts;
+  globalThis.__mailFixture.oneClickStatus = 200;
   try {
     globalThis.__mailSubscriptions = [
       newsletter("news@one.example", {
@@ -547,19 +559,14 @@ test("subscriptions unsubscribe by one-click POST, then by email, then in the br
     );
     await assert.rejects(invoke("mail:unsubscribe", { email: "nobody@x.com" }), /Refresh/);
   } finally {
-    globalThis.fetch = realFetch;
     globalThis.__mailFixture.demoData = undefined;
   }
 });
 
 test("a one-click link to this Mac's network falls back to the unsubscribe email", async () => {
   globalThis.__mailFixture.demoData = false;
-  const realFetch = globalThis.fetch;
-  let fetched = false;
-  globalThis.fetch = async () => {
-    fetched = true;
-    return new Response(null, { status: 200 });
-  };
+  const posts = [];
+  globalThis.__mailPosts = posts;
   try {
     globalThis.__mailSubscriptions = [
       newsletter("sneaky@example.com", {
@@ -571,23 +578,17 @@ test("a one-click link to this Mac's network falls back to the unsubscribe email
     assert.deepEqual(await invoke("mail:unsubscribe", { email: "sneaky@example.com" }), {
       method: "email",
     });
-    assert.equal(fetched, false);
+    assert.deepEqual(posts, []);
   } finally {
-    globalThis.fetch = realFetch;
     globalThis.__mailFixture.demoData = undefined;
   }
 });
 
-test("a one-click link that redirects falls back instead of following it", async () => {
+test("a one-click 302 response falls back without another request", async () => {
   globalThis.__mailFixture.demoData = false;
-  const realFetch = globalThis.fetch;
-  const redirects = [];
-  globalThis.fetch = async (_url, init) => {
-    redirects.push(init.redirect);
-    // Followed, this redirect would POST to the Mac's own network; the fetch must not follow.
-    if (init.redirect !== "manual") return new Response(null, { status: 200 });
-    return new Response(null, { status: 302, headers: { Location: "http://127.0.0.1:3000/" } });
-  };
+  const posts = [];
+  globalThis.__mailPosts = posts;
+  globalThis.__mailFixture.oneClickStatus = 302;
   try {
     globalThis.__mailSubscriptions = [
       newsletter("bounce@example.com", {
@@ -599,10 +600,12 @@ test("a one-click link that redirects falls back instead of following it", async
     assert.deepEqual(await invoke("mail:unsubscribe", { email: "bounce@example.com" }), {
       method: "email",
     });
-    assert.deepEqual(redirects, ["manual"]);
+    assert.deepEqual(posts, [
+      ["https://public.example/unsub", "POST", "List-Unsubscribe=One-Click"],
+    ]);
   } finally {
-    globalThis.fetch = realFetch;
     globalThis.__mailFixture.demoData = undefined;
+    globalThis.__mailFixture.oneClickStatus = 200;
   }
 });
 

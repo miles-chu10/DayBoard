@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:net";
 import test from "node:test";
 
 import { loadTs } from "./helpers/load-ts.mjs";
 
-const { groupSubscriptions, parseListUnsubscribe, parseMailto, safeOneClickUrl } = await loadTs(
-  "main/services/mail-subscriptions.ts",
-);
+const {
+  groupSubscriptions,
+  parseListUnsubscribe,
+  parseMailto,
+  pinnedLookup,
+  postOneClick,
+  resolveOneClickTarget,
+  safeOneClickUrl,
+} = await loadTs("main/services/mail-subscriptions.ts");
 
 test("List-Unsubscribe headers become one-click, email or browser methods", () => {
   assert.deepEqual(
@@ -50,21 +57,130 @@ test("senders group by address with how many of their emails were opened", () =>
 
 test("one-click URLs must be public HTTPS", () => {
   assert.equal(safeOneClickUrl("https://list.example.com/u?x=1")?.hostname, "list.example.com");
+  assert.equal(safeOneClickUrl("https://8.8.8.8/u")?.hostname, "8.8.8.8");
+  assert.equal(safeOneClickUrl("https://[2606:4700::1111]/u")?.hostname, "[2606:4700::1111]");
   for (const bad of [
     "http://list.example.com/u",
     "https://localhost/u",
+    "https://app.localhost/u",
     "https://127.0.0.1/u",
     "https://2130706433/u",
     "https://10.0.0.5/u",
+    "https://100.100.1.1/u",
     "https://192.168.1.1/u",
     "https://172.20.0.1/u",
     "https://169.254.169.254/latest",
+    "https://0.0.0.0/u",
     "https://[::1]/u",
+    "https://[::ffff:7f00:1]/u",
+    "https://[::ffff:808:808]/u",
+    "https://[fe80::1]/u",
+    "https://[fd00::1]/u",
+    "https://0x7f.1/u",
     "https://printer.local/u",
     "https://user:pass@list.example.com/u",
     "not a url",
   ])
     assert.equal(safeOneClickUrl(bad), null, bad);
+});
+
+test("one-click targets reject private DNS answers and keep public DNS answers", async () => {
+  const resolve = (answers) => async () => answers;
+  assert.equal(
+    await resolveOneClickTarget(
+      "https://list.example.com/u",
+      resolve([{ address: "10.0.0.1", family: 4 }]),
+    ),
+    null,
+  );
+  assert.equal(
+    await resolveOneClickTarget(
+      "https://list.example.com/u",
+      resolve([
+        { address: "93.184.215.14", family: 4 },
+        { address: "10.0.0.1", family: 4 },
+      ]),
+    ),
+    null,
+  );
+  assert.equal(
+    await resolveOneClickTarget(
+      "https://list.example.com/u",
+      resolve([{ address: "100.100.1.1", family: 4 }]),
+    ),
+    null,
+  );
+  assert.equal(
+    await resolveOneClickTarget(
+      "https://list.example.com/u",
+      resolve([{ address: "::ffff:7f00:1", family: 6 }]),
+    ),
+    null,
+  );
+  assert.equal(
+    await resolveOneClickTarget("https://list.example.com/u", async () => {
+      throw new Error("DNS failed");
+    }),
+    null,
+  );
+  const target = await resolveOneClickTarget(
+    "https://list.example.com/u",
+    resolve([{ address: "93.184.215.14", family: 4 }]),
+  );
+  assert.deepEqual(
+    target && { address: target.address, family: target.family, hostname: target.url.hostname },
+    { address: "93.184.215.14", family: 4, hostname: "list.example.com" },
+  );
+  assert.deepEqual(
+    await resolveOneClickTarget("https://8.8.8.8/u", async () => {
+      assert.fail("IP literals must not be resolved");
+    }).then(({ address, family }) => ({ address, family })),
+    { address: "8.8.8.8", family: 4 },
+  );
+});
+
+test("pinned lookup supports both Node lookup callback shapes", () => {
+  const lookup = pinnedLookup("93.184.215.14", 4);
+  lookup("ignored.example", { all: true }, (error, addresses) => {
+    assert.equal(error, null);
+    assert.deepEqual(addresses, [{ address: "93.184.215.14", family: 4 }]);
+  });
+  lookup("also-ignored.example", {}, (error, address, family) => {
+    assert.equal(error, null);
+    assert.equal(address, "93.184.215.14");
+    assert.equal(family, 4);
+  });
+});
+
+test("one-click POST connects to the pinned address without DNS or TLS", async () => {
+  let connected = false;
+  let listening = false;
+  const server = createServer((socket) => {
+    connected = true;
+    socket.destroy();
+  });
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    listening = true;
+    const address = server.address();
+    assert.ok(address && typeof address === "object");
+    await assert.rejects(
+      postOneClick(
+        {
+          url: new URL(`https://unsubscribe.invalid:${address.port}/u`),
+          address: "127.0.0.1",
+          family: 4,
+        },
+        1_000,
+      ),
+    );
+    assert.equal(connected, true);
+  } finally {
+    if (listening) await new Promise((resolve) => server.close(resolve));
+  }
 });
 
 test("mailto links give a recipient, subject and body, with safe defaults", () => {
