@@ -413,6 +413,10 @@ test("demo Assistant replies locally without CLI, provider API, or MCP access", 
           `export const resolveAssistantMcpServers = () => { globalThis.__demoLiveCalls += 1; };`,
         ],
         [
+          "../mcp-http-server.js",
+          `export const createAssistantMcpTransport = async () => { globalThis.__demoLiveCalls += 1; };`,
+        ],
+        [
           "./mcp-client.js",
           `export const openMcpSession = async () => { globalThis.__demoLiveCalls += 1; };`,
         ],
