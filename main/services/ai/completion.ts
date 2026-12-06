@@ -42,9 +42,17 @@ export function completionMcpServers(provider: string, servers: McpServerConfig[
   return provider === "gemini" || provider === "grok" ? [] : servers;
 }
 
-function sessionTools(session: McpSession | null) {
+/**
+ * Prep prompts include event descriptions written by other people, so these unattended runs get
+ * only the tools a server marks read-only.
+ */
+function readOnlyTools(session: McpSession | null) {
+  return (session?.tools ?? []).filter((handle) => handle.readOnly);
+}
+
+function sessionTools(handles: McpSession["tools"]) {
   return Object.fromEntries(
-    (session?.tools ?? []).map((handle) => [
+    handles.map((handle) => [
       handle.qualifiedName,
       tool({
         description: `[${handle.server}] ${handle.description}`.slice(0, 1000),
@@ -83,15 +91,19 @@ export async function runCompletion({
     throw new Error("The AI provider changed. Try again to send with the current provider.");
   if (!(await resolveConfiguredProvider(provider)))
     throw new Error(`Set up ${provider} in Settings → AI before using it.`);
-  const servers = completionMcpServers(provider, mcpServers);
-  const runSystem = servers.length ? `${system}\n\n${PREP_MCP_HINT}` : system;
+  const configured = completionMcpServers(provider, mcpServers);
   let session: McpSession | null = null;
   try {
+    session = configured.length ? await openMcpSession(configured) : null;
+    const handles = readOnlyTools(session);
+    const servers = configured.filter((server) =>
+      handles.some((handle) => handle.server === server.name),
+    );
+    const runSystem = servers.length ? `${system}\n\n${PREP_MCP_HINT}` : system;
     if (isApiProvider(provider)) {
-      session = servers.length ? await openMcpSession(servers) : null;
-      const tools = sessionTools(session);
+      const tools = sessionTools(handles);
       const toolNames = new Map(
-        session?.tools.map((handle) => [handle.qualifiedName, `${handle.server}: ${handle.tool}`]),
+        handles.map((handle) => [handle.qualifiedName, `${handle.server}: ${handle.tool}`]),
       );
       const model = await resolveApiModel(provider, settings.ai);
       const languageModel = await apiLanguageModel(provider, model.id);
@@ -109,7 +121,15 @@ export async function runCompletion({
           ),
           effortProviderOptions(provider, resolveFeatureEffort(settings.ai, provider, model.id)),
         ),
-        ...(session?.tools.length ? { tools, stopWhen: stepCountIs(MAX_TOOL_STEPS) } : {}),
+        ...(handles.length
+          ? {
+              tools,
+              stopWhen: stepCountIs(MAX_TOOL_STEPS),
+              // The last step must answer: a tool call there would end the run with no answer.
+              prepareStep: ({ stepNumber }: { stepNumber: number }) =>
+                stepNumber >= MAX_TOOL_STEPS - 1 ? { toolChoice: "none" as const } : undefined,
+            }
+          : {}),
         maxOutputTokens: 4000,
         abortSignal: signal,
       });
@@ -175,6 +195,9 @@ export async function runCompletion({
       emitRequestUsage(requestUsage);
       return { text, usage: requestUsage };
     }
+    // The CLI opens its own connections; this session only listed the read-only tools.
+    await session?.close();
+    session = null;
     let usage: RequestUsage | undefined;
     let modelId: string | null = null;
     // Pass Codex's catalog default explicitly, just as the Assistant does.
@@ -190,6 +213,12 @@ export async function runCompletion({
       system: runSystem,
       prompt,
       mcpServers: servers,
+      mcpTools: Object.fromEntries(
+        servers.map((server) => [
+          server.id,
+          handles.filter((handle) => handle.server === server.name).map((handle) => handle.tool),
+        ]),
+      ),
       signal: signal,
       timeoutMs: servers.length ? RUN_WITH_TOOLS_TIMEOUT_MS : RUN_TIMEOUT_MS,
       onDelta: (text) => onChunk?.({ type: "delta", text }),

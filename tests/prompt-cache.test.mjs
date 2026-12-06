@@ -1657,6 +1657,13 @@ test("one-shot prep runs get the user's enabled MCP servers only when asked and 
     globalThis.__cacheFixture.mcpServers = [
       { id: "drive", name: "Drive", enabled: true },
       { id: "off", name: "Off", enabled: false },
+      { id: "writer", name: "Writer", enabled: true },
+    ];
+    const handle = (server, tool, readOnly) => ({ server, tool, qualifiedName: tool, readOnly });
+    globalThis.__cacheFixture.tools = [
+      handle("Drive", "search", true),
+      handle("Drive", "delete", false),
+      handle("Writer", "send", false),
     ];
     handlers.registerAIHandlers();
     await globalThis.__cacheFixture.handlers["ai:run"](
@@ -1671,6 +1678,8 @@ test("one-shot prep runs get the user's enabled MCP servers only when asked and 
     on.mcpServers.map((server) => server.id),
     ["drive"],
   );
+  assert.deepEqual(on.mcpTools, { drive: ["search"] });
+  assert.equal(globalThis.__cacheFixture.closed, 1);
   assert.match(on.system, /\*\*Sources:\*\*/);
   for (const off of [
     await run("codex", { setting: false, useMcp: true }),
@@ -1690,11 +1699,20 @@ test("one-shot API prep run exposes MCP tools and closes the session", async () 
       qualifiedName: "search_drive",
       description: "fixture search",
       inputSchema: { type: "object", properties: {} },
+      readOnly: true,
       call: async () => "synthetic doc",
+    },
+    {
+      server: "fixture",
+      tool: "delete_file",
+      qualifiedName: "delete_file",
+      description: "fixture write",
+      inputSchema: { type: "object", properties: {} },
+      call: async () => "deleted",
     },
   ]);
   Object.assign(globalThis.__cacheFixture.settings.ai, { useMcpInPrep: true });
-  globalThis.__cacheFixture.mcpServers = [{ id: "drive", name: "Drive", enabled: true }];
+  globalThis.__cacheFixture.mcpServers = [{ id: "drive", name: "fixture", enabled: true }];
   const handlers = await load("main/handlers/ai.ts", { fixtures: true });
   handlers.registerAIHandlers();
   const chunks = [];
@@ -1709,6 +1727,7 @@ test("one-shot API prep run exposes MCP tools and closes the session", async () 
   );
   assert.equal(result.bodies.length, 2);
   assert.ok(JSON.stringify(result.bodies[0].tools).includes("search_drive"));
+  assert.ok(!JSON.stringify(result.bodies[0].tools).includes("delete_file"));
   assert.ok(chunks.some((chunk) => chunk.type === "tool"));
   assert.equal(globalThis.__cacheFixture.closed, 1);
 });

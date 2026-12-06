@@ -458,7 +458,7 @@ export function McpTab() {
         {settings ? (
           <Field
             label="Use MCP tools in briefings and meeting prep"
-            description="Let the daily briefing and meeting prep search your enabled custom servers, such as a Google Drive server, for related notes and files. They list the files they used. Runs take longer."
+            description="Let the daily briefing and meeting prep search your enabled custom servers, such as a Google Drive server, for related notes and files, using only the tools a server marks read-only. They list the files they used. Runs take longer."
           >
             <Switch
               checked={settings.ai.useMcpInPrep}
