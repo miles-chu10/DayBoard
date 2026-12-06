@@ -415,9 +415,16 @@ export function registerAIHandlers(): void {
         if (!context.signal.aborted) sendChunk({ type: "delta", text });
         return { text };
       }
+      const settings = await getSettings();
+      // Meeting prep and the daily briefing may read the user's own servers (e.g. Google Drive).
+      const mcpServers =
+        input.useMcp === true && settings.ai.useMcpInPrep
+          ? (await getMcpServers()).filter((server) => server.enabled)
+          : [];
       return runCompletion({
         system: await withLanguage(input.memory === true ? await withMemory(system) : system),
         prompt,
+        mcpServers,
         expectedProvider:
           input.expectedProvider === undefined
             ? undefined
