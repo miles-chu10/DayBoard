@@ -20,18 +20,23 @@ MCP servers, such as Google Drive.
 ### Reminders and Google Tasks list sync
 
 - **Settings → Sources → Sync Reminders and Google Tasks** stores the switch and selected list IDs
-  in settings. The switch defaults to off. Sync requires a signed-in Google account and full
-  Reminders access and is disabled in demo mode.
+  in settings. The switch defaults to off and changing either list in Settings turns it off again.
+  Sync requires a signed-in Google account and full Reminders access and is disabled in demo mode.
 - `main/handlers/list-sync.ts` runs the sync in the main process. It shares one in-flight run with
   **Sync Now** and schedules background runs using the general refresh interval, with a five-minute
   minimum. It uses the existing Google Tasks APIs and the EventKit helper; no extra Google OAuth
   scope or DayBoard server is involved.
-- `main/services/list-sync-plan.ts` plans pairs and writes. It adopts eligible open items already
-  linked or matching by normalized title and due date, and creates at most 20 copies per run. It
-  skips recurring reminders and suppresses new copies when either list could not be read in full.
-  Provider reads include completed items from the past 14 days. For known pairs the planner
-  compares completion, title, and due-date snapshots per side. Conflicts are resolved per field in
-  favor of Reminders. It does not propagate deletes or later note edits.
+- `main/services/list-sync-plan.ts` plans pairs and writes. It adopts accepted Agenda links even
+  for finished items returned by the provider reads, which look back 14 days for completions.
+  It pairs open items only when the normalized title and due date match uniquely in both
+  directions; ambiguous items are neither paired nor copied automatically. It skips recurring
+  reminders and plans at most 20 copies per run, within the 200-open-item read cap per destination
+  list. No new copies are made if either provider read is truncated.
+- For existing pairs the planner compares completion, title, and due-date snapshots per side.
+  Conflicts are resolved per field in favor of Reminders. Sync copies notes only on creation,
+  omits notes from updates, and never propagates deletes. When moving an existing reminder to a
+  new date, the EventKit helper's `dueDate` patch preserves its time of day and time zone or
+  floating time.
 - `main/services/list-sync-store.ts` stores provider item keys, snapshots, and retired item keys
   per Google account in `userData/list-sync.json`. Pairs also use Agenda duplicate links, so they
   display once in Agenda, Home, and the menu bar. Unlinking ends the sync pair.

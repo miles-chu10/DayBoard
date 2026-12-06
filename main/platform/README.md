@@ -17,7 +17,9 @@ match 1:1. No caller imports `@glaze/*` any more.
   unit-tested, the safeStorage-backed token store loads lazily so tests never touch Electron.
 - `reminders.ts` + `reminders-codec.ts` — spawns `native/reminders-helper`; the line-delimited
   JSON wire format is pure and unit-tested. List sync uses the same `getReminders` API with a
-  list ID and a completion cutoff; sync policy lives above the platform layer.
+  list ID and a completion cutoff. In `updateReminder`, the helper's `dueDate` patch
+  (`YYYY-MM-DD`) moves only the date, keeping the reminder's time of day and time zone (or
+  floating time). Sync policy lives above the platform layer.
 - `logger.ts` — JSON-lines file logger under `app.getPath("logs")`, mirrored to console.
 - `user-data.ts` — applies `DAYBOARD_USER_DATA` / `DAYBOARD_DEMO=1` before `app` is used.
 - `system-preferences.ts` — accent color, media access, reminders privacy pane.
