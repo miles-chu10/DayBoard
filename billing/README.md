@@ -103,6 +103,8 @@ The Worker never accepts a Checkout Session ID as claim authorization. Each `GET
 
 **Source tags.** A buy link may name where the buyer clicked, as `/buy?from=<tag>` with 1 to 32 lowercase letters, digits or hyphens (the website and app use tags such as `download-page`, `pricing`, `app-trial-reminder`). The page carries a valid tag in `data-source`, the buy script sends it as `source` beside `orderId`, and the Worker copies it into the Checkout Session's `metadata.source` and the cancel URL. Any other value is dropped from the page and rejected in the body. Nothing else stores it; the KPI report counts checkouts and paid sales per tag.
 
+**How did you find DayBoard?** Every Checkout Session carries one optional Stripe `custom_fields` dropdown, key `foundvia`, with the values `search`, `youtube`, `reddit`, `producthunt`, `friend` and `other`. Stripe keeps the answer on the Checkout Session; the Worker never reads or stores it, and the KPI report counts paid checkouts per answer.
+
 Exact checkout HTTP shapes:
 
 | Request                                   | Body/query                                                       | Authorization and result                                                                                                                                                             |
@@ -251,7 +253,7 @@ Setup, from Miles's Mac (not performed here): back up D1, apply `migrations/0007
 
 ## KPI report
 
-`scripts/kpis.mjs` prints the owner's KPIs as Markdown, or as JSON with `--json`, for people and for agents such as Codex: active installs (from the views above), versions in use, website visits and top pages (last 30 days), live licenses (paid vs. comp, activated, revoked), live Stripe checkouts, paid sales, refunds, estimated fees and net, checkouts and paid sales per source tag, GitHub downloads per release, and an all-time funnel from DMG downloads to activated paid licenses. It only reads: one D1 query endpoint with fixed SQL, one fixed Cloudflare Web Analytics query for the website's page views, two Stripe list endpoints and the public GitHub releases API. It prints counts only, never keys, emails or install IDs.
+`scripts/kpis.mjs` prints the owner's KPIs as Markdown, or as JSON with `--json`, for people and for agents such as Codex: active installs (from the views above), versions in use, website visits and top pages (last 30 days), live licenses (paid vs. comp, activated, revoked), live Stripe checkouts, paid sales, refunds, estimated fees and net, checkouts and paid sales per source tag, paid sales per "How did you find DayBoard?" answer (`found_via`, with skipped answers as `no answer`), GitHub downloads per release, and an all-time funnel from DMG downloads to activated paid licenses. It only reads: one D1 query endpoint with fixed SQL, one fixed Cloudflare Web Analytics query for the website's page views, two Stripe list endpoints and the public GitHub releases API. It prints counts only, never keys, emails or install IDs.
 
 Credentials come from 1Password. Copy `kpis.env.template` and point each reference at your own items, then run from the repo root:
 
