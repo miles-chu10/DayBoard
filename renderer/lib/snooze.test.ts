@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { snoozeOptions } from "./snooze";
+import { parseSnoozeText, snoozeOptions } from "./snooze";
 
 function local(year: number, month: number, day: number, hour: number, minute = 0) {
   return new Date(year, month - 1, day, hour, minute);
@@ -47,4 +47,69 @@ test("on a Sunday tomorrow is Monday, so it isn't offered twice", () => {
     ["Tomorrow", "11/9 8:00"],
     ["Next weekend", "11/14 9:00"],
   ]);
+});
+
+// Wednesday, November 4, 2026, 9:20 AM.
+const WED = local(2026, 11, 4, 9, 20);
+const read = (text: string, now = WED) => {
+  const until = parseSnoozeText(text, now);
+  return until
+    ? `${until.getFullYear()}-${until.getMonth() + 1}-${until.getDate()} ${until.getHours()}:${String(until.getMinutes()).padStart(2, "0")}`
+    : null;
+};
+
+test("typed snoozes: relative amounts", () => {
+  assert.equal(read("in 2 hours"), "2026-11-4 11:20");
+  assert.equal(read("in an hour"), "2026-11-4 10:20");
+  assert.equal(read("in 30m"), "2026-11-4 9:50");
+  assert.equal(read("In 3 days"), "2026-11-7 9:20");
+  assert.equal(read("in 1 week"), "2026-11-11 9:20");
+  assert.equal(read("in 0 hours"), null);
+});
+
+test("typed snoozes: days and parts of the day", () => {
+  assert.equal(read("tomorrow"), "2026-11-5 8:00");
+  assert.equal(read("tomorrow 3pm"), "2026-11-5 15:00");
+  assert.equal(read("Tomorrow at 3:30 PM"), "2026-11-5 15:30");
+  assert.equal(read("tomorrow evening"), "2026-11-5 18:00");
+  assert.equal(read("tomorrow morning 9"), "2026-11-5 9:00");
+  assert.equal(read("tonight"), "2026-11-4 20:00");
+  assert.equal(read("tonight 9"), "2026-11-4 21:00");
+  assert.equal(read("this afternoon"), "2026-11-4 14:00");
+  assert.equal(read("today 5pm"), "2026-11-4 17:00");
+  assert.equal(read("next week"), "2026-11-9 8:00");
+  assert.equal(read("weekend"), "2026-11-7 8:00");
+});
+
+test("typed snoozes: weekdays roll forward a week when it's that day", () => {
+  assert.equal(read("fri"), "2026-11-6 8:00");
+  assert.equal(read("Friday, 3"), "2026-11-6 15:00");
+  assert.equal(read("next friday at 10am"), "2026-11-6 10:00");
+  assert.equal(read("wed"), "2026-11-11 8:00");
+  assert.equal(read("mon 14:00"), "2026-11-9 14:00");
+});
+
+test("typed snoozes: dates roll into next year once passed", () => {
+  assert.equal(read("dec 12"), "2026-12-12 8:00");
+  assert.equal(read("December 12th 9am"), "2026-12-12 9:00");
+  assert.equal(read("12 dec 4pm"), "2026-12-12 16:00");
+  assert.equal(read("12/24"), "2026-12-24 8:00");
+  assert.equal(read("jan 3"), "2027-1-3 8:00");
+  assert.equal(read("nov 4 5pm"), "2026-11-4 17:00");
+  assert.equal(read("feb 30"), null);
+});
+
+test("typed snoozes: a bare time is today, or tomorrow once it has passed", () => {
+  assert.equal(read("3pm"), "2026-11-4 15:00");
+  assert.equal(read("noon"), "2026-11-4 12:00");
+  assert.equal(read("9am"), "2026-11-5 9:00");
+  assert.equal(read("8"), "2026-11-5 8:00");
+  assert.equal(read("17:45"), "2026-11-4 17:45");
+  assert.equal(read("morning"), "2026-11-5 8:00");
+});
+
+test("typed snoozes: anything it can't fully read, or a past time, is null", () => {
+  for (const text of ["", "  ", "soon", "today", "fri blah", "13pm", "3:75", "in a while"])
+    assert.equal(read(text), null, text);
+  assert.equal(read("today 9am"), null);
 });

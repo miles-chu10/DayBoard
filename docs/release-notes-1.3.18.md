@@ -17,6 +17,13 @@ calendar layout and editing problems.
 - **Move around the Month grid with the arrow keys.** In the Calendar Month grid, Tab stops on
   one day instead of every day: ← and → move between days, ↑ and ↓ between weeks, Enter or Space
   selects, and Tab then reaches that day's events (#210).
+- **Choose the language AI writes in.** **Settings → AI → Language → Reply language** is
+  **Automatic** by default, or one of 17 languages. Briefings, summaries, triage, suggested
+  tasks, reply drafts, the Assistant and Quick Capture then answer in that language. The app
+  itself stays in English (#203).
+- **Send tasks from email to Apple Reminders.** **Settings → Sources → Tasks from email go to**
+  is **Google Tasks** by default, or **Apple Reminders**. It applies to Home's suggested tasks and
+  to **Add task** on a mail row and in mail detail (#203).
 
 ## Changed
 

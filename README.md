@@ -25,12 +25,12 @@ what needs your attention, suggested tasks, meetings and your to-dos for today o
 the optional Assistant beside any page, keep your work in tabs, and save useful conversations as
 Markdown notes.
 
-> **DayBoard 1.3.17** ([release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.17))
+> **DayBoard 1.3.18** ([release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.18))
 > is free for **macOS 14+ on Apple Silicon**. AI features need DayBoard Pro, $5 once at the launch
 > price, after a 14-day free trial ([pricing](https://getdayboard.com/pricing)). The app and its
 > disk image are signed with an Apple Developer ID, notarized by Apple and stapled. DayBoard
 > updates itself from GitHub releases in the background and installs on restart or quit. See
-> [what changed in 1.3.17](docs/release-notes-1.3.17.md).
+> [what changed in 1.3.18](docs/release-notes-1.3.18.md).
 > Google verified DayBoard's access to Google Calendar and Google Tasks on December 1, 2026.
 
 ## What you can do
@@ -54,11 +54,11 @@ Markdown notes.
 
 The current packaged app requires **an Apple Silicon Mac running macOS 14 or later**.
 
-1. **Download DayBoard 1.3.17** from its
-   [GitHub release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.17) or
+1. **Download DayBoard 1.3.18** from its
+   [GitHub release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.18) or
    [getdayboard.com](https://getdayboard.com) and follow the
    [install guide](https://getdayboard.com/beta), or [build from source](#development).
-   [SHA256SUMS.txt](https://github.com/miles-chu10/DayBoard/releases/download/v1.3.17/SHA256SUMS.txt)
+   [SHA256SUMS.txt](https://github.com/miles-chu10/DayBoard/releases/download/v1.3.18/SHA256SUMS.txt)
    lists the download checksums. If you have beta 11 or earlier, install the current version over
    it once; your DayBoard data stays in place.
 2. **Connect your sources.** On first launch, a short welcome walks you through signing in with
@@ -76,6 +76,8 @@ need to create a Google Cloud project. Source builds need their own client confi
 
 DayBoard reads each connected source and writes changes back to that source. Tasks and reminders
 remain in their original apps; DayBoard does not copy them between Google Tasks and Apple Reminders.
+Suggested tasks and **Add task** on an email go to Google Tasks unless **Settings → Sources → Tasks
+from email go to** is set to Apple Reminders.
 
 When item details show a **Possible duplicate**, choose **Link** to combine its Agenda row or
 **Dismiss** to keep the items separate.
@@ -107,6 +109,11 @@ Google Calendar and Google Tasks data is sent only to providers whose terms say 
 API data: an OpenAI, Anthropic, xAI, Groq, or OpenRouter API key (OpenRouter requests are limited to
 providers that don't collect data). With any other provider, AI features see your iCloud Calendars
 and Apple Reminders but leave Google Calendar and Google Tasks out.
+
+**Settings → AI → Language → Reply language** is Automatic by default. Choose one of 17 languages
+and briefings, summaries, suggested tasks, reply drafts, Quick Capture's AI parsing and the
+Assistant write in it, whatever language your email is in. DayBoard's own interface stays in
+English.
 
 Assistant conversations are saved locally per account, with separate demo history. **New chat** keeps
 the previous conversation; **Import Previous Chat** preserves the conversation retained by an older

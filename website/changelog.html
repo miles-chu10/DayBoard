@@ -519,6 +519,44 @@
       </header>
 
       <div class="wrap changelog">
+      <article class="release" id="v1.3.18" aria-labelledby="v1.3.18-title">
+        <div class="release-meta">
+          <p class="release-date">
+            <span class="release-dot is-stable" aria-hidden="true"></span>
+            <time datetime="2026-12-05">December 5, 2026</time>
+            <span class="release-badge is-stable">Release</span>
+          </p>
+          <h2 id="v1.3.18-title"><a href="#v1.3.18">DayBoard 1.3.18</a></h2>
+        </div>
+        <div class="release-body">
+          <div class="release-card" aria-hidden="true">
+            <img src="assets/icon-180.png" alt="" width="72" height="72" />
+            <span class="release-card-name">DayBoard 1.3.18</span>
+            <span class="release-card-sub">Sign in to AI subscriptions from Settings, and calendar fixes</span>
+          </div>
+          <div class="release-notes">
+            <p>DayBoard 1.3.18 lets you sign in to ChatGPT, Claude, Grok and Gemini subscriptions from Settings → AI in your browser, finds notes from more Granola servers, and fixes a set of calendar layout and editing problems.</p>
+            <section class="release-section release-new">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.5 2.5M15.2 15.2l2.5 2.5M6.3 17.7l2.5-2.5M15.2 8.8l2.5-2.5" /></svg>New features</h3>
+              <ul><li><strong>Sign in to subscription AI from Settings.</strong> First install the provider&#39;s command-line tool: Claude Code, the Codex CLI for ChatGPT, xAI&#39;s Grok Build CLI, or Antigravity for Gemini. Until then its row in <strong>Settings → AI</strong> says <strong>Not installed</strong>. Once it is installed, the row has a <strong>Sign in</strong> button (<strong>Sign in with ChatGPT</strong> for ChatGPT). DayBoard starts the tool&#39;s own login, which opens your browser, and the row says <strong>Finish in your browser…</strong> with <strong>Cancel</strong>, plus <strong>Open page</strong> when the tool gives DayBoard its sign-in link. For Gemini, DayBoard opens Terminal running Antigravity instead: finish the Google sign-in there, then choose <strong>Test</strong>. DayBoard never reads or stores your account&#39;s tokens. The first-run AI step has the same button (#195).</li><li><strong>Move around the Month grid with the arrow keys.</strong> In the Calendar Month grid, Tab stops on one day instead of every day: ← and → move between days, ↑ and ↓ between weeks, Enter or Space selects, and Tab then reaches that day&#39;s events (#210).</li><li><strong>Choose the language AI writes in.</strong> <strong>Settings → AI → Language → Reply language</strong> is <strong>Automatic</strong> by default, or one of 17 languages. Briefings, summaries, triage, suggested tasks, reply drafts, the Assistant and Quick Capture then answer in that language. The app itself stays in English (#203).</li><li><strong>Send tasks from email to Apple Reminders.</strong> <strong>Settings → Sources → Tasks from email go to</strong> is <strong>Google Tasks</strong> by default, or <strong>Apple Reminders</strong>. It applies to Home&#39;s suggested tasks and to <strong>Add task</strong> on a mail row and in mail detail (#203).</li></ul>
+            </section>
+            <section class="release-section release-other">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>Changed</h3>
+              <ul><li><strong>One list of AI providers.</strong> Settings → AI no longer lists subscription accounts twice. Each subscription in the provider list shows <strong>Signed in</strong>, <strong>Not signed in</strong> or <strong>Not installed</strong>, with <strong>Sign in</strong> or <strong>Test</strong> beside it, and a signed-out tool now says so up front (#195).</li></ul>
+            </section>
+            <section class="release-section release-fixed">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4 2.5-2.5Z" /></svg>Bug fixes</h3>
+              <ul><li><strong>Command-line AI tools installed with npm work when DayBoard opens from the Dock or Finder.</strong> They could fail with <code>env: node: No such file or directory</code>, because DayBoard ran them without your login PATH (#195).</li><li><strong>Meeting Notes finds more Granola servers.</strong> DayBoard now recognizes a Granola MCP server that offers <code>search_meetings</code> instead of <code>list_meetings</code>, as Granola gives Claude, ChatGPT and similar clients, and fills the <strong>Open in Granola</strong> link from it. An incomplete list still never auto-matches a meeting (#200).</li><li><strong>Long events show on every day they cover.</strong> Month and Week no longer leave days blank for an event that started more than 62 days earlier (#209).</li><li><strong>Back-to-back short meetings no longer overlap in Week.</strong> Two 15-minute meetings in a row each keep their title readable, at Default and Compact density (#212).</li><li><strong>A busy all-day row no longer hides the hour grid in Week.</strong> The all-day row stops at a fixed height and scrolls (#214).</li><li><strong>Month lists events in time order across time zones.</strong> An event created in another time zone no longer sorts above an earlier one (#208).</li><li><strong>Calendar Peek and the menu-bar Month move to today after midnight.</strong> If DayBoard stays open overnight, they no longer stay on yesterday. A day or month you picked yourself stays put (#213).</li><li><strong>Edit Google events that start and end at the same time.</strong> Changing the title or location of such an event can be saved again. A new range that ends before or when it starts is still refused (#211).</li><li><strong>The Mail summary card fits the side panel.</strong> In narrow views, <strong>Mark done</strong> sits below the AI triage reason instead of squeezing it to a word per line (#215).</li><li><strong>Past-due tasks show in the menu-bar Month.</strong> An open task that is past due now shows on the day it was due, as a dot on the grid and in that day&#39;s list (#220).</li><li><strong>Editing an event in the repeated daylight-saving hour keeps its times.</strong> On the night clocks fall back, an event in the second 1 AM hour no longer shows an end before its start, and saving no longer moves the untouched start by an hour (#221).</li><li><strong>Overnight events read clearly in Week.</strong> The part after midnight says <strong>Until 2:00 AM</strong> (or <strong>Continues</strong>) instead of repeating the previous day&#39;s start time (#222).</li><li><strong>Agenda task search ignores accents.</strong> Searching &quot;cafe&quot; finds &quot;Café supplies&quot; (#223).</li><li><strong>Mail follow-ups open archived messages.</strong> Choosing a due follow-up on Home opens that email in Inbox even after it was archived or dropped out of the recent list (#224).</li></ul>
+            </section>
+            <section class="release-section release-other">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>Updating</h3>
+              <p>Apple Silicon, macOS 14+. AI and MCP remain optional.</p><p>Questions: support@getdayboard.com.</p><ul><li>Your data, sign-ins, trial and license stay where they are.</li></ul>
+            </section>
+            <p class="release-links"><a href="https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.18">GitHub release and checksums</a></p>
+          </div>
+        </div>
+      </article>
+
       <article class="release" id="v1.3.17" aria-labelledby="v1.3.17-title">
         <div class="release-meta">
           <p class="release-date">

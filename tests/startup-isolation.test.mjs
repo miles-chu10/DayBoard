@@ -300,7 +300,7 @@ async function launcher(t, behavior = "accept") {
         new Map([
           [
             "@playwright/test",
-            `export const _electron = { launch: globalThis[${JSON.stringify(key)}].launch };`,
+            `export const _electron = { launch: globalThis[${JSON.stringify(key)}].launch }; export const test = { info() { throw new Error("Timing must remain disabled for fixture callers outside Playwright"); } };`,
           ],
           [
             "node:os",
