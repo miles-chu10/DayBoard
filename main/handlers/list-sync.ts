@@ -24,6 +24,7 @@ import {
 } from "../services/google-api.js";
 import { GoogleAuthError, getGoogleStatus } from "../services/google-auth.js";
 import {
+  OPEN_ITEMS_PER_LIST_CAP,
   planListSync,
   rekeyPairs,
   syncedPair,
@@ -159,7 +160,6 @@ async function apply(
             listId: task.listId,
             taskId: task.id,
             title: taskWrite.title ?? task.title,
-            notes: task.notes ?? "",
             due: taskWrite.due !== undefined ? taskWrite.due : task.due,
           });
           if (taskWrite.title !== undefined) applied.title = taskWrite.title;
@@ -178,11 +178,10 @@ async function apply(
           reminder = await updateReminder({
             ref: reminder.ref,
             title: reminderWrite.title ?? reminder.title,
-            notes: reminder.notes ?? "",
             dueChanged,
             dueDate,
-            // A new date keeps the reminder's time of day; Google Tasks has none to give.
-            dueTime: dueDate ? reminder.dueTime : null,
+            // A new date keeps the reminder's time of day and zone; Google Tasks has none to give.
+            keepDueTime: true,
             priority: reminder.priority,
           });
           if (reminderWrite.title !== undefined) applied.title = reminderWrite.title;
@@ -295,6 +294,8 @@ async function syncOnce(): Promise<ListSyncStatus> {
     state,
     links: agenda.duplicateLinks,
     maxCopies: capped ? 0 : undefined,
+    taskRoom: OPEN_ITEMS_PER_LIST_CAP - taskResult.items.filter((item) => !item.completed).length,
+    reminderRoom: OPEN_ITEMS_PER_LIST_CAP - reminders.filter((item) => !item.completed).length,
   });
 
   const changed = { tasks: false, reminders: false, agenda: false };

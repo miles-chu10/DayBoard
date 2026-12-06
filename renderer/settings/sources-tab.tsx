@@ -220,6 +220,8 @@ function ListSyncSettings() {
               disabled={reminderLists.isPending}
               onChange={(value) =>
                 edit((draft) => {
+                  // Pause sync so no run copies into a half-changed pair of lists.
+                  if (draft.listSync.reminderListId !== value) draft.listSync.enabled = false;
                   draft.listSync.reminderListId = value;
                 })
               }
@@ -233,6 +235,8 @@ function ListSyncSettings() {
               disabled={taskLists.isPending}
               onChange={(value) =>
                 edit((draft) => {
+                  // Pause sync so no run copies into a half-changed pair of lists.
+                  if (draft.listSync.taskListId !== value) draft.listSync.enabled = false;
                   draft.listSync.taskListId = value;
                 })
               }

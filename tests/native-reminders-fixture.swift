@@ -34,6 +34,16 @@ struct RemindersInputFixture {
     precondition(reminder.dueDateComponents?.calendar?.identifier == .gregorian)
     precondition(reminder.dueDateComponents?.timeZone?.identifier == "America/Los_Angeles")
 
+    let moved = try movingDate(timedComponents, to: "2025-04-01")
+    precondition(moved.year == 2025 && moved.month == 4 && moved.day == 1)
+    precondition(moved.hour == 9 && moved.minute == 4 && moved.timeZone?.identifier == "America/Los_Angeles")
+    var floating = DateComponents()
+    floating.year = 2025; floating.month = 3; floating.day = 16; floating.hour = 9; floating.minute = 30
+    let movedFloating = try movingDate(floating, to: "2025-03-20")
+    precondition(movedFloating.day == 20 && movedFloating.hour == 9 && movedFloating.timeZone == nil)
+    let movedNone = try movingDate(nil, to: "2025-03-20")
+    precondition(movedNone.day == 20 && movedNone.hour == nil && movedNone.calendar?.identifier == .gregorian)
+
     for invalid in ["2023-02-29", "2024-13-01", "2024-00-01", "2024-02-30", "2024-2-09", "2024-01-01x"] {
       checkRejects(["kind": "date", "date": invalid])
     }

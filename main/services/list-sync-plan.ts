@@ -61,6 +61,8 @@ export type SyncAction =
   | { kind: "retire"; pair: SyncPair };
 
 export const MAX_COPIES_PER_RUN = 20;
+/** Open items DayBoard reads from one list (Google Tasks and Reminders alike). */
+export const OPEN_ITEMS_PER_LIST_CAP = 200;
 
 export function taskKey(task: Pick<TaskItem, "listId" | "id">): string {
   return `task:${task.listId}:${task.id}`;
@@ -204,6 +206,9 @@ export function planListSync(input: {
   state: ListSyncState;
   links: readonly AgendaDuplicateLink[];
   maxCopies?: number;
+  /** How many more open items each destination list can take and still be read in full. */
+  taskRoom?: number;
+  reminderRoom?: number;
 }): SyncAction[] {
   const actions: SyncAction[] = [];
   const tasks = new Map(input.tasks.map((task) => [taskKey(task), task]));
@@ -243,16 +248,10 @@ export function planListSync(input: {
     }
   }
 
-  const openTasks = [...tasks.entries()].filter(
-    ([key, task]) => !handled.has(key) && !task.completed,
-  );
-  const openReminders = [...reminders.entries()].filter(
-    ([key, reminder]) => !handled.has(key) && !reminder.completed,
-  );
-
-  // Items the user already linked in DayBoard become pairs as they are.
-  for (const [tKey, task] of openTasks) {
-    const match = openReminders.find(
+  // Items the user already linked in DayBoard become pairs as they are, finished or not.
+  for (const [tKey, task] of tasks) {
+    if (handled.has(tKey)) continue;
+    const match = [...reminders].find(
       ([rKey]) => !handled.has(rKey) && linked(input.links, tKey, rKey),
     );
     if (!match) continue;
@@ -267,33 +266,43 @@ export function planListSync(input: {
       .filter((link) => link.status === "accepted")
       .flatMap((link) => [link.leftKey, link.rightKey]),
   );
+  const openTasks = [...tasks.entries()].filter(
+    ([key, task]) => !handled.has(key) && !linkedKeys.has(key) && !task.completed,
+  );
+  const openReminders = [...reminders.entries()].filter(
+    ([key, reminder]) => !handled.has(key) && !linkedKeys.has(key) && !reminder.completed,
+  );
 
-  // Then the same title and due date on both sides.
-  for (const [tKey, task] of openTasks) {
-    if (handled.has(tKey) || linkedKeys.has(tKey)) continue;
-    const match = openReminders.find(
-      ([rKey, reminder]) =>
-        !handled.has(rKey) &&
-        !linkedKeys.has(rKey) &&
-        reminder.dueDate === task.due &&
-        matchTitle(reminder.title) === matchTitle(task.title) &&
-        !dismissed(input.links, tKey, rKey),
-    );
-    if (!match) continue;
-    handled.add(tKey);
-    handled.add(match[0]);
-    actions.push({ kind: "adopt", task, reminder: match[1] });
+  // Then the same title and due date on both sides, only when that match is unique both ways.
+  // Ambiguous items are neither paired nor copied; the user can link them in DayBoard.
+  const same = ([tKey, task]: [string, TaskItem], [rKey, reminder]: [string, ReminderItem]) =>
+    reminder.dueDate === task.due &&
+    matchTitle(reminder.title) === matchTitle(task.title) &&
+    !dismissed(input.links, tKey, rKey);
+  for (const taskEntry of openTasks) {
+    const candidates = openReminders.filter((reminderEntry) => same(taskEntry, reminderEntry));
+    if (!candidates.length) continue;
+    handled.add(taskEntry[0]);
+    for (const [rKey] of candidates) handled.add(rKey);
+    if (candidates.length !== 1) continue;
+    const reminderEntry = candidates[0];
+    if (openTasks.filter((other) => same(other, reminderEntry)).length !== 1) continue;
+    actions.push({ kind: "adopt", task: taskEntry[1], reminder: reminderEntry[1] });
   }
 
   let copies = input.maxCopies ?? MAX_COPIES_PER_RUN;
+  let taskRoom = input.taskRoom ?? Infinity;
+  let reminderRoom = input.reminderRoom ?? Infinity;
   for (const [rKey, reminder] of openReminders) {
-    if (handled.has(rKey) || linkedKeys.has(rKey) || copies <= 0) continue;
+    if (handled.has(rKey) || copies <= 0 || taskRoom <= 0) continue;
     copies -= 1;
+    taskRoom -= 1;
     actions.push({ kind: "copyToTasks", reminder });
   }
   for (const [tKey, task] of openTasks) {
-    if (handled.has(tKey) || linkedKeys.has(tKey) || copies <= 0) continue;
+    if (handled.has(tKey) || copies <= 0 || reminderRoom <= 0) continue;
     copies -= 1;
+    reminderRoom -= 1;
     actions.push({ kind: "copyToReminders", task });
   }
   return actions;

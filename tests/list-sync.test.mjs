@@ -680,6 +680,7 @@ const fakePlatform = {
           getReminders: (options) => w().native.getReminders(options),
           createReminder: (input) => w().native.createReminder(input),
           getReminder: (ref) => w().native.getReminder(ref),
+          updateReminder: (ref, patch) => w().native.updateReminder(ref, patch),
         };`,
       loader: "js",
     }));
@@ -891,4 +892,129 @@ test("settings: both fresh and legacy profiles leave list sync off by default", 
   const off = { enabled: false, taskListId: "", reminderListId: "" };
   assert.deepEqual(settings.normalizeSettings({}).listSync, off);
   assert.deepEqual(settings.normalizeSettings({ general: { refreshMinutes: 10 } }).listSync, off);
+});
+
+test("an ambiguous title and date match is neither paired nor copied, in either order", () => {
+  const alice = task("a", { title: "Call customer", notes: "Alice" });
+  const bob = task("b", { title: "Call customer", notes: "Bob" });
+  const r = reminder("c", { title: "call customer" });
+  for (const tasks of [
+    [alice, bob],
+    [bob, alice],
+  ]) {
+    assert.deepEqual(planListSync({ tasks, reminders: [r], state: empty, links: [] }), []);
+  }
+  const r2 = reminder("d", { title: "Call customer" });
+  assert.deepEqual(
+    planListSync({ tasks: [alice, bob], reminders: [r2, r], state: empty, links: [] }),
+    [],
+  );
+  const unique = task("e", { title: "Call supplier" });
+  const match = reminder("f", { title: "Call supplier" });
+  assert.deepEqual(
+    kinds(planListSync({ tasks: [alice, unique], reminders: [match], state: empty, links: [] })),
+    ["adopt", "copyToReminders"],
+  );
+});
+
+test("a link whose item is already finished still becomes a pair", () => {
+  const t = task("a", { completed: true, completedAt: "2026-12-01T10:00:00Z" });
+  const r = reminder("b");
+  const actions = planListSync({
+    tasks: [t],
+    reminders: [r],
+    state: empty,
+    links: [link(taskKey(t), rKey(r))],
+  });
+  assert.deepEqual(kinds(actions), ["adopt"]);
+  assert.equal(actions[0].task.completed, true);
+});
+
+test("copies stop when a destination list would grow past what DayBoard can read", () => {
+  const actions = planListSync({
+    tasks: [task("a"), task("b")],
+    reminders: [reminder("c"), reminder("d")],
+    state: empty,
+    links: [],
+    taskRoom: 1,
+    reminderRoom: 0,
+  });
+  assert.deepEqual(kinds(actions), ["copyToTasks"]);
+});
+
+test("engine: a list near the read cap is filled only up to the cap, and later runs still copy", async () => {
+  resetWorld();
+  for (let i = 0; i < 190; i += 1) world.tasks.push(task(`t${i}`));
+  for (let i = 0; i < 30; i += 1) world.reminders.push(reminder(`r${i}`));
+  world.readTasks = (listId) => {
+    const items = world.tasks.filter((t) => t.listId === listId).map((t) => ({ ...t }));
+    return { items, complete: items.filter((t) => !t.completed).length <= 200 };
+  };
+  await engine.runListSync();
+  assert.equal(world.tasks.filter((t) => !t.completed).length, 200);
+  world.calls = [];
+  await engine.runListSync();
+  assert.ok(writesOnly().some(([kind]) => kind === "createReminder"));
+  assert.equal(world.tasks.filter((t) => !t.completed).length, 200);
+});
+
+test("engine: title and date writes leave notes alone and keep the reminder's time", async () => {
+  resetWorld();
+  world.tasks.push(task("a", { title: "Draft", notes: "  indented" }));
+  await engine.runListSync();
+  const copy = world.reminders[0];
+  copy.title = "Final draft";
+  world.calls = [];
+  await engine.runListSync();
+  const [, taskInput] = writesOnly().find(([kind]) => kind === "updateTask");
+  assert.equal("notes" in taskInput, false);
+  world.tasks[0].due = "2026-12-09";
+  world.calls = [];
+  await engine.runListSync();
+  const [, reminderInput] = writesOnly().find(([kind]) => kind === "updateReminder");
+  assert.equal("notes" in reminderInput, false);
+  assert.equal(reminderInput.keepDueTime, true);
+  assert.equal(reminderInput.dueDate, "2026-12-09");
+});
+
+test("Reminders adapter asks the helper to move only the date, and leaves notes", async () => {
+  const patches = [];
+  const native = (due) => ({
+    ref: { value: "ref-1" },
+    externalId: "ext-1",
+    calendarId: "R",
+    title: "Call",
+    notes: "  keep",
+    due,
+    priority: 0,
+    isCompleted: false,
+    completionDate: null,
+    recurrenceRules: [],
+  });
+  let current;
+  world.native = {
+    getCalendars: async () => [{ id: "R", title: "Test list" }],
+    getReminder: async () => current,
+    updateReminder: async (_ref, patch) => {
+      patches.push(patch);
+      return current;
+    },
+  };
+  const service = await loadTs("main/services/apple-reminders.ts", [fakePlatform]);
+  const input = { ref: "ref-1", title: "Call", dueChanged: true, priority: 0, keepDueTime: true };
+  for (const due of [
+    { kind: "date-time", dateTime: "2026-12-01T09:00:00", timeZone: "America/New_York" },
+    { kind: "date-time", dateTime: "2026-12-01T09:30:00", timeZone: null },
+    { kind: "date", date: "2026-12-01" },
+  ]) {
+    current = native(due);
+    await service.updateReminder({ ...input, dueDate: "2026-12-09" });
+    const patch = patches.at(-1);
+    assert.equal(patch.dueDate, "2026-12-09");
+    assert.equal("due" in patch, false);
+    assert.equal("notes" in patch, false);
+    assert.deepEqual(patch.clearFields, []);
+  }
+  await service.updateReminder({ ...input, dueDate: null });
+  assert.deepEqual(patches.at(-1).clearFields, ["due"]);
 });

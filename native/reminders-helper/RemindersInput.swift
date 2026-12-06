@@ -79,6 +79,17 @@ func parseEventTime(_ value: Any?) throws -> EventTimeInput? {
   throw HelperError.message("invalid event time kind")
 }
 
+/// Moves due components to a new calendar date, keeping any time of day and time zone (or floating time).
+func movingDate(_ components: DateComponents?, to date: String) throws -> DateComponents {
+  let (y, m, d) = try parseDateOnly(date)
+  var moved = components ?? DateComponents()
+  if moved.calendar == nil { moved.calendar = Calendar(identifier: .gregorian) }
+  moved.year = y
+  moved.month = m
+  moved.day = d
+  return moved
+}
+
 func toDateComponents(_ input: EventTimeInput) -> DateComponents {
   var components = DateComponents()
   components.calendar = Calendar(identifier: .gregorian)

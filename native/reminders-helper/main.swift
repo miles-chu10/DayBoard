@@ -349,6 +349,7 @@ func applyPatch(_ reminder: EKReminder, _ patch: JSONObject) throws {
   if let urlString = str(patch, "url") { reminder.url = URL(string: urlString) }
   if let isCompleted = boolVal(patch, "isCompleted") { reminder.isCompleted = isCompleted }
   if let due = try parseEventTime(patch["due"]) { reminder.dueDateComponents = toDateComponents(due) }
+  if let dueDate = str(patch, "dueDate") { reminder.dueDateComponents = try movingDate(reminder.dueDateComponents, to: dueDate) }
   if let start = try parseEventTime(patch["start"]) { reminder.startDateComponents = toDateComponents(start) }
 
   let clearFields = (patch["clearFields"] as? [String]) ?? []

@@ -110,6 +110,8 @@ export interface UpdateReminderPatch {
   priority?: number;
   isCompleted?: boolean;
   due?: EventTime;
+  /** YYYY-MM-DD: moves the due date, keeping its time of day and time zone (or floating time). */
+  dueDate?: string;
   clearFields?: ClearableReminderField[];
 }
 

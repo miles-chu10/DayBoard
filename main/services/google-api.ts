@@ -353,7 +353,7 @@ export async function updateTask(input: UpdateTaskInput): Promise<TaskItem> {
       method: "PATCH",
       body: {
         title: input.title,
-        notes: input.notes || null,
+        ...(input.notes === undefined ? {} : { notes: input.notes || null }),
         // Google Tasks stores a date-only due value as RFC 3339. `null` clears it.
         due: input.due ? `${input.due}T00:00:00.000Z` : null,
       },

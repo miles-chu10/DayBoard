@@ -3,7 +3,8 @@ export interface UpdateTaskInput {
   listId: string;
   taskId: string;
   title: string;
-  notes: string;
+  /** Omit to leave the task's notes as they are. */
+  notes?: string;
   /** YYYY-MM-DD, or null to clear the due date. */
   due: string | null;
 }
@@ -12,7 +13,8 @@ export interface UpdateReminderInput {
   /** Current opaque EventKit transport reference. */
   ref: string;
   title: string;
-  notes: string;
+  /** Omit to leave the reminder's notes as they are. */
+  notes?: string;
   /** Only set true when the user changed the date or time. */
   dueChanged: boolean;
   /** YYYY-MM-DD, or null to clear both date and time when `dueChanged` is true. */
@@ -21,6 +23,8 @@ export interface UpdateReminderInput {
   dueTime?: string | null;
   /** EventKit priority scale: 0 through 9. */
   priority: number;
+  /** With a new `dueDate`: change only the date, keeping the stored time of day and time zone. */
+  keepDueTime?: boolean;
 }
 
 export interface UpdateEventInput {

@@ -191,23 +191,23 @@ export async function updateReminder(input: UpdateReminderInput): Promise<Remind
     );
   }
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const date = input.dueChanged ? input.dueDate : null;
+  const due = !date
+    ? {}
+    : input.keepDueTime
+      ? { dueDate: date }
+      : {
+          due: input.dueTime
+            ? { kind: "date-time" as const, dateTime: `${date}T${input.dueTime}:00`, timeZone }
+            : { kind: "date" as const, date },
+        };
   const patch = {
     title: input.title,
     priority: input.priority,
     ...(input.notes ? { notes: input.notes } : {}),
-    ...(input.dueChanged && input.dueDate
-      ? {
-          due: input.dueTime
-            ? {
-                kind: "date-time" as const,
-                dateTime: `${input.dueDate}T${input.dueTime}:00`,
-                timeZone,
-              }
-            : { kind: "date" as const, date: input.dueDate },
-        }
-      : {}),
+    ...due,
     clearFields: [
-      ...(input.notes ? [] : ["notes" as const]),
+      ...(input.notes === "" ? ["notes" as const] : []),
       ...(input.dueChanged && !input.dueDate ? ["due" as const] : []),
     ],
   };
