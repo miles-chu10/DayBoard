@@ -200,7 +200,10 @@ const unsubscribed = new Set<string>();
 type UnsubscribeResult = { method: "one-click" | "email" } | { method: "browser"; url: string };
 
 /** Tries RFC 8058 one-click first, then an unsubscribe email, then hands back a page to open. */
-async function unsubscribe(method: UnsubscribeMethod): Promise<UnsubscribeResult> {
+async function unsubscribe(
+  method: UnsubscribeMethod,
+  senderEmail: string,
+): Promise<UnsubscribeResult> {
   const oneClick = method.oneClick ? await resolveOneClickTarget(method.oneClick) : null;
   if (oneClick) {
     try {
@@ -212,7 +215,13 @@ async function unsubscribe(method: UnsubscribeMethod): Promise<UnsubscribeResult
       logger.warn("mail", "one-click unsubscribe failed", error);
     }
   }
-  const mailto = method.mailto ? parseMailto(method.mailto) : null;
+  const mailto = method.mailto ? parseMailto(method.mailto, senderEmail) : null;
+  const rejectedMailto = method.mailto !== undefined && !mailto;
+  if (rejectedMailto)
+    logger.warn(
+      "mail",
+      "unsubscribe email address was rejected because it isn't on the sender's domain",
+    );
   if (mailto) {
     await trackPendingWrite(() =>
       sendMail({
@@ -225,6 +234,10 @@ async function unsubscribe(method: UnsubscribeMethod): Promise<UnsubscribeResult
   }
   const page = method.url ?? method.oneClick;
   if (page && /^https:\/\//i.test(page)) return { method: "browser", url: page };
+  if (rejectedMailto)
+    throw new Error(
+      "This sender's unsubscribe address isn't on its own domain, so DayBoard didn't send an email. Unsubscribe from the newsletter itself.",
+    );
   throw new Error("This sender doesn't offer a way to unsubscribe.");
 }
 
@@ -344,7 +357,7 @@ export function registerMailHandlers(): void {
         ? subscriptions.list.find((item) => item.email === email)
         : undefined;
     if (!sender) throw new Error("Refresh the list and try again.");
-    const result = await unsubscribe(sender.unsubscribe);
+    const result = await unsubscribe(sender.unsubscribe, sender.email);
     if (result.method !== "browser") unsubscribed.add(`${scope}:${email}`);
     return result;
   });

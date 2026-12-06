@@ -205,18 +205,47 @@ test("one-click POST connects to pinned addresses without DNS or TLS", async () 
   }
 });
 
-test("mailto links give a recipient, subject and body, with safe defaults", () => {
-  assert.deepEqual(parseMailto("mailto:leave@list.com?subject=Stop%20please&body=bye"), {
-    to: "leave@list.com",
-    subject: "Stop please",
-    body: "bye",
-  });
-  assert.deepEqual(parseMailto("mailto:leave@list.com"), {
-    to: "leave@list.com",
+test("mailto links use fixed text and stay on the sender's domain", () => {
+  assert.deepEqual(
+    parseMailto("mailto:leave@list.com?subject=Stop%20please&body=bye", "news@list.com"),
+    {
+      to: "leave@list.com",
+      subject: "unsubscribe",
+      body: "unsubscribe",
+    },
+  );
+  assert.equal(
+    parseMailto("mailto:someone@other.example?subject=x&body=y", "news@list.example"),
+    null,
+  );
+  assert.deepEqual(parseMailto("mailto:leave@list.example", "news@mail.list.example"), {
+    to: "leave@list.example",
     subject: "unsubscribe",
     body: "unsubscribe",
   });
-  assert.equal(parseMailto("mailto:not-an-address"), null);
-  assert.equal(parseMailto("mailto:a@b.com%0D%0ABcc:evil@x.com"), null);
-  assert.equal(parseMailto("https://x.com"), null);
+  assert.deepEqual(parseMailto("mailto:u@unsub.list.example", "news@list.example"), {
+    to: "u@unsub.list.example",
+    subject: "unsubscribe",
+    body: "unsubscribe",
+  });
+  assert.deepEqual(parseMailto("mailto:LEAVE@List.Example", "news@list.example"), {
+    to: "LEAVE@List.Example",
+    subject: "unsubscribe",
+    body: "unsubscribe",
+  });
+  assert.equal(parseMailto("mailto:u@lists.acme.example", "news@mail.acme.example"), null);
+  assert.equal(parseMailto("mailto:u@evillist.example", "news@list.example"), null);
+  assert.equal(parseMailto("mailto:u@a.example", "news@example"), null);
+  assert.equal(parseMailto("mailto:leave@list.com", ""), null);
+  assert.equal(
+    parseMailto("mailto:leave@list.example.", "news@list.example")?.to,
+    "leave@list.example.",
+  );
+  assert.equal(
+    parseMailto("mailto:leave@list.example", "news@list.example.")?.to,
+    "leave@list.example",
+  );
+  assert.equal(parseMailto("mailto:not-an-address", "news@list.com"), null);
+  assert.equal(parseMailto("mailto:a@b.com%0D%0ABcc:evil@x.com", "news@b.com"), null);
+  assert.equal(parseMailto("https://x.com", "news@x.com"), null);
 });

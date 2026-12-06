@@ -545,7 +545,8 @@ test("subscriptions unsubscribe by one-click POST, then by email, then in the br
     });
     const unsubscribe = sent.slice(before)[0];
     assert.deepEqual(unsubscribe.to, ["leave@two.example"]);
-    assert.equal(unsubscribe.subject, "stop");
+    assert.equal(unsubscribe.subject, "unsubscribe");
+    assert.equal(unsubscribe.body, "unsubscribe");
 
     assert.deepEqual(await invoke("mail:unsubscribe", { email: "deals@three.example" }), {
       method: "browser",
@@ -558,6 +559,31 @@ test("subscriptions unsubscribe by one-click POST, then by email, then in the br
       ["deals@three.example"],
     );
     await assert.rejects(invoke("mail:unsubscribe", { email: "nobody@x.com" }), /Refresh/);
+  } finally {
+    globalThis.__mailFixture.demoData = undefined;
+  }
+});
+
+test("unsafe unsubscribe mailtos are not sent and fall back to a browser page", async () => {
+  globalThis.__mailFixture.demoData = false;
+  try {
+    const before = sent.length;
+    globalThis.__mailSubscriptions = [
+      newsletter("news@list.example", {
+        listUnsubscribe: "<mailto:someone@other.example?subject=x&body=y>",
+      }),
+      newsletter("prefs@list.example", {
+        listUnsubscribe: "<mailto:someone@other.example>, <https://list.example/prefs>",
+      }),
+    ];
+    await invoke("mail:subscriptions", { refresh: true });
+    await assert.rejects(invoke("mail:unsubscribe", { email: "news@list.example" }), /own domain/);
+    assert.equal(sent.length, before);
+    assert.deepEqual(await invoke("mail:unsubscribe", { email: "prefs@list.example" }), {
+      method: "browser",
+      url: "https://list.example/prefs",
+    });
+    assert.equal(sent.length, before);
   } finally {
     globalThis.__mailFixture.demoData = undefined;
   }
