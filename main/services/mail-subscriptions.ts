@@ -120,8 +120,7 @@ export function safeOneClickUrl(value: string): URL | null {
 
 export interface OneClickTarget {
   url: URL;
-  address: string;
-  family: 4 | 6;
+  addresses: { address: string; family: 4 | 6 }[];
 }
 
 type Lookup = (hostname: string) => Promise<{ address: string; family: number }[]>;
@@ -135,7 +134,7 @@ export async function resolveOneClickTarget(
   const hostname = url.hostname.replace(/^\[|\]$/g, "");
   const literalFamily = isIP(hostname);
   if (literalFamily === 4 || literalFamily === 6)
-    return { url, address: hostname, family: literalFamily };
+    return { url, addresses: [{ address: hostname, family: literalFamily }] };
 
   let addresses: { address: string; family: number }[];
   try {
@@ -143,22 +142,25 @@ export async function resolveOneClickTarget(
   } catch {
     return null;
   }
-  if (
-    !addresses.length ||
-    addresses.some(({ address, family }) => !isPublicAddress(address) || isIP(address) !== family)
-  )
-    return null;
-  const { address, family } = addresses[0];
-  if (family !== 4 && family !== 6) return null;
-  return { url, address, family };
+  const checked: OneClickTarget["addresses"] = [];
+  for (const { address, family } of addresses) {
+    if (
+      (family !== 4 && family !== 6) ||
+      !isPublicAddress(address) ||
+      isIP(address) !== family
+    )
+      return null;
+    checked.push({ address, family });
+  }
+  return checked.length ? { url, addresses: checked } : null;
 }
 
 type PinnedLookup = NonNullable<RequestOptions["lookup"]>;
 
-export function pinnedLookup(address: string, family: 4 | 6): PinnedLookup {
+export function pinnedLookup(addresses: OneClickTarget["addresses"]): PinnedLookup {
   return (_hostname, options, callback) => {
-    if (options.all) callback(null, [{ address, family }]);
-    else callback(null, address, family);
+    if (options.all) callback(null, addresses);
+    else callback(null, addresses[0].address, addresses[0].family);
   };
 }
 
@@ -174,7 +176,7 @@ export function postOneClick(target: OneClickTarget, timeoutMs = 15_000): Promis
           "Content-Length": body.length,
         },
         signal: AbortSignal.timeout(timeoutMs),
-        lookup: pinnedLookup(target.address, target.family),
+        lookup: pinnedLookup(target.addresses),
       },
       (response) => {
         response.on("error", reject);

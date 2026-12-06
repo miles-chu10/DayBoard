@@ -125,25 +125,44 @@ test("one-click targets reject private DNS answers and keep public DNS answers",
   );
   const target = await resolveOneClickTarget(
     "https://list.example.com/u",
-    resolve([{ address: "93.184.215.14", family: 4 }]),
+    resolve([
+      { address: "93.184.215.14", family: 4 },
+      { address: "1.1.1.1", family: 4 },
+    ]),
   );
   assert.deepEqual(
-    target && { address: target.address, family: target.family, hostname: target.url.hostname },
-    { address: "93.184.215.14", family: 4, hostname: "list.example.com" },
+    target && {
+      addresses: target.addresses,
+      hostname: target.url.hostname,
+    },
+    {
+      addresses: [
+        { address: "93.184.215.14", family: 4 },
+        { address: "1.1.1.1", family: 4 },
+      ],
+      hostname: "list.example.com",
+    },
   );
   assert.deepEqual(
     await resolveOneClickTarget("https://8.8.8.8/u", async () => {
       assert.fail("IP literals must not be resolved");
-    }).then(({ address, family }) => ({ address, family })),
-    { address: "8.8.8.8", family: 4 },
+    }).then(({ addresses }) => addresses),
+    [{ address: "8.8.8.8", family: 4 }],
   );
 });
 
 test("pinned lookup supports both Node lookup callback shapes", () => {
-  const lookup = pinnedLookup("93.184.215.14", 4);
+  const addresses = [
+    { address: "93.184.215.14", family: 4 },
+    { address: "1.1.1.1", family: 4 },
+  ];
+  const lookup = pinnedLookup(addresses);
   lookup("ignored.example", { all: true }, (error, addresses) => {
     assert.equal(error, null);
-    assert.deepEqual(addresses, [{ address: "93.184.215.14", family: 4 }]);
+    assert.deepEqual(addresses, [
+      { address: "93.184.215.14", family: 4 },
+      { address: "1.1.1.1", family: 4 },
+    ]);
   });
   lookup("also-ignored.example", {}, (error, address, family) => {
     assert.equal(error, null);
@@ -152,11 +171,11 @@ test("pinned lookup supports both Node lookup callback shapes", () => {
   });
 });
 
-test("one-click POST connects to the pinned address without DNS or TLS", async () => {
-  let connected = false;
+test("one-click POST connects to pinned addresses without DNS or TLS", async () => {
+  let connections = 0;
   let listening = false;
   const server = createServer((socket) => {
-    connected = true;
+    connections += 1;
     socket.destroy();
   });
   try {
@@ -167,17 +186,20 @@ test("one-click POST connects to the pinned address without DNS or TLS", async (
     listening = true;
     const address = server.address();
     assert.ok(address && typeof address === "object");
-    await assert.rejects(
+    const post = (addresses) =>
       postOneClick(
-        {
-          url: new URL(`https://unsubscribe.invalid:${address.port}/u`),
-          address: "127.0.0.1",
-          family: 4,
-        },
+        { url: new URL(`https://unsubscribe.invalid:${address.port}/u`), addresses },
         1_000,
-      ),
+      );
+    await assert.rejects(post([{ address: "127.0.0.1", family: 4 }]));
+    assert.equal(connections, 1);
+    await assert.rejects(
+      post([
+        { address: "127.0.0.2", family: 4 },
+        { address: "127.0.0.1", family: 4 },
+      ]),
     );
-    assert.equal(connected, true);
+    assert.equal(connections, 2);
   } finally {
     if (listening) await new Promise((resolve) => server.close(resolve));
   }
