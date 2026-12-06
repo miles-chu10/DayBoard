@@ -1,7 +1,8 @@
 # DayBoard architecture
 
-DayBoard is a macOS desktop app. Tasks, calendar events, reminders, and mail stay in their source
-systems; DayBoard stores its own agenda state, settings, notes, and chat history in the local
+DayBoard is a macOS desktop app. By default, tasks, calendar events, reminders, and mail stay in
+their source systems. Optional list sync copies items between one Apple Reminders list and one
+Google Tasks list. DayBoard stores its agenda state, settings, notes, and chat history in the local
 profile. The web services for distribution, billing, and support deploy separately from the app.
 
 ## Desktop
@@ -13,6 +14,25 @@ server and configured MCP servers, such as Granola.
 ![DayBoard desktop: React windows through the preload and IPC to main-process services, local storage, source providers, and optional AI and MCP integrations](architecture/dayboard-architecture.png)
 
 [SVG](architecture/dayboard-architecture.svg) · [PlantUML source](architecture/dayboard-architecture.puml)
+
+### Reminders and Google Tasks list sync
+
+- **Settings → Sources → Sync Reminders and Google Tasks** stores the switch and selected list IDs
+  in settings. The switch defaults to off. Sync requires a signed-in Google account and full
+  Reminders access and is disabled in demo mode.
+- `main/handlers/list-sync.ts` runs the sync in the main process. It shares one in-flight run with
+  **Sync Now** and schedules background runs using the general refresh interval, with a five-minute
+  minimum. It uses the existing Google Tasks APIs and the EventKit helper; no extra Google OAuth
+  scope or DayBoard server is involved.
+- `main/services/list-sync-plan.ts` plans pairs and writes. It adopts eligible open items already
+  linked or matching by normalized title and due date, and creates at most 20 copies per run. It
+  skips recurring reminders and suppresses new copies when either list could not be read in full.
+  Provider reads include completed items from the past 14 days. For known pairs the planner
+  compares completion, title, and due-date snapshots per side. Conflicts are resolved per field in
+  favor of Reminders. It does not propagate deletes or later note edits.
+- `main/services/list-sync-store.ts` stores provider item keys, snapshots, and retired item keys
+  per Google account in `userData/list-sync.json`. Pairs also use Agenda duplicate links, so they
+  display once in Agenda, Home, and the menu bar. Unlinking ends the sync pair.
 
 ## Web services and releases
 

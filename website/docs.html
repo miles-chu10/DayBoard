@@ -478,6 +478,7 @@
             <strong>On this page</strong>
             <ul>
               <li><a href="#sources">Connect sources</a></li>
+              <li><a href="#list-sync">Sync Reminders and Google Tasks</a></li>
               <li><a href="#home">Home</a></li>
               <li><a href="#agenda">Agenda</a></li>
               <li><a href="#views">Calendar and items</a></li>
@@ -547,9 +548,45 @@
             connect them, Google asks you to grant access.
           </p>
           <p>
-            Changes you make in DayBoard sync back to Google and Apple. If the same to-do lives in
-            both Google Tasks and Apple Reminders, open its details and <strong>Link</strong> the
-            pair. It then shows up once, and checking it off completes both.
+            Changes you make in DayBoard go back to the source you edit. If the same to-do lives in
+            both Google Tasks and Apple Reminders, open its details and <strong>Link</strong>
+            the pair. It then shows up once, and checking it off completes both. Linking alone
+            doesn't copy new items or mirror edits made in the source apps.
+          </p>
+
+          <h3 id="list-sync">Sync Reminders and Google Tasks</h3>
+          <p>
+            This feature is in the source code but not in the current download (1.3.18). In a build
+            that includes it, sign in with Google and grant full Apple Reminders access. Open
+            <strong>Settings → Sources → Sync Reminders and Google Tasks</strong>, choose one list
+            from each source, and turn on <strong>Sync these lists</strong>. It's off by default,
+            free to use, and unavailable in demo mode.
+          </p>
+          <ul>
+            <li>
+              Sync runs every few minutes while DayBoard is open. Click <strong>Sync Now</strong>
+              to run it on demand.
+            </li>
+            <li>
+              DayBoard pairs open to-dos you've already linked or that have the same title and due
+              date. It copies other eligible open items across, including their notes. Paired items
+              show up once in Agenda, Home, and the menu bar.
+            </li>
+            <li>
+              Checking off or reopening a paired item syncs both ways, as do title and due-date
+              changes on open items. If both sides change the same field, the Reminders value wins.
+              Edits to notes aren't synced, and due dates sync without times.
+            </li>
+            <li>
+              Recurring reminders aren't synced. Deleting on one side doesn't delete the other. Use
+              <strong>Unlink</strong> to stop syncing a pair without deleting either item. Turning
+              sync off leaves existing copies and links in place.
+            </li>
+          </ul>
+          <p>
+            Pair records are kept on your Mac. See the
+            <a href="/privacy#list-sync">privacy policy</a>
+            for what is copied between providers.
           </p>
 
           <h2 id="views">Calendar and item details</h2>
