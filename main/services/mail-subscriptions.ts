@@ -103,7 +103,7 @@ export function isPublicAddress(address: string): boolean {
   return !blocked.check(address, family === 4 ? "ipv4" : "ipv6");
 }
 
-/** Resolution is checked separately in resolveOneClickTarget. */
+/** One-click targets must be public HTTPS; resolveOneClickTarget also checks the DNS answers. */
 export function safeOneClickUrl(value: string): URL | null {
   try {
     const url = new URL(value);
