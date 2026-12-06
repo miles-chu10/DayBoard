@@ -38,18 +38,31 @@ function fakeMessage(headers = {}, from = "user@example.com") {
   };
 }
 
-function fakeCooldown({ getError, fetchImpl } = {}) {
-  const storage = new Map();
-  const instance = new FeedbackCooldown({
-    storage: {
-      async get(key) {
-        return storage.get(key);
-      },
-      async put(key, value) {
-        storage.set(key, value);
+function fakeCooldown(env, { getError, fetchImpl } = {}) {
+  const values = new Map();
+  let alarm = null;
+  const instance = new FeedbackCooldown(
+    {
+      storage: {
+        async get(key) {
+          return values.get(key);
+        },
+        async put(key, value) {
+          values.set(key, value);
+        },
+        async getAlarm() {
+          return alarm;
+        },
+        async setAlarm(time) {
+          alarm = time;
+        },
+        async deleteAlarm() {
+          alarm = null;
+        },
       },
     },
-  });
+    env,
+  );
   return {
     idFromName: () => "feedback-task",
     get() {
@@ -59,17 +72,26 @@ function fakeCooldown({ getError, fetchImpl } = {}) {
           fetchImpl ? fetchImpl(url, init) : instance.fetch(new Request(url, init)),
       };
     },
+    getAlarm: () => alarm,
+    async runAlarm() {
+      if (alarm === null) throw new Error("No alarm is scheduled");
+      alarm = null;
+      await instance.alarm();
+    },
   };
 }
 
 function makeEnv(overrides = {}) {
-  return {
+  const env = {
     FORWARD_TO: "inbox@example.com",
     FEEDBACK_TASK_ID: "trig_test",
     FEEDBACK_TASK_TOKEN: "token-value",
-    FEEDBACK_COOLDOWN: fakeCooldown(),
     ...overrides,
   };
+  if (!Object.hasOwn(overrides, "FEEDBACK_COOLDOWN")) {
+    env.FEEDBACK_COOLDOWN = fakeCooldown(env);
+  }
+  return env;
 }
 
 async function withFetch(impl, run) {
@@ -96,6 +118,7 @@ test("forwards first, then starts the feedback task once with no text", async ()
   );
 
   assert.deepEqual(message.calls, [["forward", "inbox@example.com"], ["fire"]]);
+  assert.equal(await env.FEEDBACK_COOLDOWN.getAlarm(), null);
   assert.equal(requests.length, 1);
   const [{ url, init }] = requests;
   assert.equal(url, "https://api.anthropic.com/v1/claude_code/routines/trig_test/fire");
@@ -202,10 +225,10 @@ test("ten messages start one task until the five-minute cooldown expires", async
   try {
     const messages = Array.from({ length: 10 }, () => fakeMessage());
     const env = makeEnv();
-    let fires = 0;
+    const requests = [];
     await withFetch(
-      async () => {
-        fires++;
+      async (url, init) => {
+        requests.push({ url, init });
         return new Response("", { status: 200 });
       },
       async () => {
@@ -214,27 +237,52 @@ test("ten messages start one task until the five-minute cooldown expires", async
     );
 
     assert.equal(messages.filter((message) => message.calls[0][0] === "forward").length, 10);
-    assert.equal(fires, 1);
+    assert.equal(requests.length, 1);
+    const alarmTime = now + 5 * 60_000;
+    assert.equal(await env.FEEDBACK_COOLDOWN.getAlarm(), alarmTime);
 
     t.mock.timers.setTime(now + 4 * 60_000 + 59_000);
+    const insideCooldown = fakeMessage();
     await withFetch(
-      async () => {
-        fires++;
+      async (url, init) => {
+        requests.push({ url, init });
         return new Response("", { status: 200 });
       },
-      () => worker.email(fakeMessage(), env),
+      () => worker.email(insideCooldown, env),
     );
-    assert.equal(fires, 1);
+    assert.deepEqual(insideCooldown.calls, [["forward", "inbox@example.com"]]);
+    assert.equal(requests.length, 1);
+    assert.equal(await env.FEEDBACK_COOLDOWN.getAlarm(), alarmTime);
 
-    t.mock.timers.setTime(now + 5 * 60_000 + 1_000);
+    t.mock.timers.setTime(alarmTime);
     await withFetch(
-      async () => {
-        fires++;
+      async (url, init) => {
+        requests.push({ url, init });
         return new Response("", { status: 200 });
       },
-      () => worker.email(fakeMessage(), env),
+      () => env.FEEDBACK_COOLDOWN.runAlarm(),
     );
-    assert.equal(fires, 2);
+    assert.equal(requests.length, 2);
+    assert.equal(
+      requests[1].url,
+      "https://api.anthropic.com/v1/claude_code/routines/trig_test/fire",
+    );
+    assert.equal(requests[1].init.method, "POST");
+    assert.equal(requests[1].init.body, "{}");
+    assert.equal(await env.FEEDBACK_COOLDOWN.getAlarm(), null);
+
+    t.mock.timers.setTime(alarmTime + 1);
+    const afterCatchUp = fakeMessage();
+    await withFetch(
+      async (url, init) => {
+        requests.push({ url, init });
+        return new Response("", { status: 200 });
+      },
+      () => worker.email(afterCatchUp, env),
+    );
+    assert.deepEqual(afterCatchUp.calls, [["forward", "inbox@example.com"]]);
+    assert.equal(requests.length, 2);
+    assert.equal(await env.FEEDBACK_COOLDOWN.getAlarm(), alarmTime + 5 * 60_000);
   } finally {
     t.mock.timers.reset();
   }
@@ -256,25 +304,27 @@ test("a missing cooldown binding still forwards and skips the task", async () =>
 });
 
 test("cooldown failures still forward and skip the task", async () => {
-  const brokenCooldowns = [
-    fakeCooldown({ getError: new TypeError("namespace unavailable") }),
-    fakeCooldown({
+  const failures = [
+    { getError: new TypeError("namespace unavailable") },
+    {
       fetchImpl: async () => {
         throw new TypeError("stub unavailable");
       },
-    }),
-    fakeCooldown({ fetchImpl: async () => new Response("", { status: 500 }) }),
+    },
+    { fetchImpl: async () => new Response("", { status: 500 }) },
   ];
   let fires = 0;
 
-  for (const FEEDBACK_COOLDOWN of brokenCooldowns) {
+  for (const failure of failures) {
+    const env = makeEnv();
+    env.FEEDBACK_COOLDOWN = fakeCooldown(env, failure);
     const message = fakeMessage();
     await withFetch(
       async () => {
         fires++;
         return new Response("", { status: 200 });
       },
-      () => worker.email(message, makeEnv({ FEEDBACK_COOLDOWN })),
+      () => worker.email(message, env),
     );
     assert.deepEqual(message.calls, [["forward", "inbox@example.com"]]);
   }

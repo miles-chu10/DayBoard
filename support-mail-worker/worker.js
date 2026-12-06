@@ -4,22 +4,32 @@
 // "Send to an email" rule did. Then, for mail a person wrote, the feedback scheduled task starts
 // at most once per five minutes; each run scans all unlabelled support mail. A cooldown failure
 // skips the start and never throws after the forward.
+// Mail inside the window gets one catch-up run when it ends.
 
 const FIRE_URL = "https://api.anthropic.com/v1/claude_code/routines";
 const FIRE_TIMEOUT_MS = 10_000;
 const COOLDOWN_MS = 5 * 60_000;
 
 export class FeedbackCooldown {
-  constructor(state) {
+  constructor(state, env) {
     this.storage = state.storage;
+    this.env = env;
   }
 
   async fetch() {
     const now = Date.now();
     const last = (await this.storage.get("lastStart")) ?? 0;
-    if (now - last < COOLDOWN_MS) return new Response(null, { status: 429 });
+    if (now - last < COOLDOWN_MS) {
+      if ((await this.storage.getAlarm()) === null) await this.storage.setAlarm(last + COOLDOWN_MS);
+      return new Response(null, { status: 429 });
+    }
     await this.storage.put("lastStart", now);
     return new Response(null, { status: 204 });
+  }
+
+  async alarm() {
+    await this.storage.put("lastStart", Date.now());
+    await startFeedbackCheck(this.env);
   }
 }
 
@@ -48,7 +58,7 @@ export async function claimFeedbackStart(env) {
     const response = await stub.fetch("https://feedback-cooldown/claim", { method: "POST" });
     if (response.ok) return true;
     if (response.status === 429) {
-      console.log("Feedback task started recently; skipped");
+      console.log("Feedback task started recently; it runs again when the cooldown ends");
       return false;
     }
     console.error(`Feedback cooldown returned status ${response.status}`);
