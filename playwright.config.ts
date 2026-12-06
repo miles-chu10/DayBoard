@@ -8,5 +8,9 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
-  reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
+  reporter: [
+    ["list"],
+    ["html", { open: "never", outputFolder: "playwright-report" }],
+    ...(process.env.DAYBOARD_E2E_TIMINGS === "1" ? [["./e2e/electron-timing.ts"] as [string]] : []),
+  ],
 });

@@ -9,6 +9,7 @@ import {
   resolveProfileOverride,
   type IsolatedProfileMode,
 } from "../main/platform/isolated-profile.js";
+import { startElectronTiming, type ReadyPhase } from "./electron-timing";
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -49,9 +50,14 @@ export async function createTestProfile(mode: IsolatedProfileMode = "demo"): Pro
  * effects once it has, so on a slow runner a key sent before that goes nowhere: wait for the mount
  * and one more frame. Call it again after a reload.
  */
-export async function waitForWindowReady(page: Page): Promise<void> {
+export async function waitForWindowReady(
+  page: Page,
+  checkpoint?: (phase: ReadyPhase) => void,
+): Promise<void> {
   await page.waitForLoadState("domcontentloaded");
+  checkpoint?.("domContentLoadedMs");
   await page.locator("[data-window-content]").waitFor({ state: "attached", timeout: 30_000 });
+  checkpoint?.("contentMountedMs");
   await page.evaluate(
     () =>
       new Promise<void>((resolve) => {
@@ -62,6 +68,7 @@ export async function waitForWindowReady(page: Page): Promise<void> {
         view.requestAnimationFrame(() => view.setTimeout(resolve, 0));
       }),
   );
+  checkpoint?.("postMountFrameMs");
 }
 
 async function launchIsolated(profile?: string, demoMode = true): Promise<DemoApp> {
@@ -73,6 +80,7 @@ async function launchIsolated(profile?: string, demoMode = true): Promise<DemoAp
   const errors: string[] = [];
   const environment = launchEnvironment();
   const packaged = process.env.DAYBOARD_E2E_EXECUTABLE;
+  const timing = startElectronTiming();
   const app = await electron.launch({
     ...(packaged ? { executablePath: packaged, args: [] } : { args: [root] }),
     env: {
@@ -83,6 +91,20 @@ async function launchIsolated(profile?: string, demoMode = true): Promise<DemoAp
     },
     timeout: 30_000,
   });
+  timing?.launched();
+  async function close(removeProfile: boolean) {
+    const teardown = timing?.startTeardown();
+    try {
+      await app.close();
+      teardown?.appClosed();
+      if (removeProfile) {
+        teardown?.startProfileRemoval();
+        await rm(userData, { recursive: true, force: true });
+      }
+    } finally {
+      teardown?.finish();
+    }
+  }
   app.on("window", (page) => page.on("pageerror", (error) => errors.push(error.message)));
   try {
     const actual = await app.evaluate(({ app }) => ({
@@ -96,21 +118,21 @@ async function launchIsolated(profile?: string, demoMode = true): Promise<DemoAp
       throw new Error("The launched app did not use the isolated test profile.");
     }
   } catch (error) {
-    await app.close();
+    await close(false);
     throw error;
   }
+  timing?.readyCheckpoint("profileVerificationMs");
   const page = await app.firstWindow();
+  timing?.readyCheckpoint("firstWindowMs");
   page.on("pageerror", (error) => errors.push(error.message));
-  await waitForWindowReady(page);
+  await waitForWindowReady(page, timing?.readyCheckpoint);
+  timing?.windowReady();
   return {
     app,
     page,
     profile: userData,
     errors,
-    async close(removeProfile = true) {
-      await app.close();
-      if (removeProfile) await rm(userData, { recursive: true, force: true });
-    },
+    close: (removeProfile = true) => close(removeProfile),
   };
 }
 
