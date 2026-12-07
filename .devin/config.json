@@ -1,0 +1,41 @@
+{
+  "permissions": {
+    "allow": [
+      "Exec(npm test)",
+      "Exec(npm run typecheck)",
+      "Exec(npm run lint)",
+      "Exec(npm run format)",
+      "Exec(npm run test:billing)",
+      "Exec(git status)",
+      "Exec(git diff)",
+      "Exec(git log)",
+      "Exec(git show)",
+      "Exec(git rev-parse)",
+      "Exec(shasum)",
+      "Exec(sha256sum)"
+    ],
+    "deny": [
+      "Exec(git tag)",
+      "Exec(git push --tags)",
+      "Exec(git push --force)",
+      "Exec(git push -f)",
+      "Exec(git push --delete)",
+      "Exec(git push origin main)",
+      "Exec(git push origin HEAD:main)",
+      "Exec(wrangler)",
+      "Exec(npx wrangler)",
+      "Exec(npx --prefix billing wrangler)",
+      "Exec(npx --prefix ../billing wrangler)",
+      "Exec(gh release)",
+      "Exec(gh workflow run)",
+      "Exec(gh pr merge)",
+      "Exec(npm publish)",
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Read(**/.env.production)",
+      "Read(**/google-oauth.local.json)",
+      "Read(**/billing/.dev.vars*)",
+      "Read(~/.config/dayboard/**)"
+    ]
+  }
+}

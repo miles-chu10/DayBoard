@@ -27,3 +27,5 @@ billing/wrangler.jsonc
 *.local.jsonl
 website-worker/.wrangler/
 support-mail-worker/.wrangler/
+.devin/config.local.json
+.devin/mcp_config.local.json
