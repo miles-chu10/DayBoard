@@ -41,7 +41,7 @@ Markdown notes.
 | **Agenda**                    | Today or the next 7 days of tasks, reminders, and events, with overdue items, search, source filters, and a daily brief.               |
 | **Calendar**                  | Google Calendar and iCloud Calendars in week and month views, with editing for titles, descriptions, times, and locations.             |
 | **Tasks & Reminders**         | Create, complete, edit, and delete items in their original source. Link duplicates to show them once in the Agenda.                    |
-| **Inbox & Subscriptions**     | Triage, compose and send with an undo window, snooze, follow-up reminders and newsletter management.                                   |
+| **Inbox & Subscriptions**     | Triage, compose and send with Undo, snooze in your own words, set follow-up reminders, and manage newsletters.                         |
 | **Assistant beside any page** | Open with ⌥⌘J for help with the current item; ⌥⌘K opens a calendar peek in the same pane. Search and continue saved conversations.     |
 | **Menu bar & Quick Capture**  | Today's day line in the menu bar, editable in place; Quick Capture adds a task, reminder or event from any app with a global shortcut. |
 | **Meetings**                  | An Up Next card, optional alerts before meetings, and meeting notes from Granola through its MCP server.                               |
