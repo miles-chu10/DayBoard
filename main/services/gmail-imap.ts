@@ -45,6 +45,8 @@ const SMTP_HOST = "smtp.gmail.com";
 const IDLE_LOGOUT_MS = 60_000;
 const SNIPPET_BYTES = 3000;
 const BODY_BYTES = 512 * 1024;
+const RELATED_THREAD_LIMIT = 3;
+const THREAD_FETCH_BATCH = 200;
 
 /** Gmail said no to the saved password; cleared when a new one is saved. */
 let rejected = false;
@@ -245,7 +247,7 @@ export async function disconnectGmail(): Promise<void> {
 
 // ── Reading ─────────────────────────────────────────────────────────────
 
-async function searchUids(client: ImapFlow, query: object, max: number): Promise<number[]> {
+async function searchUids(client: ImapFlow, query: object, max?: number): Promise<number[]> {
   const uids = (await client.search(query, { uid: true })) || [];
   return uids.sort((a, b) => b - a).slice(0, max);
 }
@@ -331,6 +333,41 @@ async function listMessages(query: string, max: number): Promise<MailItem[]> {
   });
 }
 
+function listRecentThreads(query: string): Promise<MailItem[]> {
+  return withGmail("read", async ({ client }) => {
+    const uids = await searchUids(client, { gmraw: query });
+    const threads = new Map<string, FetchMessageObject>();
+    // UIDs reflect mailbox insertion order, so compare message dates across batches.
+    for (let offset = 0; offset < uids.length; offset += THREAD_FETCH_BATCH) {
+      for await (const message of client.fetch(
+        uids.slice(offset, offset + THREAD_FETCH_BATCH).join(","),
+        { uid: true, threadId: true, internalDate: true },
+        { uid: true },
+      )) {
+        if (!message.emailId) continue;
+        const threadId = message.threadId || message.emailId;
+        const previous = threads.get(threadId);
+        if (!previous || internalTime(message) > internalTime(previous))
+          threads.set(threadId, message);
+      }
+    }
+    const recent = [...threads.values()]
+      .sort((a, b) => internalTime(b) - internalTime(a))
+      .slice(0, RELATED_THREAD_LIMIT)
+      .map((message) => message.uid);
+    if (!recent.length) return [];
+    const items: MailItem[] = [];
+    for await (const message of client.fetch(
+      recent.join(","),
+      { uid: true, threadId: true, internalDate: true, envelope: true, flags: true },
+      { uid: true },
+    )) {
+      if (message.emailId) items.push(mailItem(message, message.emailId));
+    }
+    return items.sort((a, b) => b.date.localeCompare(a.date));
+  });
+}
+
 export function listInbox(max: number): Promise<MailItem[]> {
   return listMessages("in:inbox", max);
 }
@@ -349,7 +386,11 @@ export function getMessage(id: string): Promise<MailItem> {
 }
 
 /** Recent mail involving any of the given people, or mentioning the keywords when there are none. */
-export function searchRelatedMail(emails: string[], keywords: string): Promise<MailItem[]> {
+export function searchRelatedMail(
+  emails: string[],
+  keywords: string,
+  distinctThreads = false,
+): Promise<MailItem[]> {
   const people = emails
     .map((email) => email.replace(/["()\s]/g, ""))
     .filter((email) => email.includes("@"));
@@ -359,7 +400,8 @@ export function searchRelatedMail(emails: string[], keywords: string): Promise<M
     : terms
       ? `"${terms}" newer_than:60d`
       : "";
-  return query ? listMessages(query, 8) : Promise.resolve([]);
+  if (!query) return Promise.resolve([]);
+  return distinctThreads ? listRecentThreads(query) : listMessages(query, 8);
 }
 
 async function streamText(content: NodeJS.ReadableStream): Promise<string> {

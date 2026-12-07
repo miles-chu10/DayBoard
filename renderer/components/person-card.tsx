@@ -47,7 +47,11 @@ function PersonDetails({ email, name }: { email: string; name: string | null }) 
   const related = useQuery({
     queryKey: ["mail-person", email],
     queryFn: () =>
-      invoke<SourceResult<MailItem>>("mail:related", { emails: [email], keywords: "" }),
+      invoke<SourceResult<MailItem>>("mail:related", {
+        emails: [email],
+        keywords: "",
+        distinctThreads: true,
+      }),
     enabled: mailOn,
     staleTime: 5 * 60_000,
   });

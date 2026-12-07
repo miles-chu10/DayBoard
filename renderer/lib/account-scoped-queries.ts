@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/query-core";
 const ACCOUNT_SCOPED_KEYS = [
   ["meetings"],
   ["mail-body"],
+  ["mail-person"],
   ["mail-related"],
   ["mail-subscriptions"],
   ["item-lists"],
