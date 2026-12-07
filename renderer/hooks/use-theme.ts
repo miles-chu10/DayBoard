@@ -78,4 +78,3 @@ export function useTheme(): boolean {
   }, [isDark]);
   return isDark;
 }
-export default useTheme;
