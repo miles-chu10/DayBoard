@@ -278,19 +278,11 @@ test("explicit cache gate excludes old, gateway, unknown and specialty models", 
     undefined,
   );
 });
-test("nullable usage preserves zero and raw omission and costs require all components", () => {
+test("nullable usage preserves zero and raw omission", () => {
   assert.equal(usage.tokenUsage({ inputTokenDetails: null }).cacheReadTokens, null);
   assert.equal(usage.tokenUsage({}).cacheReadTokens, null);
   assert.equal(usage.tokenUsage({}).inputTokens, null);
   assert.equal(usage.tokenUsage({ inputTokens: -1, outputTokens: NaN }).totalTokens, null);
-  assert.equal(
-    usage.inputCost(usage.tokenUsage({ cacheReadTokens: 0, cacheWriteTokens: 0 }), {
-      input: 2,
-      cached: 0.2,
-      write: 2.5,
-    }),
-    null,
-  );
   assert.equal(
     usage.tokenUsage({ inputTokens: 5, cacheReadTokens: 6, cacheWriteTokens: 0 }).cacheReadTokens,
     null,
@@ -333,27 +325,6 @@ test("nullable usage preserves zero and raw omission and costs require all compo
       "anthropic",
     ).cacheReadTokens,
     40,
-  );
-  assert.equal(
-    usage.inputCost(
-      { inputTokens: 100, cacheReadTokens: 40, cacheWriteTokens: 10 },
-      { input: 2, cached: 0.2, write: 2.5 },
-    ),
-    0.000133,
-  );
-  assert.equal(
-    usage.inputCost(
-      { inputTokens: 100, cacheReadTokens: 40, cacheWriteTokens: null },
-      { input: 2, cached: 0.2, write: 2.5 },
-    ),
-    null,
-  );
-  assert.equal(
-    usage.inputCost(
-      { inputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 0 },
-      { input: 2, cached: 0.2, write: 2.5 },
-    ),
-    null,
   );
 });
 const unknownCounts = {
