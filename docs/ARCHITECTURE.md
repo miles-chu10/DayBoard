@@ -31,7 +31,9 @@ MCP servers, such as Google Drive.
   It pairs open items only when the normalized title and due date match uniquely in both
   directions; ambiguous items are neither paired nor copied automatically. It skips recurring
   reminders and plans at most 20 copies per run, within the 200-open-item read cap per destination
-  list. No new copies are made if either provider read is truncated.
+  list. No new copies are made if either provider read is truncated. Reopens use available slots
+  before copies. If the destination has no room, the planner defers the reopen and preserves
+  both snapshots so a later run can still detect the source edit.
 - For existing pairs the planner compares completion, title, and due-date snapshots per side.
   Conflicts are resolved per field in favor of Reminders. Sync copies notes only on creation,
   omits notes from updates, and never propagates deletes. When moving an existing reminder to a
