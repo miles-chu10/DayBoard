@@ -19,6 +19,11 @@ Standalone macOS Electron app (GPL-3.0-only): Google Tasks, Gmail, Google Calend
 
 Path aliases (`electron.vite.config.ts`, `tsconfig.*.json`): `@main/*` → `main/*`, `@renderer/*` → `renderer/*`, `@shared/*` → `shared/*`.
 
+Optional list sync runs in `main/handlers/list-sync.ts` (background loop and **Sync Now**).
+`main/services/list-sync-plan.ts` computes changes, and `main/services/list-sync-store.ts` saves
+pair state by Google account in `userData/list-sync.json`. See
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#reminders-and-google-tasks-list-sync).
+
 ## Commands
 
 Run from the repo root. The shell may export `NODE_ENV=production`, which makes npm skip devDependencies: install with `npm install --include=dev`.

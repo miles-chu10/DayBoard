@@ -19,6 +19,7 @@ System_Boundary(dayboard, "DayBoard desktop · macOS") {
   Container_Boundary(main, "Electron main process · main/index.ts") {
     Component(handlers, "IPC platform & handlers", "main/platform/ and main/handlers/", "Validate requests, dispatch actions, stream results and broadcast changes")
     Component(sources, "Productivity services", "main/services/", "Tasks, calendar merge, Reminders, mail, agenda and capture")
+    Component(listSync, "Optional list sync", "main/handlers/list-sync.ts", "Syncs one Reminders list and one Google Tasks list in the background or on demand")
     Component(assistant, "AI & MCP client", "main/services/ai/ and meeting-notes/", "Run the optional assistant and call configured MCP tools")
     Component(mcpServer, "Local MCP server", "main/services/mcp-http-server.ts", "Expose DayBoard tools on the loopback interface")
   }
@@ -30,6 +31,8 @@ Rel_D(user, renderer, "Uses")
 Rel_R(renderer, preload, "Calls and subscribes", "window.dayboard")
 Rel_D(preload, handlers, "Bridges calls, events and streams", "Electron IPC")
 Rel_D(handlers, sources, "Reads and updates")
+Rel_D(handlers, listSync, "Gets status and runs sync on demand")
+Rel_D(listSync, sources, "Reads and updates selected lists")
 Rel_D(handlers, assistant, "Runs and streams AI; requests notes")
 Rel_D(mcpClients, mcpServer, "Calls DayBoard tools", "Loopback HTTP")
 Rel_D(assistant, mcpServer, "Calls built-in tools when enabled", "Loopback HTTP")
@@ -41,6 +44,7 @@ Rel_D(helper, eventkit, "Reads and writes", "EventKit")
 Rel_D(assistant, models, "Runs completions", "HTTPS or local CLI")
 Rel_D(assistant, granola, "Calls tools, including meeting lookup", "MCP")
 Rel_D(sources, profile, "Reads and writes")
+Rel_D(listSync, profile, "Stores pair state", "list-sync.json")
 Rel_D(profile, keychain, "Credentials protected via safeStorage")
 
 @enduml
