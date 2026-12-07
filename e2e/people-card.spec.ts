@@ -87,17 +87,14 @@ for (const input of ["click", "Enter"] as const) {
       await page.getByRole("button", { name: "Open email from Priya Shah" }).click();
       const detail = page.getByRole("dialog", { name: "Launch announcement — final copy?" });
       const sender = detail.getByRole("button", { name: "Priya Shah", exact: true });
+      await page.mouse.move(0, 0);
       await expect(sender).toBeVisible();
+      await expect(detail.getByText("Hi Alex,", { exact: false })).toBeVisible();
       const now = new Date();
       await page.clock.install({ time: now });
       await page.clock.pauseAt(new Date(now.getTime() + 1_000));
-      const box = (await sender.boundingBox())!;
-      const x = box.x + box.width / 2;
-      const y = box.y + box.height / 2;
-      if (input === "Enter") await sender.focus();
-      const activate = () =>
-        input === "click" ? page.mouse.click(x, y) : page.keyboard.press(input);
-      await page.mouse.move(x, y);
+      const activate = () => (input === "click" ? sender.click() : sender.press(input));
+      await sender.hover();
       await expect(sender).toHaveAttribute("aria-expanded", "false");
       await activate();
       await expect(sender).toHaveAttribute("aria-expanded", "true");
