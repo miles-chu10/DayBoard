@@ -268,6 +268,11 @@ const stubs = {
   "../services/apple-reminders.js": `
     const w = () => globalThis.__listSync;
     export const getRemindersAccess = async () => "full-access";
+    export const getReminderInList = async (ref, listId, identity) => {
+      const item = w().reminders.find(r => r.ref === ref && r.listId === listId && r.identity === identity);
+      if (!item) throw new Error("Missing reminder");
+      return {...item};
+    };
     export const listReminderLists = async () => [{ id: "R", title: "Reminders" }];
     export const listRemindersInList = async (listId, since) => {
       if (w().readReminders) return w().readReminders(listId, since);
@@ -306,6 +311,11 @@ const stubs = {
       if (w().readTasks) return w().readTasks(listId, since);
       const items = w().tasks.filter(t => t.listId === listId).map(t => ({...t}));
       return { items, complete: w().tasksComplete, openCount: items.filter(t => !t.completed).length };
+    };
+    export const getTaskInList = async (listId, id) => {
+      const item = w().tasks.find(t => t.id === id && t.listId === listId);
+      if (!item) throw new Error("Missing task");
+      return {...item};
     };
     export const createTask = async (input) => {
       const id = "g" + w().nextId++;
@@ -1026,7 +1036,10 @@ for (const destination of ["Google Tasks", "Reminders"]) {
       if (openCount === 200) {
         assert.match(result.message, /reopen/i);
         assert.ok(result.message.includes(destination));
-        assert.deepEqual(world.syncState.pairs, before);
+        assert.deepEqual(
+          world.syncState.pairs.map(({ deferredReopen: _deferredReopen, ...pair }) => pair),
+          before,
+        );
         assert.deepEqual(world.links, linksBefore);
         assert.deepEqual(writesOnly(), []);
         const repeated = await engine.runListSync();
@@ -1049,6 +1062,83 @@ for (const destination of ["Google Tasks", "Reminders"]) {
       }
     });
   }
+}
+
+for (const destination of ["tasks", "reminders"]) {
+  test(`engine: deferred reopen into ${destination} survives restart and the completion cutoff`, async (t) => {
+    resetWorld();
+    const now = Date.UTC(2026, 11, 6);
+    t.mock.method(Date, "now", () => now);
+    const done = {
+      completed: true,
+      completedAt: new Date(now - 14 * 86400000 + 60000).toISOString(),
+    };
+    const taskItem = task("linked", done);
+    const reminderItem = reminder("linked", done);
+    world.tasks.push(taskItem);
+    world.reminders.push(reminderItem);
+    world.syncState.pairs.push(pairOf(taskItem, reminderItem));
+    world.links.push(link(taskKey(taskItem), rKey(reminderItem)));
+    const toTasks = destination === "tasks";
+    const source = toTasks ? reminderItem : taskItem;
+    const target = toTasks ? taskItem : reminderItem;
+    const items = toTasks ? world.tasks : world.reminders;
+    const fixture = toTasks ? task : reminder;
+    const key = toTasks ? taskKey : rKey;
+    for (let i = 0; i < 200; i++) {
+      const item = fixture(`filler-${i}`);
+      items.push(item);
+      world.syncState.retired.push(key(item));
+    }
+    const page = (all, since) => ({
+      items: all
+        .filter((item) => !item.completed || Date.parse(item.completedAt) >= since.getTime())
+        .map((item) => ({ ...item })),
+      complete: true,
+      openCount: all.filter((item) => !item.completed).length,
+    });
+    world.readTasks = (_, since) => page(world.tasks, since);
+    world.readReminders = (_, since) => page(world.reminders, since);
+    source.completed = false;
+    assert.match((await engine.runListSync()).message, /waiting to reopen/);
+    world.syncState = normalizeListSyncState(JSON.parse(JSON.stringify(world.syncState)));
+    Date.now.mock.mockImplementation(() => now + 120000);
+    items.pop();
+    const restarted = await loadTs("main/handlers/list-sync.ts", [stubPlugin]);
+
+    const originalLink = world.links.pop();
+    assert.equal((await restarted.runListSync()).message, "");
+    assert.equal(target.completed, true);
+    assert.deepEqual(writesOnly(), []);
+    world.links.push(originalLink);
+
+    const listId = target.listId;
+    target.listId = "outside";
+    assert.match((await restarted.runListSync()).message, /could not find its original pair/);
+    assert.deepEqual(writesOnly(), []);
+    target.listId = listId;
+
+    source.completed = true;
+    source.completedAt = new Date(Date.now()).toISOString();
+    assert.equal((await restarted.runListSync()).message, "");
+    assert.equal(target.completed, true);
+    assert.deepEqual(writesOnly(), []);
+    assert.equal(world.syncState.pairs[0].deferredReopen, undefined);
+
+    // Defer once more with the original target visible, then prove the successful retry after expiry.
+    Date.now.mock.mockImplementation(() => now);
+    items.push(fixture("filler-199"));
+    source.completed = false;
+    assert.match((await restarted.runListSync()).message, /waiting to reopen/);
+    Date.now.mock.mockImplementation(() => now + 120000);
+    items.pop();
+    assert.equal((await restarted.runListSync()).message, "");
+    assert.equal(target.completed, false);
+    assert.equal(items.filter((item) => !item.completed).length, 200);
+    await restarted.runListSync();
+    assert.equal(writesOnly().length, 1);
+    assert.equal(world.links.length, 1);
+  });
 }
 
 test("a planned completion does not create room for an immediate reopen", () => {

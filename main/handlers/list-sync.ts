@@ -9,6 +9,7 @@ import { getAgendaState, setAgendaDuplicateLink } from "../services/agenda-store
 import {
   createReminderItem,
   getRemindersAccess,
+  getReminderInList,
   listReminderLists,
   listRemindersInList,
   setReminderCompleted,
@@ -18,6 +19,7 @@ import { isDemoMode } from "../services/demo-data.js";
 import {
   GoogleApiError,
   createTask,
+  getTaskInList,
   listTasksInList,
   setTaskCompleted,
   updateTask,
@@ -25,6 +27,7 @@ import {
 import { GoogleAuthError, getGoogleStatus } from "../services/google-auth.js";
 import {
   OPEN_ITEMS_PER_LIST_CAP,
+  canSyncPair,
   planListSync,
   rekeyPairs,
   syncedPair,
@@ -199,10 +202,14 @@ async function apply(
         if (Object.keys(applied).length) {
           // Remember acknowledged fields so a retry cannot treat its own earlier write as a user edit.
           await replacePair(scope, action.pair, {
+            ...action.pair,
             taskKey: action.pair.taskKey,
             reminderKey: reminderAgendaKey(reminder),
             task: { ...action.pair.task, ...applied },
             reminder: { ...action.pair.reminder, ...applied },
+            ...(action.pair.deferredReopen
+              ? { deferredReopen: { ...action.pair.deferredReopen, reminderRef: reminder.ref } }
+              : {}),
           });
         }
         throw error;
@@ -260,6 +267,7 @@ async function syncOnce(): Promise<ListSyncStatus> {
   if (scope === "local" || epoch !== accountEpoch)
     return setStatus({ state: "waiting", message: "Sign in with Google to sync.", pairs: 0 });
   const since = new Date(Date.now() - COMPLETED_WINDOW_MS);
+  const reminderListId = config.reminderListId;
   const reminderLists = await listReminderLists();
   if (!reminderLists.some((list) => list.id === config.reminderListId))
     return setStatus({
@@ -280,7 +288,7 @@ async function syncOnce(): Promise<ListSyncStatus> {
     throw error;
   }
   const reminderResult = await listRemindersInList(config.reminderListId, since);
-  const reminders = reminderResult.items;
+  const reminders = [...reminderResult.items];
   // Move Agenda links and sync pairs off transport refs first, as the Reminders list view does.
   await reconcileReminderAgendaState(reminders, [], scope);
   if (rekeyPairs(await readListSyncState(scope), reminders))
@@ -288,15 +296,6 @@ async function syncOnce(): Promise<ListSyncStatus> {
 
   const [state, agenda] = await Promise.all([readListSyncState(scope), getAgendaState(scope)]);
   const capped = !taskResult.complete || !reminderResult.complete;
-  const actions = planListSync({
-    tasks: taskResult.items,
-    reminders,
-    state,
-    links: agenda.duplicateLinks,
-    maxCopies: capped ? 0 : undefined,
-    taskRoom: OPEN_ITEMS_PER_LIST_CAP - taskResult.openCount,
-    reminderRoom: OPEN_ITEMS_PER_LIST_CAP - reminders.filter((item) => !item.completed).length,
-  });
 
   const changed = { tasks: false, reminders: false, agenda: false };
   const failures: string[] = [];
@@ -313,14 +312,84 @@ async function syncOnce(): Promise<ListSyncStatus> {
     if (settingsChanged || epoch !== accountEpoch || currentScope !== scope) throw staleContext;
   }
 
-  for (const action of actions) {
-    if (action.kind === "deferReopen") {
-      deferredReopens[action.destination] += 1;
+  // Recover only previously deferred pairs so ordinary sync keeps its bounded history reads.
+  const tasks = [...taskResult.items];
+  const taskPrefix = `task:${config.taskListId}:`;
+  for (const pair of state.pairs) {
+    const pending = pair.deferredReopen;
+    if (
+      !pending ||
+      pending.reminderListId !== config.reminderListId ||
+      !pair.taskKey.startsWith(taskPrefix)
+    )
       continue;
-    }
+    if (!canSyncPair(agenda.duplicateLinks, pair)) continue;
     try {
+      if (!tasks.some((item) => taskKey(item) === pair.taskKey)) {
+        await checkContext();
+        const task = await getTaskInList(config.taskListId, pair.taskKey.slice(taskPrefix.length));
+        tasks.push(task);
+      }
+      if (!reminders.some((item) => reminderAgendaKey(item) === pair.reminderKey)) {
+        await checkContext();
+        const reminder = await getReminderInList(
+          pending.reminderRef,
+          config.reminderListId,
+          pair.reminderKey.slice("reminder:".length),
+        );
+        reminders.push(reminder);
+      }
+    } catch (error) {
+      if (error === staleContext) break;
+      logger.warn("list-sync", "Could not resolve a deferred reopen", error);
+      failures.push("A deferred reopen could not find its original pair in the selected lists.");
+    }
+  }
+
+  const actions = planListSync({
+    tasks,
+    reminders,
+    state,
+    links: agenda.duplicateLinks,
+    maxCopies: capped ? 0 : undefined,
+    taskRoom:
+      OPEN_ITEMS_PER_LIST_CAP -
+      taskResult.openCount -
+      tasks.slice(taskResult.items.length).filter((item) => !item.completed).length,
+    reminderRoom: OPEN_ITEMS_PER_LIST_CAP - reminders.filter((item) => !item.completed).length,
+  });
+
+  for (const action of actions) {
+    try {
+      if (action.kind === "deferReopen") {
+        await checkContext();
+        const pending = action.pair.deferredReopen;
+        if (
+          pending?.reminderRef !== action.reminder.ref ||
+          pending?.reminderListId !== reminderListId
+        ) {
+          await trackPendingWrite(() =>
+            replacePair(scope, action.pair, {
+              ...action.pair,
+              deferredReopen: {
+                reminderRef: action.reminder.ref,
+                reminderListId,
+              },
+            }),
+          );
+        }
+        deferredReopens[action.destination] += 1;
+        continue;
+      }
       const result = await trackPendingWrite(async () => {
         await checkContext();
+        if (
+          action.kind === "update" &&
+          action.pair.deferredReopen &&
+          !canSyncPair((await getAgendaState(scope)).duplicateLinks, action.pair)
+        ) {
+          return { tasks: false, reminders: false, agenda: false };
+        }
         return apply(action, scope, config, checkContext);
       });
       changed.tasks ||= result.tasks;

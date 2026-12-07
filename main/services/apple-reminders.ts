@@ -235,6 +235,24 @@ export async function getReminder(ref: string): Promise<void> {
   await reminders.getReminder({ value: ref });
 }
 
+/** Resolves a previously observed sync ref without matching by title or searching other lists. */
+export async function getReminderInList(
+  ref: string,
+  listId: string,
+  identity: string,
+): Promise<ReminderItem> {
+  const reminder = await reminders.getReminder({ value: ref });
+  if (
+    reminder.calendarId !== listId ||
+    (identity !== reminder.ref.value && identity !== stableIdentity(reminder)) ||
+    reminder.recurrenceRules.length
+  ) {
+    throw new Error("The original reminder could not be verified in the selected list.");
+  }
+  rememberIdentity(reminder.ref.value, identity);
+  return toItem(reminder, new Map(), identity);
+}
+
 function createNativeReminder(input: CreateReminderInput): Promise<NativeReminder> {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return reminders.createReminder({
