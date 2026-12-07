@@ -107,7 +107,8 @@ on once both selections are correct.
 DayBoard adopts existing links, including those with recently completed items, and pairs open
 items that match uniquely by title and due date. If there are multiple possible matches, link the
 items manually; DayBoard won't pair or copy them automatically. Other eligible open items can be
-copied across, up to 200 open items per destination list.
+copied across, up to 200 open items per destination list. In builds with the reopen-capacity
+fix, reopening a paired item also waits if the destination list is full.
 
 Paired items appear once in Agenda, Home, and the menu bar. Completion and reopening sync both
 ways, as do title and due-date edits on open items. If the same field changes on both sides before
