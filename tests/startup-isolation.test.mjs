@@ -70,7 +70,7 @@ for (const mode of ["compiled test", "compiled QA", "runtime demo"]) {
       ],
       [
         "./system-panels/panel-window.js",
-        `export const isPanelWindow = () => false; export const showPanel = async () => { globalThis.__calls.push("panel"); };`,
+        `export const showPanel = async () => { globalThis.__calls.push("panel"); };`,
       ],
       [
         "./services/mcp-http-server.js",
