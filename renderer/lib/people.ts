@@ -68,11 +68,19 @@ function eventTime(event: CalendarEventItem, edge: "start" | "end"): number {
   return new Date(value).getTime();
 }
 
+function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function namesPerson(todo: Todo, email: string, fullName: string | null): boolean {
   const text = `${todo.title}\n${todo.notes ?? ""}`.toLowerCase();
-  if (text.includes(email)) return true;
+  const address = new RegExp(
+    String.raw`(^|[^\p{L}\p{M}\p{N}.!#$%&'*+/=?^_\x60{|}~@-])${escapeRegex(email)}(?![\p{L}\p{M}\p{N}@-]|\.[\p{L}\p{M}\p{N}-])`,
+    "u",
+  );
+  if (address.test(text)) return true;
   if (!fullName) return false;
-  const escaped = fullName.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escaped = escapeRegex(fullName.toLowerCase());
   return new RegExp(`(^|[^\\p{L}])${escaped}($|[^\\p{L}])`, "u").test(text);
 }
 

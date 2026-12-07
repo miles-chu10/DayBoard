@@ -186,3 +186,27 @@ test("open to-dos match the full name or address, never a lone first name", () =
     ["Reply to priya@example.com"],
   );
 });
+
+test("to-do email matches use whole addresses, including next to punctuation", () => {
+  const cases = [
+    [todo("Email joann@example.com"), false],
+    [todo("Email ann@example.com.org"), false],
+    [todo("Email ann@example.company"), false],
+    [todo("Email team+ann@example.com"), false],
+    [todo("Email ann@example.com"), true],
+    [todo("CC <ANN@EXAMPLE.COM>,"), true],
+    [todo("Follow up", false, "(ann@example.com)"), true],
+    [todo("Email ann@example.com."), true],
+  ] as const;
+  for (const [item, matches] of cases) {
+    const { todos } = summarizePerson({
+      email: "ann@example.com",
+      name: null,
+      now: NOW,
+      events: [],
+      mail: [],
+      todos: [item],
+    });
+    assert.deepEqual(todos, matches ? [item] : [], item.title);
+  }
+});
