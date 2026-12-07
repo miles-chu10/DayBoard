@@ -50,6 +50,7 @@ export type SyncAction =
   | { kind: "adopt"; task: TaskItem; reminder: ReminderItem }
   | { kind: "copyToTasks"; reminder: ReminderItem }
   | { kind: "copyToReminders"; task: TaskItem }
+  | { kind: "deferReopen"; destination: "tasks" | "reminders" }
   | {
       kind: "update";
       pair: SyncPair;
@@ -218,6 +219,8 @@ export function planListSync(input: {
       .map((reminder) => [reminderAgendaKey(reminder), reminder]),
   );
   const handled = new Set<string>(input.state.retired);
+  let taskRoom = input.taskRoom ?? Infinity;
+  let reminderRoom = input.reminderRoom ?? Infinity;
 
   for (const pair of input.state.pairs) {
     handled.add(pair.taskKey);
@@ -237,6 +240,16 @@ export function planListSync(input: {
     }
     if (!task || !reminder) continue;
     const update = planPairUpdate(pair, task, reminder);
+    // Reopens and copies share the slots from this read. Planned completions may fail.
+    const reopenTask = update?.taskWrite.completed === false;
+    const reopenReminder = update?.reminderWrite.completed === false;
+    if ((reopenTask && taskRoom <= 0) || (reopenReminder && reminderRoom <= 0)) {
+      actions.push({ kind: "deferReopen", destination: reopenTask ? "tasks" : "reminders" });
+      // Keep both snapshots so the next run can still recognize the source edit.
+      continue;
+    }
+    if (reopenTask) taskRoom -= 1;
+    if (reopenReminder) reminderRoom -= 1;
     if (update || pair.pendingLink) {
       actions.push({
         kind: "update",
@@ -291,8 +304,6 @@ export function planListSync(input: {
   }
 
   let copies = input.maxCopies ?? MAX_COPIES_PER_RUN;
-  let taskRoom = input.taskRoom ?? Infinity;
-  let reminderRoom = input.reminderRoom ?? Infinity;
   for (const [rKey, reminder] of openReminders) {
     if (handled.has(rKey) || copies <= 0 || taskRoom <= 0) continue;
     copies -= 1;

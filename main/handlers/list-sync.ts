@@ -89,7 +89,7 @@ async function replacePair(scope: string, previous: SyncPair, next: SyncPair): P
 
 /** Applies one planned action. Returns whether it changed Google Tasks, Reminders or the Agenda. */
 async function apply(
-  action: SyncAction,
+  action: Exclude<SyncAction, { kind: "deferReopen" }>,
   scope: string,
   config: { taskListId: string; reminderListId: string },
   checkContext: () => Promise<void>,
@@ -294,12 +294,13 @@ async function syncOnce(): Promise<ListSyncStatus> {
     state,
     links: agenda.duplicateLinks,
     maxCopies: capped ? 0 : undefined,
-    taskRoom: OPEN_ITEMS_PER_LIST_CAP - taskResult.items.filter((item) => !item.completed).length,
+    taskRoom: OPEN_ITEMS_PER_LIST_CAP - taskResult.openCount,
     reminderRoom: OPEN_ITEMS_PER_LIST_CAP - reminders.filter((item) => !item.completed).length,
   });
 
   const changed = { tasks: false, reminders: false, agenda: false };
   const failures: string[] = [];
+  const deferredReopens = { tasks: 0, reminders: 0 };
   let settingsChanged = false;
   const staleContext = new Error("List sync context changed");
   async function checkContext(): Promise<void> {
@@ -313,6 +314,10 @@ async function syncOnce(): Promise<ListSyncStatus> {
   }
 
   for (const action of actions) {
+    if (action.kind === "deferReopen") {
+      deferredReopens[action.destination] += 1;
+      continue;
+    }
     try {
       const result = await trackPendingWrite(async () => {
         await checkContext();
@@ -349,13 +354,29 @@ async function syncOnce(): Promise<ListSyncStatus> {
       pairs: 0,
     });
   const pairs = (await readListSyncState(scope)).pairs.length;
+  const messages: string[] = [];
+  if (failures.length) {
+    messages.push(
+      `${failures.length} ${failures.length === 1 ? "item" : "items"} didn't sync: ${failures[0]}`,
+    );
+  } else if (capped) {
+    messages.push(
+      "New items weren't copied because a selected list is too long to check for duplicates.",
+    );
+  }
+  for (const [count, name] of [
+    [deferredReopens.tasks, "Google Tasks"],
+    [deferredReopens.reminders, "Reminders"],
+  ] as const) {
+    if (count > 0) {
+      messages.push(
+        `${count} ${count === 1 ? "item is" : "items are"} waiting to reopen. Free space in the selected ${name} list.`,
+      );
+    }
+  }
   return setStatus({
     state: failures.length ? "error" : "ok",
-    message: failures.length
-      ? `${failures.length} ${failures.length === 1 ? "item" : "items"} didn't sync: ${failures[0]}`
-      : capped
-        ? "New items weren't copied because a selected list is too long to check for duplicates."
-        : "",
+    message: messages.join(" "),
     pairs,
     lastRunAt: new Date().toISOString(),
   });

@@ -41,7 +41,7 @@ Markdown notes.
 | **Agenda**                    | Today or the next 7 days of tasks, reminders, and events, with overdue items, search, source filters, and a daily brief.               |
 | **Calendar**                  | Google Calendar and iCloud Calendars in week and month views, with editing for titles, descriptions, times, and locations.             |
 | **Tasks & Reminders**         | Create, complete, edit and delete items in either source. Link duplicates or turn on two-way sync for one list from each source.       |
-| **Inbox & Subscriptions**     | Triage, compose and send with an undo window, snooze, follow-up reminders and newsletter management.                                   |
+| **Inbox & Subscriptions**     | Triage, compose and send with Undo, snooze in your own words, set follow-up reminders, and manage newsletters.                         |
 | **Assistant beside any page** | Open with ⌥⌘J for help with the current item; ⌥⌘K opens a calendar peek in the same pane. Search and continue saved conversations.     |
 | **Menu bar & Quick Capture**  | Today's day line in the menu bar, editable in place; Quick Capture adds a task, reminder or event from any app with a global shortcut. |
 | **Meetings**                  | An Up Next card, optional alerts before meetings, and meeting notes from Granola through its MCP server.                               |
@@ -149,6 +149,13 @@ DayBoard's recorded requests and tokens; it does not show your provider's subscr
 DayBoard also includes an optional local **MCP server** so compatible clients can use its sources
 while the app runs. Enable it in **Settings → MCP Servers**. It is off by default, requires an access
 key, and stays read-only unless you explicitly enable changes.
+
+In DayBoard 1.3.20, you can also use your own MCP servers, such as a Google Drive server, in daily
+briefings and meeting prep. In **Settings → MCP Servers**, enable your custom server and turn on
+**Use MCP tools in briefings and meeting prep**. The switch starts off and stays off in demo mode.
+These runs can only call tools the server marks read-only. API providers, Claude Code, and Codex
+support the tools; the Antigravity (Gemini) and Grok Build CLIs do not. Quick Capture, reply drafts,
+and triage are unchanged.
 
 ## Screenshots
 

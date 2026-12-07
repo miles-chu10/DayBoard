@@ -3,7 +3,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import worker, { isAutomated, startFeedbackCheck } from "../support-mail-worker/worker.js";
+import worker, {
+  FeedbackCooldown,
+  isAutomated,
+  startFeedbackCheck,
+} from "../support-mail-worker/worker.js";
 
 const root = join(import.meta.dirname, "..");
 
@@ -34,11 +38,61 @@ function fakeMessage(headers = {}, from = "user@example.com") {
   };
 }
 
-const env = {
-  FORWARD_TO: "inbox@example.com",
-  FEEDBACK_TASK_ID: "trig_test",
-  FEEDBACK_TASK_TOKEN: "token-value",
-};
+function fakeCooldown(env, { getError, fetchImpl } = {}) {
+  const values = new Map();
+  let alarm = null;
+  const instance = new FeedbackCooldown(
+    {
+      storage: {
+        async get(key) {
+          return values.get(key);
+        },
+        async put(key, value) {
+          values.set(key, value);
+        },
+        async getAlarm() {
+          return alarm;
+        },
+        async setAlarm(time) {
+          alarm = time;
+        },
+        async deleteAlarm() {
+          alarm = null;
+        },
+      },
+    },
+    env,
+  );
+  return {
+    idFromName: () => "feedback-task",
+    get() {
+      if (getError) throw getError;
+      return {
+        fetch: (url, init) =>
+          fetchImpl ? fetchImpl(url, init) : instance.fetch(new Request(url, init)),
+      };
+    },
+    getAlarm: () => alarm,
+    async runAlarm() {
+      if (alarm === null) throw new Error("No alarm is scheduled");
+      alarm = null;
+      await instance.alarm();
+    },
+  };
+}
+
+function makeEnv(overrides = {}) {
+  const env = {
+    FORWARD_TO: "inbox@example.com",
+    FEEDBACK_TASK_ID: "trig_test",
+    FEEDBACK_TASK_TOKEN: "token-value",
+    ...overrides,
+  };
+  if (!Object.hasOwn(overrides, "FEEDBACK_COOLDOWN")) {
+    env.FEEDBACK_COOLDOWN = fakeCooldown(env);
+  }
+  return env;
+}
 
 async function withFetch(impl, run) {
   const original = globalThis.fetch;
@@ -53,6 +107,7 @@ async function withFetch(impl, run) {
 test("forwards first, then starts the feedback task once with no text", async () => {
   const message = fakeMessage();
   const requests = [];
+  const env = makeEnv();
   await withFetch(
     async (url, init) => {
       message.calls.push(["fire"]);
@@ -63,6 +118,7 @@ test("forwards first, then starts the feedback task once with no text", async ()
   );
 
   assert.deepEqual(message.calls, [["forward", "inbox@example.com"], ["fire"]]);
+  assert.equal(await env.FEEDBACK_COOLDOWN.getAlarm(), null);
   assert.equal(requests.length, 1);
   const [{ url, init }] = requests;
   assert.equal(url, "https://api.anthropic.com/v1/claude_code/routines/trig_test/fire");
@@ -81,11 +137,11 @@ test("a failed or hung start never throws after the forward", async () => {
     },
   ]) {
     const message = fakeMessage();
-    await withFetch(impl, () => worker.email(message, env));
+    await withFetch(impl, () => worker.email(message, makeEnv()));
     assert.deepEqual(message.calls, [["forward", "inbox@example.com"]]);
   }
   assert.equal(
-    await startFeedbackCheck(env, async () => new Response("", { status: 429 })),
+    await startFeedbackCheck(makeEnv(), async () => new Response("", { status: 429 })),
     "failed",
   );
 });
@@ -100,11 +156,11 @@ test("a refused start logs the API's error type and message, and nothing else", 
       error: { type: "permission_error", message: "No access\r\nto this endpoint" },
     });
     assert.equal(
-      await startFeedbackCheck(env, async () => new Response(refusal, { status: 403 })),
+      await startFeedbackCheck(makeEnv(), async () => new Response(refusal, { status: 403 })),
       "failed",
     );
     assert.equal(
-      await startFeedbackCheck(env, async () => new Response("<html>", { status: 502 })),
+      await startFeedbackCheck(makeEnv(), async () => new Response("<html>", { status: 502 })),
       "failed",
     );
   } finally {
@@ -119,12 +175,13 @@ test("a refused start logs the API's error type and message, and nothing else", 
 test("without the task secrets it still forwards and makes no request", async () => {
   const message = fakeMessage();
   let fired = false;
+  const env = makeEnv({ FEEDBACK_TASK_ID: undefined, FEEDBACK_TASK_TOKEN: undefined });
   await withFetch(
     async () => {
       fired = true;
       return new Response("");
     },
-    () => worker.email(message, { FORWARD_TO: "inbox@example.com" }),
+    () => worker.email(message, env),
   );
   assert.deepEqual(message.calls, [["forward", "inbox@example.com"]]);
   assert.equal(fired, false);
@@ -134,7 +191,7 @@ test("without a forwarding address it bounces instead of dropping the message", 
   const message = fakeMessage();
   await withFetch(
     async () => assert.fail("must not start the task"),
-    () => worker.email(message, { ...env, FORWARD_TO: "" }),
+    () => worker.email(message, makeEnv({ FORWARD_TO: "" })),
   );
   assert.equal(message.calls.length, 1);
   assert.equal(message.calls[0][0], "reject");
@@ -154,7 +211,7 @@ test("bounces, auto-replies and list mail are forwarded but don't start the task
     assert.equal(isAutomated(message), true, message.from);
     await withFetch(
       async () => assert.fail("must not start the task"),
-      () => worker.email(message, env),
+      () => worker.email(message, makeEnv()),
     );
     assert.deepEqual(message.calls, [["forward", "inbox@example.com"]]);
   }
@@ -162,12 +219,157 @@ test("bounces, auto-replies and list mail are forwarded but don't start the task
   assert.equal(isAutomated(fakeMessage()), false);
 });
 
-test("the Worker config keeps the forwarding address and task secrets out of the repo", () => {
+test("ten messages start one task until the five-minute cooldown expires", async (t) => {
+  const now = 1_000_000;
+  t.mock.timers.enable({ apis: ["Date"], now });
+  try {
+    const messages = Array.from({ length: 10 }, () => fakeMessage());
+    const env = makeEnv();
+    const requests = [];
+    await withFetch(
+      async (url, init) => {
+        requests.push({ url, init });
+        return new Response("", { status: 200 });
+      },
+      async () => {
+        for (const message of messages) await worker.email(message, env);
+      },
+    );
+
+    assert.equal(messages.filter((message) => message.calls[0][0] === "forward").length, 10);
+    assert.equal(requests.length, 1);
+    const alarmTime = now + 5 * 60_000;
+    assert.equal(await env.FEEDBACK_COOLDOWN.getAlarm(), alarmTime);
+
+    t.mock.timers.setTime(now + 4 * 60_000 + 59_000);
+    const insideCooldown = fakeMessage();
+    await withFetch(
+      async (url, init) => {
+        requests.push({ url, init });
+        return new Response("", { status: 200 });
+      },
+      () => worker.email(insideCooldown, env),
+    );
+    assert.deepEqual(insideCooldown.calls, [["forward", "inbox@example.com"]]);
+    assert.equal(requests.length, 1);
+    assert.equal(await env.FEEDBACK_COOLDOWN.getAlarm(), alarmTime);
+
+    t.mock.timers.setTime(alarmTime);
+    await withFetch(
+      async (url, init) => {
+        requests.push({ url, init });
+        return new Response("", { status: 200 });
+      },
+      () => env.FEEDBACK_COOLDOWN.runAlarm(),
+    );
+    assert.equal(requests.length, 2);
+    assert.equal(
+      requests[1].url,
+      "https://api.anthropic.com/v1/claude_code/routines/trig_test/fire",
+    );
+    assert.equal(requests[1].init.method, "POST");
+    assert.equal(requests[1].init.body, "{}");
+    assert.equal(await env.FEEDBACK_COOLDOWN.getAlarm(), null);
+
+    t.mock.timers.setTime(alarmTime + 1);
+    const afterCatchUp = fakeMessage();
+    await withFetch(
+      async (url, init) => {
+        requests.push({ url, init });
+        return new Response("", { status: 200 });
+      },
+      () => worker.email(afterCatchUp, env),
+    );
+    assert.deepEqual(afterCatchUp.calls, [["forward", "inbox@example.com"]]);
+    assert.equal(requests.length, 2);
+    assert.equal(await env.FEEDBACK_COOLDOWN.getAlarm(), alarmTime + 5 * 60_000);
+  } finally {
+    t.mock.timers.reset();
+  }
+});
+
+test("a missing cooldown binding still forwards and skips the task", async () => {
+  const message = fakeMessage();
+  let fetched = false;
+  await withFetch(
+    async () => {
+      fetched = true;
+      return new Response("", { status: 200 });
+    },
+    () => worker.email(message, makeEnv({ FEEDBACK_COOLDOWN: undefined })),
+  );
+
+  assert.deepEqual(message.calls, [["forward", "inbox@example.com"]]);
+  assert.equal(fetched, false);
+});
+
+test("cooldown failures still forward and skip the task", async () => {
+  const failures = [
+    { getError: new TypeError("namespace unavailable") },
+    {
+      fetchImpl: async () => {
+        throw new TypeError("stub unavailable");
+      },
+    },
+    { fetchImpl: async () => new Response("", { status: 500 }) },
+  ];
+  let fires = 0;
+
+  for (const failure of failures) {
+    const env = makeEnv();
+    env.FEEDBACK_COOLDOWN = fakeCooldown(env, failure);
+    const message = fakeMessage();
+    await withFetch(
+      async () => {
+        fires++;
+        return new Response("", { status: 200 });
+      },
+      () => worker.email(message, env),
+    );
+    assert.deepEqual(message.calls, [["forward", "inbox@example.com"]]);
+  }
+  assert.equal(fires, 0);
+});
+
+test("automated messages do not consume the cooldown", async () => {
+  const env = makeEnv();
+  const automated = fakeMessage({}, "mailer-daemon@example.com");
+  const human = fakeMessage();
+  let fires = 0;
+  await withFetch(
+    async () => {
+      fires++;
+      human.calls.push(["fire"]);
+      return new Response("", { status: 200 });
+    },
+    async () => {
+      await worker.email(automated, env);
+      await worker.email(human, env);
+    },
+  );
+
+  assert.deepEqual(automated.calls, [["forward", "inbox@example.com"]]);
+  assert.deepEqual(human.calls, [["forward", "inbox@example.com"], ["fire"]]);
+  assert.equal(fires, 1);
+});
+
+test("Worker config declares the feedback cooldown Durable Object", () => {
   const text = readFileSync(join(root, "support-mail-worker", "wrangler.jsonc"), "utf8");
   const config = JSON.parse(text.replace(/^\s*\/\/.*$/gm, "").replace(/,(\s*[}\]])/g, "$1"));
   assert.equal(config.name, "dayboard-support-mail");
   assert.equal(config.main, "worker.js");
   assert.equal(config.vars, undefined);
   assert.equal(config.workers_dev, false);
+  assert.ok(
+    config.durable_objects.bindings.some(
+      ({ name, class_name }) => name === "FEEDBACK_COOLDOWN" && class_name === "FeedbackCooldown",
+    ),
+  );
+  assert.ok(
+    config.migrations.some(({ new_sqlite_classes }) =>
+      new_sqlite_classes?.includes("FeedbackCooldown"),
+    ),
+  );
+  assert.equal(typeof FeedbackCooldown, "function");
   assert.doesNotMatch(text, /@gmail\.com|trig_|sk-ant-/);
 });
