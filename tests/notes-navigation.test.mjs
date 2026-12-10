@@ -11,7 +11,8 @@ globalThis.document = {};
 const stubs = {
   react: `export const useState = (value) => [typeof value === 'function' ? value() : value, () => {}]; export const useEffect = () => {};`,
   "react/jsx-runtime": `export const jsx = (type, props) => ({ type, props }); export const jsxs = jsx; export const Fragment = 'Fragment';`,
-  "@tanstack/react-router": `export const useBlocker = (options) => { globalThis.__notesNavigation.blocker = options; }; export const useRouter = () => ({ history: {} }); export const useNavigate = () => () => {}; export const useSearch = () => ({ note: 'new' });`,
+  "@tanstack/react-router": `export const useBlocker = (options) => { globalThis.__notesNavigation.blocker = options; }; export const useRouter = () => ({ history: {} }); export const useNavigate = () => () => {}; export const useRouterState = ({ select }) => select({ location: { state: {} } }); export const useSearch = () => ({ note: 'new' });`,
+  "@tanstack/react-query": `export const useQueryClient = () => ({});`,
   "@renderer/ui": `export const AlertDialog = 'AlertDialog', Button = 'Button', EmptyState = 'EmptyState', Input = 'Input', Markdown = 'Markdown', ScrollArea = 'ScrollArea', Status = 'Status', Text = 'Text', Textarea = 'Textarea';`,
   "lucide-react": `export const ChevronLeft = 'ChevronLeft', Eye = 'Eye', NotebookPen = 'NotebookPen', PencilLine = 'PencilLine', Plus = 'Plus', Trash2 = 'Trash2';`,
   "../components/history-nav": `export const HistoryNav = 'HistoryNav';`,
@@ -19,6 +20,7 @@ const stubs = {
   "../components/view-actions": `export const WindowActions = 'WindowActions';`,
   "../lib/ipc": `export const errorMessage = String;`,
   "../lib/agent-data": `
+    export const agentKeys = { notes: ["notes"] };
     export const useNotes = () => ({ data: [] });
     export const useNoteActions = () => ({
       save: { mutateAsync: async (note) => {
