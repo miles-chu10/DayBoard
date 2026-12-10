@@ -32,7 +32,7 @@ import { registerNoteDraft } from "../lib/note-drafts";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
-    createdNote?: string;
+    noteDraftKey?: string;
   }
 }
 
@@ -142,7 +142,15 @@ function NotesList({ onOpen }: { onOpen: (id: string | "new") => void }) {
 }
 
 /** Saves a moment after typing stops, on ⌘S, and when the editor closes. */
-function NoteEditor({ note, onBack }: { note: Note | null; onBack: () => void }) {
+function NoteEditor({
+  note,
+  draftKey,
+  onBack,
+}: {
+  note: Note | null;
+  draftKey?: string;
+  onBack: () => void;
+}) {
   const { save, remove } = useNoteActions();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -197,10 +205,10 @@ function NoteEditor({ note, onBack }: { note: Note | null; onBack: () => void })
       to: "/notes",
       search: { note: savedNote.id },
       replace: true,
-      state: { createdNote: savedNote.id },
+      state: { noteDraftKey: draftKey },
       ignoreBlocker: true,
     });
-  }, [autosave, deleting, note, queryClient, recovering, router, savedNote, state]);
+  }, [autosave, deleting, draftKey, note, queryClient, recovering, router, savedNote, state]);
 
   // Best effort for non-router teardown; route navigation is guarded above.
   useEffect(() => {
@@ -356,9 +364,7 @@ export function NotesView() {
   const navigate = useNavigate();
   const notes = useNotes();
   const { note: open } = useSearch({ from: "/notes" });
-  const createdNote = useRouterState({
-    select: (state) => state.location.state.createdNote,
-  });
+  const historyState = useRouterState({ select: (state) => state.location.state });
 
   function openNote(note: string) {
     void navigate({ to: "/notes", search: { note } });
@@ -369,10 +375,18 @@ export function NotesView() {
   }
 
   if (!open) return <NotesList onOpen={openNote} />;
-  if (open === "new") return <NoteEditor key="new" note={null} onBack={close} />;
+  if (open === "new")
+    return (
+      <NoteEditor
+        key={historyState.__TSR_key}
+        draftKey={historyState.__TSR_key}
+        note={null}
+        onBack={close}
+      />
+    );
   const note = notes.data?.find((item) => item.id === open);
   if (note)
-    return <NoteEditor key={createdNote === open ? "new" : note.id} note={note} onBack={close} />;
+    return <NoteEditor key={historyState.noteDraftKey ?? note.id} note={note} onBack={close} />;
   if (notes.isPending || notes.isFetching) return <Status variant="loading">Loading note…</Status>;
   return <NotesList onOpen={openNote} />;
 }
