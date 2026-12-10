@@ -27,6 +27,7 @@ import { isDemoMode } from "./demo-data.js";
 import { isValidMcpBearer } from "./mcp-access-key.js";
 import { stableMcpPort } from "./mcp-port.js";
 import { getSettings } from "./settings-store.js";
+import { inShownLists } from "./list-visibility.js";
 import { MAX_MEMORY_TEXT } from "./agent-memory.js";
 import {
   addMemoryEntry,
@@ -251,6 +252,15 @@ function runWrite<A>(source: SourceId, body: (args: A) => Promise<ToolResult>) {
   );
 }
 
+/** Tools leave out the lists turned off in Settings → Sources, as the app's own views do. */
+async function shown<T extends { listId?: string }>(
+  source: "tasks" | "reminders",
+  load: () => Promise<T[]>,
+): Promise<T[]> {
+  const [items, settings] = await Promise.all([load(), getSettings()]);
+  return inShownLists(items, settings.lists[source]);
+}
+
 function capped<T>(items: T[], label: string) {
   return { total: items.length, [label]: items.slice(0, MAX_LIST) };
 }
@@ -273,22 +283,24 @@ function registerReadOnlyTools(
       {
         title: "List tasks",
         description: includeGoogle
-          ? `List open Google Tasks across all task lists (up to ${MAX_LIST}), with list, due date, and notes.`
+          ? `List open Google Tasks in the task lists shown in DayBoard (up to ${MAX_LIST}), with list, due date, and notes.`
           : GOOGLE_WITHHELD_FOR_PROVIDER,
         inputSchema: {},
       },
       run("tasks", async () =>
-        includeGoogle ? text(capped(await listTasks(), "tasks")) : text(withheld),
+        includeGoogle ? text(capped(await shown("tasks", listTasks), "tasks")) : text(withheld),
       ),
     );
   server.registerTool(
     "list_reminders",
     {
       title: "List reminders",
-      description: `List open Apple Reminders (up to ${MAX_LIST}) with list, due date/time, and priority.`,
+      description: `List open Apple Reminders in the lists shown in DayBoard (up to ${MAX_LIST}) with list, due date/time, and priority.`,
       inputSchema: {},
     },
-    run("reminders", async () => text(capped(await listReminders(), "reminders"))),
+    run("reminders", async () =>
+      text(capped(await shown("reminders", listReminders), "reminders")),
+    ),
   );
   server.registerTool(
     "list_inbox",
@@ -358,8 +370,8 @@ function registerReadOnlyTools(
     {
       title: "Weekly review",
       description: includeGoogle
-        ? `Everything finished in the past 7 days: completed tasks, completed reminders, and past events (up to ${MAX_LIST} each). Turned-off or disconnected sources are noted.`
-        : `Everything finished in the past 7 days: completed Apple Reminders and past Mac calendar events (up to ${MAX_LIST} each). Google Tasks and Google Calendar aren't included.`,
+        ? `Everything finished in the past 7 days: completed tasks, completed reminders, and past events (up to ${MAX_LIST} each). Turned-off or disconnected sources are noted, and lists turned off in DayBoard are left out.`
+        : `Everything finished in the past 7 days: completed Apple Reminders and past Mac calendar events (up to ${MAX_LIST} each). Google Tasks, Google Calendar and lists turned off in DayBoard aren't included.`,
       inputSchema: {},
     },
     async () => {
@@ -372,9 +384,9 @@ function registerReadOnlyTools(
       };
       const [tasks, reminders, events] = await Promise.all([
         includeGoogle
-          ? section("tasks", () => listCompletedTasks(since))
+          ? section("tasks", () => shown("tasks", () => listCompletedTasks(since)))
           : Promise.resolve({ unavailable: withheld }),
-        section("reminders", () => listCompletedReminders(since)),
+        section("reminders", () => shown("reminders", () => listCompletedReminders(since))),
         section("calendar", () => calendarEventsBetween(since, new Date(), includeGoogle)),
       ]);
       return text({

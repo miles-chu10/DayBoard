@@ -39,8 +39,8 @@ const authStub = `export class GoogleAuthError extends Error {} export const get
 const remindersStub = `
 export async function createReminder() { throw new Error("write should not run"); }
 export async function getRemindersAccess() { return "full-access"; }
-export async function listCompletedReminders() { return []; }
-export async function listReminders() { return []; }
+export async function listCompletedReminders() { return globalThis.__mcpCompletedReminders ?? []; }
+export async function listReminders() { return globalThis.__mcpReminders ?? []; }
 export async function setReminderCompleted(ref, completed) {
   if (!globalThis.__mcpReminderResult) throw new Error("write should not run");
   return { ...globalThis.__mcpReminderResult, ref, completed };
@@ -52,6 +52,7 @@ export async function getSettings() {
     sources: { tasks: { enabled: true }, reminders: { enabled: true }, mail: { enabled: true }, calendar: { enabled: true } },
     mail: { maxMessages: 25 },
     calendar: { range: "next-7-days", visibility: {}, newEvents: "" },
+    lists: globalThis.__mcpListVisibility ?? { tasks: {}, reminders: {} },
     mcpServer: globalThis.__mcpServerSettings ?? { enabled: true, allowWrites: true },
     ai: globalThis.__mcpAiSettings ?? { provider: "openai", assistantProvider: "" },
   };
@@ -901,6 +902,79 @@ test("Google Calendar and Google Tasks reach only Assistant providers that don't
     delete globalThis.__mcpAiSettings;
     delete globalThis.__mcpServerSettings;
     delete globalThis.__mcpGoogleStatus;
+    await close(server);
+  }
+});
+
+test("MCP list and review tools leave out lists turned off in Settings", async () => {
+  const module = await loadMcpHarness();
+  const server = module.createMcpHttpServer();
+  const port = await listen(server);
+  globalThis.__mcpServerSettings = { enabled: true, allowWrites: true };
+  globalThis.__mcpGoogleStatus = { connected: true, email: "user@example.test" };
+  globalThis.__mcpAiSettings = { provider: "openai", assistantProvider: "" };
+  globalThis.__mcpListVisibility = {
+    tasks: { "side-list": false },
+    reminders: { groceries: false },
+  };
+  globalThis.__mcpReminders = [
+    { ref: "r-1", listId: "home", title: "Call the plumber" },
+    { ref: "r-2", listId: "groceries", title: "Buy oat milk" },
+  ];
+  globalThis.__mcpCompletedReminders = [
+    { ref: "r-3", listId: "home", title: "Paid the rent" },
+    { ref: "r-4", listId: "groceries", title: "Bought eggs" },
+  ];
+  globalThis.__mcpGoogleTasks = [
+    { id: "t-1", listId: "work", title: "Send the deck" },
+    { id: "t-2", listId: "side-list", title: "Sketch the side project" },
+  ];
+  globalThis.__mcpCompletedGoogleTasks = [
+    { id: "t-3", listId: "work", title: "Booked the venue" },
+    { id: "t-4", listId: "side-list", title: "Bought a domain" },
+  ];
+  const external = new Client({ name: "hidden-lists", version: "1.0.0" });
+  const externalTransport = new StreamableHTTPClientTransport(
+    new URL(`http://127.0.0.1:${port}/mcp`),
+    { requestInit: { headers: EXTERNAL_AUTH } },
+  );
+  const config = module.getAssistantMcpServerConfig("fixture");
+  const assistant = new Client({ name: "hidden-lists-assistant", version: "1.0.0" });
+  const call = async (client, name) =>
+    (await client.callTool({ name, arguments: {} })).content[0].text;
+  try {
+    await external.connect(externalTransport);
+    const reminders = await call(external, "list_reminders");
+    assert.match(reminders, /Call the plumber/);
+    assert.doesNotMatch(reminders, /Buy oat milk/);
+    assert.equal(JSON.parse(reminders).total, 1);
+    const review = await call(external, "get_weekly_review");
+    assert.match(review, /Paid the rent/);
+    assert.doesNotMatch(review, /Bought eggs/);
+
+    await assistant.connect(await module.createAssistantMcpTransport(config, "openai"));
+    const tasks = await call(assistant, "list_tasks");
+    assert.match(tasks, /Send the deck/);
+    assert.doesNotMatch(tasks, /Sketch the side project/);
+    const assistantReview = await call(assistant, "get_weekly_review");
+    assert.match(assistantReview, /Booked the venue/);
+    assert.match(assistantReview, /Paid the rent/);
+    assert.doesNotMatch(assistantReview, /Bought a domain|Bought eggs/);
+  } finally {
+    await externalTransport.terminateSession().catch(() => undefined);
+    await external.close();
+    await assistant.close();
+    for (const key of [
+      "__mcpServerSettings",
+      "__mcpGoogleStatus",
+      "__mcpAiSettings",
+      "__mcpListVisibility",
+      "__mcpReminders",
+      "__mcpCompletedReminders",
+      "__mcpGoogleTasks",
+      "__mcpCompletedGoogleTasks",
+    ])
+      delete globalThis[key];
     await close(server);
   }
 });
