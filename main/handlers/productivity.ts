@@ -63,6 +63,7 @@ import {
 } from "../services/pending-writes.js";
 import { macUserName } from "../services/mac-user-name.js";
 import { getSettings } from "../services/settings-store.js";
+import { visibleLists } from "../services/list-visibility.js";
 import {
   completeAgendaBlock,
   abandonAgendaBlock,
@@ -94,6 +95,7 @@ import {
   isDemoMode,
 } from "../services/demo-data.js";
 import type {
+  AppSettings,
   AgendaCreateBlockInput,
   AgendaDuplicateLink,
   AgendaScheduledBlock,
@@ -404,19 +406,20 @@ async function remindersList<T>(load: () => Promise<T[]>): Promise<SourceResult<
   };
 }
 
-/** Drops items in lists the user hid in Settings. Writes and agenda reconciliation still see them. */
-function visibleLists<T extends { listId?: string }>(
-  result: SourceResult<T>,
-  visibility: Record<string, boolean>,
-): SourceResult<T> {
-  if (result.state !== "ok") return result;
-  const items = result.items.filter((item) => !item.listId || visibility[item.listId] !== false);
-  if (items.length === result.items.length) return result;
-  return {
-    ...result,
-    items,
-    ...(result.coverage ? { coverage: { ...result.coverage, loaded: items.length } } : {}),
-  };
+async function liveReview(settings: AppSettings): Promise<ReviewData> {
+  const since = new Date(Date.now() - WEEK_MS);
+  const [tasks, reminders, events] = await Promise.all([
+    settings.sources.tasks.enabled
+      ? googleList("review:tasks", () => listCompletedTasks(since))
+      : Promise.resolve({ state: "disabled" as const }),
+    settings.sources.reminders.enabled
+      ? remindersList(() => listCompletedReminders(since))
+      : Promise.resolve({ state: "disabled" as const }),
+    settings.sources.calendar.enabled
+      ? calendarEvents("review:events", since, new Date(), settings.calendar.visibility)
+      : Promise.resolve({ state: "disabled" as const }),
+  ]);
+  return { since: since.toISOString(), tasks, reminders, events };
 }
 
 async function googleMutation<T>(channel: string, run: () => Promise<T>): Promise<T> {
@@ -1067,23 +1070,15 @@ export function registerProductivityHandlers(): void {
     },
   );
 
-  // Weekly review
+  // Weekly review. Like the lists themselves, it leaves out lists turned off in Settings → Sources.
   ipcMain.handle("review:data", async (): Promise<ReviewData> => {
-    if (isDemoMode()) return demoReview();
     const settings = await getSettings();
-    const since = new Date(Date.now() - WEEK_MS);
-    const [tasks, reminders, events] = await Promise.all([
-      settings.sources.tasks.enabled
-        ? googleList("review:tasks", () => listCompletedTasks(since))
-        : Promise.resolve({ state: "disabled" as const }),
-      settings.sources.reminders.enabled
-        ? remindersList(() => listCompletedReminders(since))
-        : Promise.resolve({ state: "disabled" as const }),
-      settings.sources.calendar.enabled
-        ? calendarEvents("review:events", since, new Date(), settings.calendar.visibility)
-        : Promise.resolve({ state: "disabled" as const }),
-    ]);
-    return { since: since.toISOString(), tasks, reminders, events };
+    const review = isDemoMode() ? demoReview() : await liveReview(settings);
+    return {
+      ...review,
+      tasks: visibleLists(review.tasks, settings.lists.tasks),
+      reminders: visibleLists(review.reminders, settings.lists.reminders),
+    };
   });
 
   ipcMain.handle("app:isDemo", () => isDemoMode());

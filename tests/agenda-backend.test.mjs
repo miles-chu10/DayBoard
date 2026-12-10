@@ -22,6 +22,7 @@ function settings() {
       calendar: { enabled: true },
     },
     calendar: { visibility: {}, range: "next-7-days" },
+    lists: { tasks: {}, reminders: {} },
     mail: { maxMessages: 25 },
   };
 }
@@ -85,7 +86,7 @@ export async function createEvent() {}
 export async function createTask() {}
 export async function listCalendars() { return { calendars: [], limited: false }; }
 export function clearCalendarListCache() {}
-export async function listCompletedTasks() { return []; }
+export async function listCompletedTasks() { return fixture().completedTasks ?? []; }
 export async function listEventsBetween() { return []; }
 export async function setTaskCompleted() {}
 `;
@@ -119,7 +120,7 @@ const fixture = () => globalThis.__agendaFixture;
 export async function getReminder(ref) { if (!fixture().reminders.has(ref)) throw new Error("missing reminder"); }
 export async function getRemindersAccess() { await fixture().beforeRemindersAccess?.(); return "full-access"; }
 export async function createReminder() {}
-export async function listCompletedReminders() { return []; }
+export async function listCompletedReminders() { return fixture().completedReminders ?? []; }
 export async function listReminders() { return []; }
 export async function listReminderLists() { return []; }
 export async function openRemindersPrivacySettings() {}
@@ -513,5 +514,55 @@ test("a failed status read after account replacement still clears old state befo
     assert.equal(state.accountInvalidations, 1);
     assert.notEqual(await invoke("agenda:getScope"), previousScope);
     await invoke("tasks:create", { title: "New account capture" });
+  });
+});
+
+test("the weekly review leaves out lists turned off in Settings", async () => {
+  await withFixture(async (state) => {
+    state.settings.lists = { tasks: { "side-list": false }, reminders: { groceries: false } };
+    const task = (id, listId, title) => ({
+      id,
+      listId,
+      listTitle: listId,
+      title,
+      notes: null,
+      due: null,
+      completed: true,
+      completedAt: new Date().toISOString(),
+    });
+    const reminder = (ref, listId, title) => ({
+      identity: ref,
+      ref,
+      listId,
+      listTitle: listId,
+      title,
+    });
+    state.completedTasks = [
+      task("t-1", "work", "Booked the venue"),
+      task("t-2", "side-list", "Bought a domain"),
+    ];
+    state.completedReminders = [
+      reminder("r-1", "home", "Paid the rent"),
+      reminder("r-2", "groceries", "Bought eggs"),
+      reminder("r-3", undefined, "Reminder without a list"),
+    ];
+    const invoke = await loadHarness(state);
+    const review = await invoke("review:data");
+    assert.equal(review.tasks.state, "ok");
+    assert.deepEqual(
+      review.tasks.items.map((item) => item.title),
+      ["Booked the venue"],
+    );
+    assert.equal(review.reminders.state, "ok");
+    assert.deepEqual(
+      review.reminders.items.map((item) => item.title),
+      ["Paid the rent", "Reminder without a list"],
+    );
+    assert.equal(review.reminders.coverage.loaded, 2);
+
+    state.settings.lists = { tasks: {}, reminders: {} };
+    const everything = await invoke("review:data");
+    assert.equal(everything.tasks.items.length, 2);
+    assert.equal(everything.reminders.items.length, 3);
   });
 });
