@@ -137,30 +137,6 @@ export function normalizeRequestUsage(value: unknown): RequestUsage | undefined 
   };
 }
 
-/** API input cost only; callers must supply current, explicit rates and every component. */
-export function inputCost(
-  usage: {
-    inputTokens: number | null;
-    cacheReadTokens: number | null;
-    cacheWriteTokens: number | null;
-  },
-  rates: { input: number; cached: number; write: number },
-): number | null {
-  const { inputTokens: input, cacheReadTokens: read, cacheWriteTokens: write } = usage;
-  if (
-    input === null ||
-    read === null ||
-    write === null ||
-    [input, read, write].some((n) => knownTokenCount(n) === null) ||
-    read + write > input ||
-    [rates.input, rates.cached, rates.write].some((n) => !Number.isFinite(n) || n < 0)
-  )
-    return null;
-  return (
-    ((input - read - write) * rates.input + read * rates.cached + write * rates.write) / 1_000_000
-  );
-}
-
 /** A total is known only when every step reported it; a missing step is never counted as 0. */
 export function aggregateStepUsage(steps: TokenUsage[]): TokenUsage {
   const sum = (key: keyof TokenUsage) =>
