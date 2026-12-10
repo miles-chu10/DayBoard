@@ -6,8 +6,15 @@ import test from "node:test";
 
 import { loadTs } from "./helpers/load-ts.mjs";
 
-const { planListSync, planPairUpdate, rekeyPairs, syncedPair, normalizeListSyncState, taskKey } =
-  await loadTs("main/services/list-sync-plan.ts");
+const {
+  planListSync,
+  planPairUpdate,
+  pairInLists,
+  rekeyPairs,
+  syncedPair,
+  normalizeListSyncState,
+  taskKey,
+} = await loadTs("main/services/list-sync-plan.ts");
 
 const task = (id, fields = {}) => ({
   id,
@@ -93,6 +100,15 @@ test("items the user linked in DayBoard are adopted as they are", () => {
     links: [link(taskKey(t), rKey(r))],
   });
   assert.deepEqual(kinds(actions), ["adopt"]);
+  assert.equal(actions[0].userLink, true);
+  // A title and date match is sync's own pairing, not the user's.
+  const same = planListSync({
+    tasks: [task("c", { title: "Gym" })],
+    reminders: [reminder("d", { title: "Gym" })],
+    state: empty,
+    links: [],
+  });
+  assert.equal(same[0].userLink, undefined);
 });
 
 test("items linked to something outside the synced lists are not copied", () => {
@@ -173,14 +189,40 @@ test("title and date edits copy across; when both sides changed, the reminder wi
   assert.equal(planPairUpdate(pair, t, r), null);
 });
 
-test("a finished pair's title and date are left alone", () => {
-  const t = task("a", { title: "Old" });
-  const r = reminder("b", { title: "Old" });
+test("renaming and re-dating an item as it is finished copies all three changes", () => {
+  const t = task("a", { title: "Old", due: "2026-12-11" });
+  const r = reminder("b", { title: "Old", dueDate: "2026-12-11", dueTime: "09:00" });
   const pair = pairOf(t, r);
-  assert.deepEqual(planPairUpdate(pair, { ...t, completed: true, title: "New" }, r), {
-    taskWrite: {},
-    reminderWrite: { completed: true },
+  assert.deepEqual(
+    planPairUpdate(pair, t, { ...r, completed: true, title: "New", dueDate: "2026-12-14" }),
+    { taskWrite: { completed: true, title: "New", due: "2026-12-14" }, reminderWrite: {} },
+  );
+  assert.deepEqual(
+    planPairUpdate(pair, { ...t, completed: true, title: "New", due: "2026-12-13" }, r),
+    { taskWrite: {}, reminderWrite: { completed: true, title: "New", dueDate: "2026-12-13" } },
+  );
+});
+
+test("an edit made while both sides are finished still copies", () => {
+  const t = task("a", { title: "Old", completed: true });
+  const r = reminder("b", { title: "Old", completed: true });
+  const pair = pairOf(t, r);
+  assert.deepEqual(planPairUpdate(pair, t, { ...r, title: "New" }), {
+    taskWrite: { title: "New" },
+    reminderWrite: {},
   });
+});
+
+test("a pair belongs to the chosen lists only when both of its items do", () => {
+  const lists = { taskListId: "L", reminderListId: "R" };
+  const apple = (calendar) => `reminder:${JSON.stringify([calendar, "x-1"])}`;
+  assert.equal(pairInLists({ taskKey: "task:L:a", reminderKey: apple("R") }, lists), true);
+  assert.equal(pairInLists({ taskKey: "task:Old:a", reminderKey: apple("R") }, lists), false);
+  assert.equal(pairInLists({ taskKey: "task:L:a", reminderKey: apple("Old") }, lists), false);
+  // A ref-form key names no list; keep the pair.
+  assert.equal(pairInLists({ taskKey: "task:L:a", reminderKey: "reminder:ref-1" }, lists), true);
+  // A list ID that is a prefix of another is not a match.
+  assert.equal(pairInLists({ taskKey: "task:Lx:a", reminderKey: apple("R") }, lists), false);
 });
 
 test("a pair whose partner was deleted is left alone and never copied again", () => {
@@ -230,11 +272,12 @@ test("pairs follow a reminder from its transport ref to its stable identity", ()
 test("stored state is validated", () => {
   assert.deepEqual(normalizeListSyncState(null), { pairs: [], retired: [] });
   const good = pairOf(task("a"), reminder("b"));
+  const mine = { ...pairOf(task("c"), reminder("d")), userLink: true };
   const state = normalizeListSyncState({
-    pairs: [good, { taskKey: 1 }, { ...good, task: null }],
+    pairs: [good, { taskKey: 1 }, { ...good, task: null }, mine, { ...good, userLink: "yes" }],
     retired: ["x", 2],
   });
-  assert.deepEqual(state, { pairs: [good], retired: ["x"] });
+  assert.deepEqual(state, { pairs: [good, mine, good], retired: ["x"] });
 });
 
 // ── The engine, with every provider and store stubbed ──────────────────────
@@ -264,6 +307,11 @@ const stubs = {
       const [leftKey, rightKey] = [link.leftKey, link.rightKey].sort();
       w().links.push({ leftKey, rightKey, status: link.status });
       w().calls.push(["link", leftKey, rightKey]);
+    };
+    export const removeAgendaDuplicateLink = async (scope, a, b) => {
+      const [leftKey, rightKey] = [a, b].sort();
+      w().links = w().links.filter((l) => l.leftKey !== leftKey || l.rightKey !== rightKey);
+      w().calls.push(["unlink", leftKey, rightKey]);
     };`,
   "../services/apple-reminders.js": `
     const w = () => globalThis.__listSync;
@@ -482,6 +530,91 @@ test("engine: finishing and renaming on one side reaches the other", async () =>
   world.calls = [];
   await engine.runListSync();
   assert.deepEqual(writesOnly(), []);
+});
+
+test("engine: finishing and renaming in the same change reaches the other side, and reopening keeps names equal", async () => {
+  resetWorld();
+  world.reminders.push(reminder("c", { title: "Sync C", dueDate: "2026-12-11", dueTime: "09:00" }));
+  await engine.runListSync();
+  const copy = world.tasks[0];
+  const original = world.reminders[0];
+
+  Object.assign(original, { title: "Sync C2", dueDate: "2026-12-14", completed: true });
+  await engine.runListSync();
+  assert.deepEqual(
+    { title: copy.title, due: copy.due, completed: copy.completed },
+    { title: "Sync C2", due: "2026-12-14", completed: true },
+  );
+
+  original.completed = false;
+  await engine.runListSync();
+  assert.deepEqual(
+    { title: copy.title, due: copy.due, completed: copy.completed },
+    { title: "Sync C2", due: "2026-12-14", completed: false },
+  );
+  world.calls = [];
+  await engine.runListSync();
+  assert.deepEqual(writesOnly(), []);
+});
+
+test("engine: after switching the Google Tasks list, items synced with the old list copy to the new one", async () => {
+  resetWorld();
+  world.reminders.push(reminder("a", { title: "Sync A" }));
+  world.reminders.push(reminder("b", { title: "Kept link" }));
+  world.tasks.push(task("t", { title: "Old copy", listId: "Gone" }));
+  world.tasks.push(task("u", { title: "Mine", listId: "Gone" }));
+  // A pair and link sync made with the old list, and one from a link the user made.
+  const synced = pairOf(world.tasks[0], world.reminders[0]);
+  const userMade = { ...pairOf(world.tasks[1], world.reminders[1]), userLink: true };
+  world.syncState = { pairs: [synced, userMade], retired: [] };
+  world.links.push(
+    link(synced.taskKey, synced.reminderKey),
+    link(userMade.taskKey, userMade.reminderKey),
+  );
+  world.settings = { listSync: { enabled: true, taskListId: "New", reminderListId: "R" } };
+
+  const status = await engine.runListSync();
+  assert.equal(status.state, "ok");
+  assert.deepEqual(
+    world.tasks.filter((item) => item.listId === "New").map((item) => item.title),
+    ["Sync A"],
+  );
+  // The user's own link stays, so that reminder still counts as linked and is not copied.
+  assert.deepEqual(
+    world.links.filter(
+      (item) => item.leftKey === synced.taskKey || item.rightKey === synced.taskKey,
+    ),
+    [],
+  );
+  assert.ok(world.links.some((item) => [item.leftKey, item.rightKey].includes(userMade.taskKey)));
+  assert.equal(status.pairs, 1);
+  assert.ok(world.syncState.pairs.every((pair) => pair.taskKey.startsWith("task:New:")));
+
+  world.calls = [];
+  assert.equal((await engine.runListSync()).pairs, 1);
+  assert.deepEqual(writesOnly(), []);
+});
+
+test("engine: after switching the Reminders list, tasks synced with the old list copy to the new one", async () => {
+  resetWorld();
+  const old = reminder("a", {
+    identity: JSON.stringify(["OldList", "x-a"]),
+    listId: "OldList",
+    title: "Call bank",
+  });
+  world.reminders.push(old);
+  world.tasks.push(task("t", { title: "Call bank" }));
+  const pair = pairOf(world.tasks[0], old);
+  world.syncState = { pairs: [pair], retired: [] };
+  world.links.push(link(pair.taskKey, pair.reminderKey));
+
+  const status = await engine.runListSync();
+  assert.equal(status.state, "ok");
+  assert.deepEqual(
+    world.reminders.filter((item) => item.listId === "R").map((item) => item.title),
+    ["Call bank"],
+  );
+  assert.equal(status.pairs, 1);
 });
 
 test("engine: stays off until turned on and asks for both lists", async () => {

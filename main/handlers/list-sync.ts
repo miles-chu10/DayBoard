@@ -5,7 +5,11 @@ import { ipcMain, logger } from "../platform/index.js";
 
 import type { ListSyncStatus, ReminderItem, TaskItem } from "../shared-types.js";
 import { reminderAgendaKey } from "../../shared/agenda-identities.js";
-import { getAgendaState, setAgendaDuplicateLink } from "../services/agenda-store.js";
+import {
+  getAgendaState,
+  removeAgendaDuplicateLink,
+  setAgendaDuplicateLink,
+} from "../services/agenda-store.js";
 import {
   createReminderItem,
   getRemindersAccess,
@@ -28,6 +32,7 @@ import { GoogleAuthError, getGoogleStatus } from "../services/google-auth.js";
 import {
   OPEN_ITEMS_PER_LIST_CAP,
   canSyncPair,
+  pairInLists,
   planListSync,
   rekeyPairs,
   syncedPair,
@@ -115,7 +120,8 @@ async function apply(
       };
       await setAgendaDuplicateLink(scope, linkInput(pair.taskKey, pair.reminderKey));
       await updateListSyncState(scope, (state) => {
-        state.pairs.push(syncedPair(pair, action.task, action.reminder));
+        const next = syncedPair(pair, action.task, action.reminder);
+        state.pairs.push(action.userLink ? { ...next, userLink: true } : next);
       });
       return { tasks: false, reminders: false, agenda: true };
     }
@@ -208,6 +214,7 @@ async function apply(
             reminderKey: reminderAgendaKey(reminder),
             task: { ...action.pair.task, ...applied },
             reminder: { ...action.pair.reminder, ...applied },
+            ...(action.pair.userLink ? { userLink: true } : {}),
             ...(action.pair.deferredReopen
               ? { deferredReopen: { ...action.pair.deferredReopen, reminderRef: reminder.ref } }
               : {}),
@@ -215,17 +222,16 @@ async function apply(
         }
         throw error;
       }
-      await replacePair(
-        scope,
-        action.pair,
-        syncedPair(
+      await replacePair(scope, action.pair, {
+        ...syncedPair(
           { taskKey: action.pair.taskKey, reminderKey: reminderAgendaKey(reminder) },
           task,
           action.reminder,
           taskWrite,
           reminderWrite,
         ),
-      );
+        ...(action.pair.userLink ? { userLink: true } : {}),
+      });
       const wroteTask = Object.keys(taskWrite).length > 0;
       const wroteReminder = Object.keys(reminderWrite).length > 0;
       return {
@@ -295,9 +301,6 @@ async function syncOnce(): Promise<ListSyncStatus> {
   if (rekeyPairs(await readListSyncState(scope), reminders))
     await updateListSyncState(scope, (state) => void rekeyPairs(state, reminders));
 
-  const [state, agenda] = await Promise.all([readListSyncState(scope), getAgendaState(scope)]);
-  const capped = !taskResult.complete || !reminderResult.complete;
-
   const changed = { tasks: false, reminders: false, agenda: false };
   const failures: string[] = [];
   const deferredReopens = { tasks: 0, reminders: 0 };
@@ -312,6 +315,31 @@ async function syncOnce(): Promise<ListSyncStatus> {
       latest.reminderListId !== config.reminderListId;
     if (settingsChanged || epoch !== accountEpoch || currentScope !== scope) throw staleContext;
   }
+
+  // Pairs left from a list chosen earlier no longer sync. Drop them and the Agenda links sync made
+  // for them, so their items in the chosen lists are copied again instead of counted as synced.
+  const lists = { taskListId: config.taskListId, reminderListId };
+  const stale = (await readListSyncState(scope)).pairs.filter((pair) => !pairInLists(pair, lists));
+  if (stale.length) {
+    try {
+      await trackPendingWrite(async () => {
+        await checkContext();
+        for (const pair of stale) {
+          if (!pair.userLink)
+            await removeAgendaDuplicateLink(scope, pair.taskKey, pair.reminderKey);
+        }
+        await updateListSyncState(scope, (state) => {
+          state.pairs = state.pairs.filter((pair) => pairInLists(pair, lists));
+        });
+      });
+      changed.agenda = true;
+    } catch (error) {
+      if (error !== staleContext) throw error;
+    }
+  }
+
+  const [state, agenda] = await Promise.all([readListSyncState(scope), getAgendaState(scope)]);
+  const capped = !taskResult.complete || !reminderResult.complete;
 
   // Recover only previously deferred pairs so ordinary sync keeps its bounded history reads.
   const tasks = [...taskResult.items];
@@ -423,7 +451,9 @@ async function syncOnce(): Promise<ListSyncStatus> {
       message: "The connected account changed. Sync will resume shortly.",
       pairs: 0,
     });
-  const pairs = (await readListSyncState(scope)).pairs.length;
+  const pairs = (await readListSyncState(scope)).pairs.filter((pair) =>
+    pairInLists(pair, lists),
+  ).length;
   const messages: string[] = [];
   if (failures.length) {
     messages.push(
