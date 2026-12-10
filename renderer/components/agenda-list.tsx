@@ -52,6 +52,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 export function AgendaList({
   entries,
   displayDate,
+  compactEventTimes,
   now,
   focusKeys,
   onOpen,
@@ -62,6 +63,7 @@ export function AgendaList({
 }: {
   entries: AgendaEntry[];
   displayDate?: string;
+  compactEventTimes?: boolean;
   now: Date;
   focusKeys: string[];
   onOpen: (todo: Todo) => void;
@@ -90,6 +92,7 @@ export function AgendaList({
               <EventBar
                 event={event}
                 displayDate={displayDate}
+                compactTime={compactEventTimes}
                 now={now}
                 onOpen={onOpenEvent ? () => onOpenEvent(event, key) : undefined}
                 expanded={renderExpanded ? expandedKey === key : undefined}
