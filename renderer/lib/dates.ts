@@ -101,8 +101,14 @@ export function relativeDue(
   return { label: `${shortDate(date)}${clock}`, tone: "later" };
 }
 
+/** The local day an event starts. Use it to label one event, such as in meeting prep. */
+export function eventStartDay(event: CalendarEventItem): string {
+  return event.allDay ? event.start.slice(0, 10) : localDateOf(event.start);
+}
+
+/** The day an event is listed under: its start day, or today if it started earlier. */
 export function eventDayKey(event: CalendarEventItem): string {
-  const key = event.allDay ? event.start.slice(0, 10) : toISODate(new Date(event.start));
+  const key = eventStartDay(event);
   const today = todayISO();
   return key < today ? today : key;
 }

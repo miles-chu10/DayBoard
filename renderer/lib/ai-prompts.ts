@@ -9,6 +9,7 @@ import {
   addDays,
   dayHeading,
   eventDayKey,
+  eventStartDay,
   formatClock,
   formatTimeOfDay,
   localDateOf,
@@ -313,8 +314,8 @@ export function buildMeetingPrepPrompt(input: {
     throw new Error("Google Calendar events aren't shared with this AI provider.");
   const relatedTodos = shareableTodos(input.relatedTodos, input.googleData);
   const when = event.allDay
-    ? `${dayHeading(eventDayKey(event))}, all day`
-    : `${dayHeading(eventDayKey(event))}, ${formatTimeOfDay(event.start)}–${formatTimeOfDay(event.end)}`;
+    ? `${dayHeading(eventStartDay(event))}, all day`
+    : `${dayHeading(eventStartDay(event))}, ${formatTimeOfDay(event.start)}–${formatTimeOfDay(event.end)}`;
   const mail =
     input.relatedMail === null
       ? "(mail not available)"

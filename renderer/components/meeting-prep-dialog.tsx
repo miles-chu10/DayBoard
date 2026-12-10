@@ -3,7 +3,7 @@ import { Button, Callout, Dialog, Markdown, Status, Text } from "@renderer/ui";
 import { Sparkles } from "lucide-react";
 import type { CalendarEventItem } from "@main/shared-types";
 
-import { dayHeading, eventDayKey, eventTimeRange } from "../lib/dates";
+import { dayHeading, eventStartDay, eventTimeRange } from "../lib/dates";
 import { useMeetingPrep } from "../lib/meeting-prep";
 
 const PrepContext = createContext<(event: CalendarEventItem) => void>(() => {});
@@ -39,7 +39,7 @@ function MeetingPrepDialog({ event, onClose }: { event: CalendarEventItem; onClo
       }}
       size="large"
       title={event.title}
-      description={`${dayHeading(eventDayKey(event))} · ${eventTimeRange(event)}${
+      description={`${dayHeading(eventStartDay(event))} · ${eventTimeRange(event)}${
         attendees.length
           ? ` · ${attendees.length} ${attendees.length === 1 ? "attendee" : "attendees"}`
           : ""
