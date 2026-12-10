@@ -36,12 +36,15 @@ export function snoozeOptions(now: Date): SnoozeOption[] {
 
 export function formatSnoozeTime(until: Date, now: Date): string {
   const sameDay = until.toDateString() === now.toDateString();
-  const time = until.toLocaleTimeString([], {
-    hour: "numeric",
-    minute: "2-digit",
+  const time = { hour: "numeric", minute: "2-digit" } as const;
+  if (sameDay) return until.toLocaleTimeString([], time);
+  return until.toLocaleString([], {
+    ...time,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: until.getFullYear() === now.getFullYear() ? undefined : "numeric",
   });
-  if (sameDay) return time;
-  return `${until.toLocaleDateString([], { weekday: "short" })} ${time}`;
 }
 
 export const FOLLOW_UP_CHOICES = [1, 2, 3, 5, 7] as const;

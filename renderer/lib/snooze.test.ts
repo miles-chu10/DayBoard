@@ -1,11 +1,51 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseSnoozeText, snoozeOptions } from "./snooze";
+import { formatSnoozeTime, parseSnoozeText, snoozeOptions } from "./snooze";
 
 function local(year: number, month: number, day: number, hour: number, minute = 0) {
   return new Date(year, month - 1, day, hour, minute);
 }
+
+test("a snooze for today only shows the time", () => {
+  const until = local(2026, 12, 9, 15);
+  assert.equal(
+    formatSnoozeTime(until, local(2026, 12, 9, 10)),
+    until.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+  );
+});
+
+test("snoozes a week apart on the same weekday show distinct dates", () => {
+  const now = local(2026, 12, 9, 10);
+  const first = local(2026, 12, 11, 15);
+  const second = local(2026, 12, 18, 15);
+  const expectedDate = (until: Date) =>
+    until.toLocaleString([], {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  const labels = [formatSnoozeTime(first, now), formatSnoozeTime(second, now)];
+  assert.deepEqual(labels, [expectedDate(first), expectedDate(second)]);
+  assert.notEqual(labels[0], labels[1]);
+});
+
+test("a snooze just across the year boundary shows the year", () => {
+  const until = local(2027, 1, 1, 15);
+  assert.equal(
+    formatSnoozeTime(until, local(2026, 12, 31, 10)),
+    until.toLocaleString([], {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    }),
+  );
+});
 
 const summary = (now: Date) =>
   snoozeOptions(now).map(({ label, until }) => [
