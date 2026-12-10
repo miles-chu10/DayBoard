@@ -39,6 +39,9 @@ export function ReplyDialog({
   }, []);
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
+  const lastSavedDraftRef = useRef<string | null>(null);
+  const [lastSavedDraft, setLastSavedDraft] = useState<string | null>(null);
+  const trimmedDraft = draft.trim();
 
   const body = useQuery({
     queryKey: ["mail-body", message?.id],
@@ -76,15 +79,23 @@ export function ReplyDialog({
   }
 
   async function save() {
-    if (!message || sending.current || ai.isRunning || !draft.trim()) return;
+    if (
+      !message ||
+      sending.current ||
+      ai.isRunning ||
+      !trimmedDraft ||
+      trimmedDraft === lastSavedDraftRef.current
+    )
+      return;
     sending.current = true;
     setBusy(true);
     try {
       await invoke("mail:createDraft", { id: message.id, body: draft });
+      lastSavedDraftRef.current = trimmedDraft;
+      setLastSavedDraft(trimmedDraft);
       toast.success("Draft saved in Gmail");
     } catch (error) {
       toast.error(`Couldn't save draft: ${errorMessage(error)}`);
-      throw error;
     } finally {
       sending.current = false;
       setBusy(false);
@@ -92,7 +103,7 @@ export function ReplyDialog({
   }
 
   async function send() {
-    if (!message || sending.current || !draft.trim() || ai.isRunning) return;
+    if (!message || sending.current || !trimmedDraft || ai.isRunning) return;
     const expectedScope = scope ?? queryClient.getQueryData<string>(queryKeys.agendaScope);
     if (!expectedScope) {
       toast.error("Your account is still loading. Try again in a moment.");
@@ -138,11 +149,12 @@ export function ReplyDialog({
       title={`Reply to ${message.from}`}
       description={message.subject}
       confirmLabel="Send"
-      confirmDisabled={busy || !draft.trim() || ai.isRunning}
+      confirmDisabled={busy || !trimmedDraft || ai.isRunning}
       onConfirm={send}
       secondaryAction={{
         label: "Save Draft",
-        onClick: () => (draft.trim() && !ai.isRunning ? save().catch(() => undefined) : undefined),
+        disabled: busy || ai.isRunning || !trimmedDraft || trimmedDraft === lastSavedDraft,
+        onClick: save,
       }}
     >
       <div className="flex flex-col gap-3">

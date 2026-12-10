@@ -35,7 +35,7 @@ export interface DialogProps extends React.ComponentProps<typeof DialogPrimitive
   /** For a dialog that only shows something: the confirm button is the one way out. */
   hideCancel?: boolean;
   destructiveAction?: DialogAction;
-  secondaryAction?: DialogAction;
+  secondaryAction?: DialogAction & { disabled?: boolean };
   size?: DialogSize;
   showOverlay?: boolean;
   children?: React.ReactNode;
@@ -93,7 +93,11 @@ export function Dialog({
               </Button>
             ) : null}
             {secondaryAction ? (
-              <Button variant="filled" onClick={() => void secondaryAction.onClick()}>
+              <Button
+                variant="filled"
+                disabled={secondaryAction.disabled}
+                onClick={() => void secondaryAction.onClick()}
+              >
                 {secondaryAction.label}
               </Button>
             ) : null}
