@@ -39,13 +39,16 @@ MCP servers, such as Google Drive.
   link still exists, the handler reopens the existing item when there's room and clears the
   deferral after success. A canceled reopen or removed link does not trigger a reopen write.
 - For existing pairs the planner compares completion, title, and due-date snapshots per side.
-  Conflicts are resolved per field in favor of Reminders. Sync copies notes only on creation,
+  Conflicts are resolved per field in favor of Reminders. Title and date edits copy even when the
+  item is finished, including an edit made in the same change as the completion. Sync copies notes only on creation,
   omits notes from updates, and never propagates deletes. When moving an existing reminder to a
   new date, the EventKit helper's `dueDate` patch preserves its time of day and time zone or
   floating time.
 - `main/services/list-sync-store.ts` stores provider item keys, snapshots, and retired item keys
   per Google account in `userData/list-sync.json`. Deferred reopen state is stored on the pair
-  alongside its snapshots and includes the reminder ref and list ID. Pairs also use Agenda
+  alongside its snapshots and includes the reminder ref and list ID. Each run drops pairs whose Google
+  Tasks list, or whose reminder's list, is no longer the chosen one, and removes the Agenda link
+  sync made for them (a link the user made stays), so those items are copied to the new list. Pairs also use Agenda
   duplicate links, so they display once in Agenda, Home, and the menu bar. Unlinking ends the
   sync pair.
 

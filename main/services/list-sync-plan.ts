@@ -24,6 +24,8 @@ export interface SyncPair {
   task: SyncSide;
   reminder: SyncSide;
   pendingLink?: true;
+  /** Paired from a link the user made, so dropping the pair keeps that link. */
+  userLink?: true;
   deferredReopen?: { reminderRef: string; reminderListId: string };
 }
 
@@ -48,7 +50,7 @@ export interface ReminderWrite {
 
 export type SyncAction =
   /** Already the same item on both sides (linked by the user or matched by title and date). */
-  | { kind: "adopt"; task: TaskItem; reminder: ReminderItem }
+  | { kind: "adopt"; task: TaskItem; reminder: ReminderItem; userLink?: true }
   | { kind: "copyToTasks"; reminder: ReminderItem }
   | { kind: "copyToReminders"; task: TaskItem }
   | {
@@ -150,16 +152,38 @@ export function planPairUpdate(
   );
   if (completed.toTask) taskWrite.completed = completed.value;
   if (completed.toReminder) reminderWrite.completed = completed.value;
-  // A finished item's title and date are history; don't rewrite them.
-  if (!completed.value) {
-    const title = merge(taskNow.title, pair.task.title, reminderNow.title, pair.reminder.title);
-    if (title.toTask) taskWrite.title = title.value;
-    if (title.toReminder) reminderWrite.title = title.value;
-    const due = merge(taskNow.due, pair.task.due, reminderNow.due, pair.reminder.due);
-    if (due.toTask) taskWrite.due = due.value;
-    if (due.toReminder) reminderWrite.dueDate = due.value;
-  }
+  // Edits sync whether or not the item is finished, so renaming an item as you finish it, or
+  // while it is finished, still reaches the other side and survives a later reopen.
+  const title = merge(taskNow.title, pair.task.title, reminderNow.title, pair.reminder.title);
+  if (title.toTask) taskWrite.title = title.value;
+  if (title.toReminder) reminderWrite.title = title.value;
+  const due = merge(taskNow.due, pair.task.due, reminderNow.due, pair.reminder.due);
+  if (due.toTask) taskWrite.due = due.value;
+  if (due.toReminder) reminderWrite.dueDate = due.value;
   return { taskWrite, reminderWrite };
+}
+
+/** The Reminders list a reminder key names, when the key carries one. */
+function reminderListOfKey(reminderKey: string): string | null {
+  try {
+    const identity: unknown = JSON.parse(reminderKey.slice("reminder:".length));
+    return Array.isArray(identity) && typeof identity[0] === "string" ? identity[0] : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a pair belongs to the lists chosen now. A pair left from another list is dropped, so
+ * its items can be copied to the new list instead of counting as already synced.
+ */
+export function pairInLists(
+  pair: Pick<SyncPair, "taskKey" | "reminderKey">,
+  lists: { taskListId: string; reminderListId: string },
+): boolean {
+  if (!pair.taskKey.startsWith(`task:${lists.taskListId}:`)) return false;
+  const reminderList = reminderListOfKey(pair.reminderKey);
+  return reminderList === null || reminderList === lists.reminderListId;
 }
 
 /**
@@ -283,7 +307,7 @@ export function planListSync(input: {
     if (!match) continue;
     handled.add(tKey);
     handled.add(match[0]);
-    actions.push({ kind: "adopt", task, reminder: match[1] });
+    actions.push({ kind: "adopt", task, reminder: match[1], userLink: true });
   }
 
   // An item linked elsewhere already has a partner. Skip it when automatically pairing or copying.
@@ -356,6 +380,7 @@ export function normalizeListSyncState(value: unknown): ListSyncState {
       task,
       reminder,
       ...(item.pendingLink === true ? { pendingLink: true } : {}),
+      ...(item.userLink === true ? { userLink: true } : {}),
       ...(typeof deferred?.reminderRef === "string" && typeof deferred.reminderListId === "string"
         ? {
             deferredReopen: {
