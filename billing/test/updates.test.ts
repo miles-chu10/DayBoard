@@ -288,6 +288,68 @@ test("opening the unsubscribe link only asks; the button and one-click posts uns
   assert.equal((await call(link, { method: "DELETE" })).status, 405);
 });
 
+test("after unsubscribing, an optional question records why, and never changes the subscription", async () => {
+  const { add, token, call, rows, admin } = setup();
+  add("leaver@example.test", "stayer@example.test");
+  const post = (email: string, body: string) =>
+    call(`/unsubscribe?t=${token(email)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+    });
+  const answers = () =>
+    rows<{ email: string; reason: string; comment: string | null }>(
+      "SELECT email,reason,comment FROM update_unsubscribe_feedback ORDER BY email",
+    ).map((row) => [row.email, row.reason, row.comment]);
+  const unsubscribed = (email: string) =>
+    rows<{ unsubscribed_at: number | null }>(
+      `SELECT unsubscribed_at FROM update_subscribers WHERE email='${email}'`,
+    )[0].unsubscribed_at !== null;
+
+  // Someone still subscribed can't leave an answer.
+  assert.equal((await post("stayer@example.test", "action=feedback&reason=too_many")).status, 409);
+  assert.equal(unsubscribed("stayer@example.test"), false);
+
+  const page = await post("leaver@example.test", "");
+  const text = await page.text();
+  assert.match(text, /You're unsubscribed\./);
+  assert.match(text, /Mind telling us why\? \(optional\)/);
+  assert.match(text, /name="reason" value="too_many" required/);
+  assert.match(text, /maxlength="500"/);
+
+  assert.equal((await post("leaver@example.test", "action=feedback&reason=bogus")).status, 400);
+  assert.equal((await post("leaver@example.test", "action=feedback")).status, 400);
+  assert.deepEqual(answers(), []);
+
+  const thanks = await post(
+    "leaver@example.test",
+    `action=feedback&reason=too_many&comment=${encodeURIComponent("  Weekly is plenty " + "x".repeat(600))}`,
+  );
+  assert.equal(thanks.status, 200);
+  assert.match(await thanks.text(), /Thanks for telling us\./);
+  const [[email, reason, comment]] = answers();
+  assert.deepEqual([email, reason], ["leaver@example.test", "too_many"]);
+  assert.equal(comment?.length, 500);
+  assert.ok(comment?.startsWith("Weekly is plenty x"));
+  assert.equal(unsubscribed("leaver@example.test"), true);
+
+  // A second answer replaces the first; an empty comment is stored as none.
+  await post("leaver@example.test", "action=feedback&reason=other&comment=+");
+  assert.deepEqual(answers(), [["leaver@example.test", "other", null]]);
+  assert.equal(unsubscribed("leaver@example.test"), true);
+
+  const listed = (await (await admin("feedback")).json()) as {
+    answers: { email: string; reason: string; comment: string | null; answeredAt: number }[];
+  };
+  assert.equal(listed.answers.length, 1);
+  assert.deepEqual(
+    [listed.answers[0].email, listed.answers[0].reason, listed.answers[0].comment],
+    ["leaver@example.test", "other", null],
+  );
+  assert.equal(typeof listed.answers[0].answeredAt, "number");
+  assert.equal((await admin("feedback", {})).status, 405);
+});
+
 test("the admin routes need the admin token", async () => {
   const { admin, sent } = setup();
   assert.equal((await admin("subscribers", undefined, "wrong".repeat(8))).status, 401);
