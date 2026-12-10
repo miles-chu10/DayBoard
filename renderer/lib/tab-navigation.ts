@@ -60,7 +60,7 @@ export function createTabNavigation(options: {
           ),
         };
       }
-      const tab = activeTab(next);
+      const tab = activeTab(pending.next);
       // A unique history state also makes switching between identical routes observable.
       void options.navigate(tab.route, tab.search, { [TRANSITION_KEY]: key }).catch(() => {
         if (pending?.key === key) pending = undefined;

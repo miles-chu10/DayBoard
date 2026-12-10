@@ -49,6 +49,7 @@ function fixture(t) {
 }
 
 for (const [name, propose] of [
+  ["select active", (state) => selectTab(state, "notes")],
   ["switch", (state) => selectTab(state, "tasks")],
   ["close active", (state) => closeTab(state, "notes")],
   ["open", (state) => openTab(state, { id: "new", route: "/", search: {} })],
@@ -177,6 +178,31 @@ test("a replacement made by the save guard is recorded before switching tabs", a
     async () => () => f.history.replace("/notes?note=saved", {}, { ignoreBlocker: true }),
   );
   await f.navigation.show(selectTab(f.state(), "tasks"));
+  assert.equal(f.history.location.href, "/tasks");
   assert.equal(f.state().active, "tasks");
   assert.deepEqual(f.state().tabs[0].search, { note: "saved" });
+});
+
+test("selecting the active tab stays on the note saved by its navigation guard", async (t) => {
+  const f = fixture(t);
+  const routes = [];
+  const unsubscribe = f.history.subscribe(({ location, action }) => {
+    routes.push([action.type, location.href]);
+  });
+  t.after(unsubscribe);
+  registerNavigationGuard(
+    f.history,
+    async () => () => f.history.replace("/notes?note=saved", {}, { ignoreBlocker: true }),
+  );
+
+  await f.navigation.show(selectTab(f.state(), "notes"));
+
+  assert.equal(f.history.location.href, "/notes?note=saved");
+  assert.equal(f.state().active, "notes");
+  assert.deepEqual(f.state().tabs[0].search, { note: "saved" });
+  assert.equal(f.commits.length, 1);
+  assert.deepEqual(routes, [
+    ["REPLACE", "/notes?note=saved"],
+    ["PUSH", "/notes?note=saved"],
+  ]);
 });

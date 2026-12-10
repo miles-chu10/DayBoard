@@ -185,6 +185,56 @@ test("A tab switch that saves a new note restores its saved editor", async () =>
   }
 });
 
+test("Clicking the active Notes tab before autosave keeps the saved note open", async () => {
+  const demo = await launchDemo();
+  try {
+    const { app, page } = demo;
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()?.getMenuItemById("new-tab")?.click(),
+    );
+    await expect(page.getByRole("tablist", { name: "Tabs" })).toBeVisible();
+    await navigate(page, "Notes");
+    await page.getByRole("button", { name: "New note", exact: true }).click();
+    const body = page.getByRole("textbox", { name: "Note", exact: true });
+    const notesTab = page
+      .getByRole("tablist", { name: "Tabs" })
+      .getByRole("tab", { name: "Notes" });
+    await expect(notesTab).toHaveAttribute("aria-selected", "true");
+    // Keep the autosave timer pending until the tab click runs the save guard.
+    const now = Date.now();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now + 1000);
+    await body.fill("Keep this draft");
+    await notesTab.click();
+    await page.clock.resume();
+    await expect(body).toHaveValue("Keep this draft");
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+
+    // Continue editing, then start another draft before that edit's debounce fires.
+    await body.fill("Keep this draft\nAnd the next edit");
+    await page.keyboard.press("Meta+K");
+    await page.keyboard.type("new note");
+    await page
+      .getByRole("dialog", { name: "Command menu" })
+      .getByRole("option", { name: "New note", exact: true })
+      .click();
+    await expect(body).toHaveValue("");
+    await body.fill("A separate draft");
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    const notes = await page.evaluate(() =>
+      (globalThis as AppGlobal).dayboard.ipc.invoke<Note[]>("notes:list"),
+    );
+    expect(notes).toHaveLength(4);
+    expect(notes.find((note) => note.title === "Keep this draft")?.body).toBe(
+      "Keep this draft\nAnd the next edit",
+    );
+    expect(notes.find((note) => note.title === "A separate draft")?.body).toBe("A separate draft");
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
 test("Command menu starts a fresh note after a new note autosaves", async () => {
   const demo = await launchDemo();
   try {
