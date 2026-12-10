@@ -1,5 +1,12 @@
 import { ExternalLink, Trash2, Video } from "lucide-react";
-import { createContext, useContext, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useId,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Button, Checkbox, Input, Text, Textarea, cn } from "@renderer/ui";
 import type { CalendarEventItem } from "@main/shared-types";
 
@@ -7,6 +14,7 @@ import { extractJoinUrl } from "@shared/meetings";
 import { SourceDot } from "../components/source-dot";
 import { formatTimeOfDay, relativeDue } from "../lib/dates";
 import { openExternal } from "../lib/ipc";
+import { eventTimeErrors } from "../lib/item-editor-form";
 import { SOURCE_META } from "../lib/sources";
 import type { Todo } from "../lib/todos";
 import type { DayLine, DayRow } from "./day-line";
@@ -305,6 +313,8 @@ function EventEditor({ event, onClose }: { event: CalendarEventItem; onClose: ()
   const busy = writes.busy === `${event.calendarId}/${event.id}`;
   const readOnly = Boolean(event.readOnly);
   const draft = eventDraft(event, fields);
+  const timeErrors = eventTimeErrors(fields, event);
+  const fieldId = useId();
   const canSave = Boolean(draft) && eventFieldsChanged(event, fields) && !busy && !readOnly;
   const joinUrl = extractJoinUrl(event);
   const tomorrow = readOnly ? null : eventMovedBy(event, 1);
@@ -332,19 +342,34 @@ function EventEditor({ event, onClose }: { event: CalendarEventItem; onClose: ()
         onChange={(change) => set({ title: change.target.value })}
       />
       {(["start", "end"] as const).map((field) => (
-        <label key={field} className="flex items-center gap-2">
-          <Text as="span" variant="small" color="secondary" className="w-10 shrink-0">
-            {field === "start" ? "Starts" : "Ends"}
-          </Text>
-          <Input
-            size="small"
-            type={fields.allDay ? "date" : "datetime-local"}
-            disabled={readOnly}
-            aria-invalid={field === "end" && !draft && Boolean(fields.title.trim())}
-            value={fields[field]}
-            onChange={(change) => set({ [field]: change.target.value })}
-          />
-        </label>
+        <div key={field}>
+          <label className="flex items-center gap-2">
+            <Text as="span" variant="small" color="secondary" className="w-10 shrink-0">
+              {field === "start" ? "Starts" : "Ends"}
+            </Text>
+            <Input
+              size="small"
+              type={fields.allDay ? "date" : "datetime-local"}
+              disabled={readOnly}
+              aria-invalid={Boolean(timeErrors[field])}
+              aria-describedby={timeErrors[field] ? `${fieldId}-${field}-error` : undefined}
+              value={fields[field]}
+              onChange={(change) => set({ [field]: change.target.value })}
+            />
+          </label>
+          {timeErrors[field] ? (
+            <Text
+              as="p"
+              variant="small"
+              color="red"
+              role="alert"
+              id={`${fieldId}-${field}-error`}
+              className="mt-1 ml-12"
+            >
+              {timeErrors[field]}
+            </Text>
+          ) : null}
+        </div>
       ))}
       <Input
         size="small"
