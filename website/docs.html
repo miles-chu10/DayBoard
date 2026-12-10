@@ -584,8 +584,13 @@
               Checking off or reopening a paired item syncs both ways, as do title and due-date
               changes on open items. If both sides change the same field, the Reminders value wins.
               Sync leaves notes on existing items untouched. Only the date syncs; moving an existing
-              reminder to a new date keeps its time of day and time zone (or floating time). If sync
-              says an item is waiting to reopen, free up space in the list named in Settings.
+              reminder to a new date keeps its time of day and time zone (or floating time).
+            </li>
+            <li>
+              An upcoming release will defer reopening a paired item when the destination list is
+              full. This safeguard isn't in 1.3.20. If sync says an item is waiting to reopen, free
+              up space in the list named in Settings. Sync can retry only while it still finds both
+              items, and it looks back 14 days for completed items.
             </li>
             <li>
               Recurring reminders aren't synced. Deleting on one side doesn't delete the other. Use
