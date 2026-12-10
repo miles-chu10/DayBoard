@@ -68,16 +68,18 @@ const PARTS_OF_DAY: Record<string, number> = {
 const UNIT_MS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
 
 /**
- * Reads a snooze time typed in plain words, all on this Mac: "in 2 hours", "tonight",
+ * Reads a snooze time typed in plain words, all on this Mac: "in .5 hours", "tonight",
  * "tomorrow 3pm", "fri", "next week", "dec 12 9am" or "12/24". A day without a time means
  * 8 AM; a time without a day means today, or tomorrow once it has passed. An hour without AM/PM
  * follows its part of the day ("morning 7" is 7 AM); without one, hours 1–7 mean the afternoon.
+ * A part of the day with "this" means today, without rolling forward once it has passed.
  * Returns null for anything it can't read fully, or a time not after `now`.
  */
 export function parseSnoozeText(text: string, now: Date): Date | null {
   let rest = ` ${text
     .toLowerCase()
-    .replace(/[,.]/g, " ")
+    // Preserve punctuation touching numbers so malformed values cannot become valid tokens.
+    .replace(/(?<![\d.,])[,.]+(?![\d.,])/g, " ")
     .replace(/\b(at|on)\b/g, " ")
     .replace(/\s+/g, " ")
     .trim()} `;
@@ -89,14 +91,16 @@ export function parseSnoozeText(text: string, now: Date): Date | null {
   };
 
   const relative = rest.match(
-    /^ in (an?|\d+) ?(m|mins?|minutes?|h|hrs?|hours?|d|days?|w|wks?|weeks?) $/,
+    /^ in (an?|\d+(?:\.\d+)?|\.\d+) ?(m|mins?|minutes?|h|hrs?|hours?|d|days?|w|wks?|weeks?) $/,
   );
   if (relative) {
     const amount = /^an?$/.test(relative[1]) ? 1 : Number(relative[1]);
     const until = new Date(now.getTime() + amount * UNIT_MS[relative[2][0]]);
-    return amount > 0 ? until : null;
+    return until > now ? until : null;
   }
 
+  // A date can end in a comma ("Dec 12, 9am"). Never strip it from an amount.
+  rest = rest.replace(/(?<=\d),(?= )/g, "");
   let date: Date | null = null;
   let partHour = -1;
   const today = at(now, 0, 0);
@@ -135,8 +139,11 @@ export function parseSnoozeText(text: string, now: Date): Date | null {
     }
   }
 
-  const part = take(/ (?:this )?(morning|noon|afternoon|evening) /);
-  if (part) partHour = PARTS_OF_DAY[part[1]];
+  const part = take(/ (this )?(morning|noon|afternoon|evening) /);
+  if (part) {
+    partHour = PARTS_OF_DAY[part[2]];
+    if (part[1]) date ??= today;
+  }
   let hour = partHour;
   let minute = 0;
   const time = take(/ (\d{1,2})(?::(\d{2}))? ?(am|pm|a|p)? /);
