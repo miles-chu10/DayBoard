@@ -10,7 +10,7 @@ globalThis.__notesNavigation = fixture;
 // TanStack skips client-side blockers when no document exists (server rendering).
 globalThis.document = {};
 const stubs = {
-  react: `export const useState = (value) => [typeof value === 'function' ? value() : value, () => {}]; export const useEffect = () => {};`,
+  react: `export const useState = (value) => [typeof value === 'function' ? value() : value, () => {}]; export const useEffect = () => {}; export const useRef = (current) => ({ current }); export const useCallback = (callback) => callback;`,
   "react/jsx-runtime": `export const jsx = (type, props, key) => ({ type, props, key }); export const jsxs = jsx; export const Fragment = 'Fragment';`,
   "@tanstack/react-router": `export const useBlocker = (options) => { globalThis.__notesNavigation.blocker = options; }; export const useRouter = () => ({ history: {} }); export const useNavigate = () => () => {}; export const useRouterState = ({ select }) => select({ location: { state: globalThis.__notesRoute.state } }); export const useSearch = () => ({ note: globalThis.__notesRoute.note });`,
   "@tanstack/react-query": `export const useQueryClient = () => ({});`,

@@ -161,6 +161,64 @@ test("Notes keeps a newly autosaved note open when switching tabs", async ({
   }
 });
 
+test("A tab switch that saves a new note restores its saved editor", async () => {
+  const demo = await launchDemo();
+  try {
+    const { app, page } = demo;
+    await navigate(page, "Notes");
+    await page.getByRole("button", { name: "New note", exact: true }).click();
+    const body = page.getByRole("textbox", { name: "Note", exact: true });
+    const editAt = Date.now();
+    await body.fill("Saved while leaving");
+    const newTabAt = await app.evaluate(({ Menu }) => {
+      Menu.getApplicationMenu()?.getMenuItemById("new-tab")?.click();
+      return Date.now();
+    });
+    expect(newTabAt - editAt).toBeLessThan(600);
+    const tabs = page.getByRole("tablist", { name: "Tabs" });
+    await expect(tabs.getByRole("tab", { name: "Home" })).toHaveAttribute("aria-selected", "true");
+    await tabs.getByRole("tab", { name: "Notes" }).click();
+    await expect(body).toHaveValue("Saved while leaving");
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
+test("Command menu starts a fresh note after a new note autosaves", async () => {
+  const demo = await launchDemo();
+  try {
+    const { page } = demo;
+    await navigate(page, "Notes");
+    await page.getByRole("button", { name: "New note", exact: true }).click();
+    const body = page.getByRole("textbox", { name: "Note", exact: true });
+    await body.fill("Previously saved note");
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await expect(sidebarItem(page, "Notes").getByRole("img", { name: "3 notes" })).toBeVisible();
+    const noteInTab = () =>
+      page.evaluate(() => {
+        const key = Object.keys(localStorage).find((key) => key.endsWith("tabs"));
+        const tabs = JSON.parse(key ? localStorage.getItem(key)! : "{}").tabs;
+        return tabs?.[0]?.search?.note;
+      });
+    await expect.poll(noteInTab).toMatch(/^[0-9a-f-]{36}$/);
+
+    await page.keyboard.press("Meta+K");
+    await page.keyboard.type("new note");
+    await page
+      .getByRole("dialog", { name: "Command menu" })
+      .getByRole("option", { name: "New note", exact: true })
+      .click();
+    await expect(body).toHaveValue("");
+    await expect.poll(noteInTab).toBe("new");
+    await body.fill("A different note");
+    await expect(sidebarItem(page, "Notes").getByRole("img", { name: "4 notes" })).toBeVisible();
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
 test("Notes saves the last edit when quitting before autosave", async ({
   playwright: _playwright,
 }, testInfo) => {

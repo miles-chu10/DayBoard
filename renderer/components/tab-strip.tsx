@@ -86,6 +86,7 @@ export function TabsProvider({ children }: { children: ReactNode }) {
   const [navigation] = useState(() =>
     createTabNavigation({
       history: router.history,
+      parseSearch: router.options.parseSearch,
       commit: setState,
       navigate: (route, search, state) =>
         // The registered editor guard was just flushed. Do not enqueue it a second time.
@@ -98,20 +99,18 @@ export function TabsProvider({ children }: { children: ReactNode }) {
     }),
   );
   useEffect(() => navigation.subscribe(), [navigation]);
-  const show = navigation.show;
-
   const value = useMemo<TabsContextValue>(
     () => ({
       state,
-      open: () => show(openTab(state, newTab())),
+      open: () => navigation.show(openTab(state, newTab()), state.active),
       close: (id) => {
         const next = closeTab(state, id);
-        if (next.active !== state.active) show(next);
+        if (next.active !== state.active) void navigation.show(next, state.active);
         else navigation.commit(next);
       },
-      select: (id) => show(selectTab(state, id)),
+      select: (id) => navigation.show(selectTab(state, id), state.active),
     }),
-    [state, show, navigation],
+    [state, navigation],
   );
 
   // ⌘T and ⌘W arrive from the app menu; ⌃Tab, ⌃⇧Tab and ⌘1–9 switch tabs here.
@@ -131,7 +130,8 @@ export function TabsProvider({ children }: { children: ReactNode }) {
       if (modalOpen()) return;
       if (event.key === "Tab" && event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
-        show(stepTab(value.state, event.shiftKey ? -1 : 1));
+        const next = stepTab(value.state, event.shiftKey ? -1 : 1);
+        value.select(next.active);
         return;
       }
       const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
@@ -145,7 +145,7 @@ export function TabsProvider({ children }: { children: ReactNode }) {
     }
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [value, show]);
+  }, [value]);
 
   return <TabsContext.Provider value={value}>{children}</TabsContext.Provider>;
 }

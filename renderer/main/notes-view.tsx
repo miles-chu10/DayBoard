@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useBlocker,
@@ -154,7 +154,8 @@ function NoteEditor({
   const { save, remove } = useNoteActions();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const savedNote = save.data;
+  const [lastSave] = useState<{ note?: Note }>(() => ({}));
+  const leaving = useRef(false);
   const [title, setTitle] = useState(note?.title ?? "");
   const [body, setBody] = useState(note?.body ?? "");
   const [previewing, setPreviewing] = useState(false);
@@ -165,7 +166,11 @@ function NoteEditor({
     createNoteAutosave({
       id: note?.id,
       updatedAt: note?.updatedAt,
-      persist: save.mutateAsync,
+      persist: async (input) => {
+        const saved = await save.mutateAsync(input);
+        lastSave.note = saved;
+        return saved;
+      },
       onState: setState,
     }),
   );
@@ -183,32 +188,37 @@ function NoteEditor({
     enableBeforeUnload: () => autosave.hasPendingChanges(),
   });
 
-  useEffect(
-    () => registerNavigationGuard(router.history, autosave.flush),
-    [router.history, autosave],
-  );
-
-  useEffect(() => {
-    if (
-      note ||
-      !savedNote ||
-      deleting ||
-      recovering ||
-      state !== "saved" ||
-      autosave.hasPendingChanges()
-    )
-      return;
+  const promote = useCallback(() => {
+    const saved = lastSave.note;
+    if (!saved || !draftKey || router.history.location.state.__TSR_key !== draftKey) return;
     queryClient.setQueryData<Note[]>(agentKeys.notes, (notes) =>
-      notes?.some((item) => item.id === savedNote.id) ? notes : [savedNote, ...(notes ?? [])],
+      notes?.some((item) => item.id === saved.id) ? notes : [saved, ...(notes ?? [])],
     );
     void router.navigate({
       to: "/notes",
-      search: { note: savedNote.id },
+      search: { note: saved.id },
       replace: true,
       state: { noteDraftKey: draftKey },
       ignoreBlocker: true,
     });
-  }, [autosave, deleting, draftKey, note, queryClient, recovering, router, savedNote, state]);
+  }, [draftKey, lastSave, queryClient, router]);
+
+  useEffect(
+    () =>
+      registerNavigationGuard(router.history, async () => {
+        leaving.current = true;
+        try {
+          return (await autosave.flush()) ? promote : false;
+        } finally {
+          leaving.current = false;
+        }
+      }),
+    [router.history, autosave, promote],
+  );
+
+  useEffect(() => {
+    if (!leaving.current && !deleting && !recovering && state === "saved") promote();
+  }, [deleting, recovering, state, promote]);
 
   // Best effort for non-router teardown; route navigation is guarded above.
   useEffect(() => {
@@ -375,15 +385,10 @@ export function NotesView() {
   }
 
   if (!open) return <NotesList onOpen={openNote} />;
-  if (open === "new")
-    return (
-      <NoteEditor
-        key={historyState.__TSR_key}
-        draftKey={historyState.__TSR_key}
-        note={null}
-        onBack={close}
-      />
-    );
+  if (open === "new") {
+    const draftKey = historyState.noteDraftKey ?? historyState.__TSR_key;
+    return <NoteEditor key={draftKey} draftKey={draftKey} note={null} onBack={close} />;
+  }
   const note = notes.data?.find((item) => item.id === open);
   if (note)
     return <NoteEditor key={historyState.noteDraftKey ?? note.id} note={note} onBack={close} />;
