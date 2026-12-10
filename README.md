@@ -25,12 +25,12 @@ what needs your attention, suggested tasks, meetings and your to-dos for today o
 the optional Assistant beside any page, keep your work in tabs, and save useful conversations as
 Markdown notes.
 
-> **DayBoard 1.3.21** ([release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.21))
+> **DayBoard 1.3.22** ([release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.22))
 > is free for **macOS 14+ on Apple Silicon**. AI features need DayBoard Pro, $5 once at the launch
 > price, after a 14-day free trial ([pricing](https://getdayboard.com/pricing)). The app and its
 > disk image are signed with an Apple Developer ID, notarized by Apple and stapled. DayBoard
 > updates itself from GitHub releases in the background and installs on restart or quit. See
-> [what changed in 1.3.21](docs/release-notes-1.3.21.md).
+> [what changed in 1.3.22](docs/release-notes-1.3.22.md).
 > Google verified DayBoard's access to Google Calendar and Google Tasks on December 1, 2026.
 
 ## What you can do
@@ -54,11 +54,11 @@ Markdown notes.
 
 The current packaged app requires **an Apple Silicon Mac running macOS 14 or later**.
 
-1. **Download DayBoard 1.3.21** from its
-   [GitHub release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.21) or
+1. **Download DayBoard 1.3.22** from its
+   [GitHub release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.22) or
    [getdayboard.com](https://getdayboard.com) and follow the
    [install guide](https://getdayboard.com/beta), or [build from source](#development).
-   [SHA256SUMS.txt](https://github.com/miles-chu10/DayBoard/releases/download/v1.3.21/SHA256SUMS.txt)
+   [SHA256SUMS.txt](https://github.com/miles-chu10/DayBoard/releases/download/v1.3.22/SHA256SUMS.txt)
    lists the download checksums. If you have beta 11 or earlier, install the current version over
    it once; your DayBoard data stays in place.
 2. **Connect your sources.** On first launch, a short welcome walks you through signing in with
@@ -102,7 +102,8 @@ With Google signed in and full Reminders access, go to **Settings → Sources �
 Google Tasks**, choose one list from each source, and turn on **Sync these lists**. It's off by
 default, free to use, and unavailable in demo mode. Sync runs every few minutes while DayBoard is
 open, or on demand when you click **Sync Now**. Changing either list turns sync off; turn it back
-on once both selections are correct.
+on once both selections are correct. Starting in 1.3.22, items paired with the old list copy to the
+new one, and links you made yourself are kept.
 
 DayBoard adopts existing links, including those with recently completed items, and pairs open
 items that match uniquely by title and due date. If there are multiple possible matches, link the
@@ -116,7 +117,8 @@ the reopen hasn't been canceled and the link still exists. If DayBoard can't fin
 pair in the selected lists, it reports the problem in **Settings → Sources**.
 
 Paired items appear once in Agenda, Home, and the menu bar. Completion and reopening sync both
-ways, as do title and due-date edits on open items. If the same field changes on both sides before
+ways, as do title and due-date edits (starting in 1.3.22, also an edit made while finishing an
+item). If the same field changes on both sides before
 sync, the Reminders value wins. Notes are included when creating a copy and left untouched on
 existing items. Moving a reminder to a different date keeps its time of day and time zone, or its
 floating time (a time without a time zone).
