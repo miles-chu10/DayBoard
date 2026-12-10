@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, Dialog, Kbd, Status, Text, toast } from "@renderer/ui";
 import { Archive, ExternalLink, ListPlus, Reply, Sparkles } from "lucide-react";
-import { isTypingTarget } from "../lib/shortcuts";
+import { hasBlockingModal, isTypingTarget } from "../lib/shortcuts";
 import type { MailItem, SourceResult } from "@main/shared-types";
 
 import { formatMailDate } from "../lib/dates";
@@ -12,6 +12,7 @@ import { queryKeys, useAccounts } from "../lib/queries";
 import { TRIAGE_LABEL, type TriageResult } from "../lib/triage";
 import { DetailPanel } from "./detail-panel";
 import { FollowUpMenu, SnoozeMenu } from "./mail-later";
+import { PersonCard } from "./person-card";
 
 export function MailDetail({
   message,
@@ -83,8 +84,7 @@ export function MailDetail({
       return;
     // Only while this email is the topmost thing: no other dialog over it.
     const ownDialogs = presentation === "dialog" ? 1 : 0;
-    const dialogs = document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length;
-    if (isTypingTarget(event.target) || dialogs > ownDialogs) return;
+    if (isTypingTarget(event.target) || hasBlockingModal(document, ownDialogs)) return;
     const key = event.key.toLowerCase();
     if (key === "e" && !event.shiftKey && !archive.isPending) {
       event.preventDefault();
@@ -136,7 +136,9 @@ export function MailDetail({
       <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="flex min-w-0 items-center gap-2">
           <Text variant="strong" className="min-w-0 break-words">
-            {message.from}
+            <PersonCard person={message.fromEmail} name={message.from}>
+              {message.from}
+            </PersonCard>
           </Text>
           {badge ? (
             <Badge color={badge.color} className="shrink-0">

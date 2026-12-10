@@ -828,7 +828,9 @@ export function registerProductivityHandlers(): void {
       : [];
     const keywords = typeof input.keywords === "string" ? input.keywords.slice(0, 120) : "";
     if (isDemoMode()) return demoRelatedMail(emails);
-    return googleList(channel, () => searchRelatedMail(emails, keywords));
+    return googleList(channel, () =>
+      searchRelatedMail(emails, keywords, input.distinctThreads === true),
+    );
   });
 
   ipcMain.handle("mail:getBody", async (_event, payload: unknown) => {

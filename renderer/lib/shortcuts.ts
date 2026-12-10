@@ -93,6 +93,13 @@ interface TargetLike {
   getAttribute?(name: string): string | null;
 }
 
+export function hasBlockingModal(
+  root: { querySelectorAll(selector: string): ArrayLike<unknown> },
+  ownModals: number,
+): boolean {
+  return root.querySelectorAll('[data-modal][data-state="open"]').length > ownModals;
+}
+
 /** Single-key shortcuts never fire while the user is typing in a field. */
 export function isTypingTarget(target: unknown): boolean {
   if (!target || typeof target !== "object") return false;

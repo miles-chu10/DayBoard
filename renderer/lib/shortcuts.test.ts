@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   SHORTCUTS,
   formatShortcut,
+  hasBlockingModal,
   isNewItemShortcut,
   isTypingTarget,
   matchesShortcut,
@@ -125,6 +126,19 @@ test("fields that take text block single-key shortcuts; buttons don't", () => {
   assert.equal(isTypingTarget(element("DIV", { role: "textbox" })), true);
   assert.equal(isTypingTarget(element("BUTTON")), false);
   assert.equal(isTypingTarget(null), false);
+});
+
+test("only other open modals block mail shortcuts", () => {
+  const root = (modalCount: number) => ({
+    querySelectorAll(selector: string) {
+      assert.equal(selector, '[data-modal][data-state="open"]');
+      return { length: modalCount };
+    },
+  });
+  assert.equal(hasBlockingModal(root(0), 0), false);
+  assert.equal(hasBlockingModal(root(1), 1), false);
+  assert.equal(hasBlockingModal(root(1), 0), true);
+  assert.equal(hasBlockingModal(root(2), 1), true);
 });
 
 test("the shortcut sheet lists each view's ⌃ number, at most nine", () => {

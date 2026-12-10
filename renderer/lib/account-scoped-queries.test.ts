@@ -13,12 +13,14 @@ test("an account change drops every cached meeting-notes query", () => {
   // The dashboard keeps unobserved queries for a day, so these no longer expire within minutes.
   client.setQueryData(["mail-body", "m1"], { html: "A's message" });
   client.setQueryData(["mail-related", "e1"], [{ id: "m1" }]);
+  client.setQueryData(["mail-person", "person@example.com"], [{ subject: "A's email" }]);
   client.setQueryData(["mail-subscriptions"], { senders: [] });
   client.setQueryData(["item-lists", "tasks"], [{ id: "A's list" }]);
   clearAccountScopedQueries(client);
   for (const key of [
     ["mail-body", "m1"],
     ["mail-related", "e1"],
+    ["mail-person", "person@example.com"],
     ["mail-subscriptions"],
     ["item-lists", "tasks"],
   ])
