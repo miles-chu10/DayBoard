@@ -2,7 +2,7 @@
 // over full-screen apps on every Space and takes key focus without activating DayBoard, so
 // hiding it hands the keyboard straight back to the previous app (verified on Electron 44).
 
-import { BrowserWindow, nativeTheme, screen, type WebContents } from "electron";
+import { BrowserWindow, nativeTheme, screen } from "electron";
 
 import { capturePanelBounds, menuBarPanelBounds, type Rect } from "../../shared/panel-placement.js";
 import { logger } from "../platform/index.js";
@@ -143,13 +143,4 @@ export function resizePanel(surface: PanelSurface, height: number): void {
   const clamped = Math.round(Math.min(Math.max(height, MIN_PANEL_HEIGHT), MAX_HEIGHT[surface]));
   const bounds = window.getBounds();
   if (bounds.height !== clamped) window.setBounds({ ...bounds, height: clamped });
-}
-
-export function getPanelContents(surface: PanelSurface): WebContents | null {
-  const window = panels.get(surface);
-  return window && !window.isDestroyed() ? window.webContents : null;
-}
-
-export function isPanelWindow(window: BrowserWindow): boolean {
-  return [...panels.values()].includes(window);
 }
