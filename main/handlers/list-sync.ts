@@ -201,8 +201,9 @@ async function apply(
       } catch (error) {
         if (Object.keys(applied).length) {
           // Remember acknowledged fields so a retry cannot treat its own earlier write as a user edit.
+          // finishPairLink already cleared pendingLink in storage; restoring it would let a later
+          // run re-create a link the user removed.
           await replacePair(scope, action.pair, {
-            ...action.pair,
             taskKey: action.pair.taskKey,
             reminderKey: reminderAgendaKey(reminder),
             task: { ...action.pair.task, ...applied },

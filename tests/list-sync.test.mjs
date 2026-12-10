@@ -672,6 +672,32 @@ test("engine: retry preserves a source date changed after a partially successful
   assert.equal(world.reminders[0].title, "Edited task");
 });
 
+test("engine: a partial update after a retried link does not revive a link the user removes", async () => {
+  resetWorld();
+  world.reminders.push(reminder("b", { dueDate: "2026-12-02" }));
+  world.beforeLink = () => {
+    world.beforeLink = undefined;
+    throw new Error("Agenda save failed");
+  };
+  assert.equal((await engine.runListSync()).state, "error");
+  assert.equal(world.syncState.pairs[0].pendingLink, true);
+
+  world.tasks[0].title = "Renamed task";
+  world.reminders[0].dueDate = "2026-12-03";
+  world.beforeUpdateReminder = () => {
+    throw new Error("Synthetic Reminders update failure");
+  };
+  assert.equal((await engine.runListSync()).state, "error");
+  assert.equal(world.links.length, 1);
+  assert.equal(world.syncState.pairs[0].pendingLink, undefined);
+
+  world.beforeUpdateReminder = undefined;
+  world.links = [];
+  await engine.runListSync();
+  assert.deepEqual(world.links, []);
+  assert.notEqual(world.reminders[0].title, "Renamed task");
+});
+
 const fakePlatform = {
   name: "list-sync-fake-platform",
   setup(build) {
