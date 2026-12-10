@@ -40,8 +40,8 @@ Markdown notes.
 | **Home**                      | Needs you, tasks suggested from mail, meetings and your tasks for today or this week.                                                  |
 | **Agenda**                    | Today or the next 7 days of tasks, reminders, and events, with overdue items, search, source filters, and a daily brief.               |
 | **Calendar**                  | Google Calendar and iCloud Calendars in week and month views, with editing for titles, descriptions, times, and locations.             |
-| **Tasks & Reminders**         | Create, complete, edit, and delete items in their original source. Link duplicates to show them once in the Agenda.                    |
-| **Inbox & Subscriptions**     | Triage, compose and send with an undo window, snooze, follow-up reminders and newsletter management.                                   |
+| **Tasks & Reminders**         | Create, complete, edit and delete items in either source. Link duplicates or turn on two-way sync for one list from each source.       |
+| **Inbox & Subscriptions**     | Triage, compose and send with Undo, snooze in your own words, set follow-up reminders, and manage newsletters.                         |
 | **Assistant beside any page** | Open with ⌥⌘J for help with the current item; ⌥⌘K opens a calendar peek in the same pane. Search and continue saved conversations.     |
 | **Menu bar & Quick Capture**  | Today's day line in the menu bar, editable in place; Quick Capture adds a task, reminder or event from any app with a global shortcut. |
 | **Meetings**                  | An Up Next card, optional alerts before meetings, and meeting notes from Granola through its MCP server.                               |
@@ -74,8 +74,8 @@ need to create a Google Cloud project. Source builds need their own client confi
 
 ### How changes and linked items work
 
-DayBoard reads each connected source and writes changes back to that source. Tasks and reminders
-remain in their original apps; DayBoard does not copy them between Google Tasks and Apple Reminders.
+By default, DayBoard writes changes back to the source you edit and does not copy tasks between
+Google Tasks and Apple Reminders.
 Suggested tasks and **Add task** on an email go to Google Tasks unless **Settings → Sources → Tasks
 from email go to** is set to Apple Reminders.
 
@@ -89,12 +89,36 @@ When item details show a **Possible duplicate**, choose **Link** to combine its 
   restores only changes that succeeded.
 - Links are saved locally per Google account and survive restarts, renamed titles, and temporarily
   unavailable partners. **Unlink** removes the association without deleting either source item.
-- Changes made outside DayBoard are not mirrored to linked partners. Editing or deleting a linked
-  item affects only the selected source item; deletion asks for confirmation.
+- Linking alone doesn't mirror edits, including changes made outside DayBoard. Deleting a linked
+  item affects only the selected source item and asks for confirmation.
 
 Recurring Apple Reminders cannot currently be edited or deleted one occurrence at a time. Undo is
 unavailable when completing a recurring reminder advances it. Calendar edits and deletions affect
 the selected occurrence, never the whole series.
+
+### Sync one Reminders list with one Google Tasks list
+
+With Google signed in and full Reminders access, go to **Settings → Sources → Sync Reminders and
+Google Tasks**, choose one list from each source, and turn on **Sync these lists**. It's off by
+default, free to use, and unavailable in demo mode. Sync runs every few minutes while DayBoard is
+open, or on demand when you click **Sync Now**. Changing either list turns sync off; turn it back
+on once both selections are correct.
+
+DayBoard adopts existing links, including those with recently completed items, and pairs open
+items that match uniquely by title and due date. If there are multiple possible matches, link the
+items manually; DayBoard won't pair or copy them automatically. Other eligible open items can be
+copied across, up to 200 open items per destination list. The upcoming release also defers
+reopening a paired item if the destination list is full. Sync can retry once there's room,
+but only while it still finds both items. It looks back 14 days for completed items.
+
+Paired items appear once in Agenda, Home, and the menu bar. Completion and reopening sync both
+ways, as do title and due-date edits on open items. If the same field changes on both sides before
+sync, the Reminders value wins. Notes are included when creating a copy and left untouched on
+existing items. Moving a reminder to a different date keeps its time of day and time zone, or its
+floating time (a time without a time zone).
+
+Recurring reminders are skipped, and deletions don't cross over. **Unlink** stops sync for that
+pair without deleting either item. Turning sync off leaves existing copies and links in place.
 
 ### Optional AI and MCP
 
@@ -127,6 +151,13 @@ DayBoard's recorded requests and tokens; it does not show your provider's subscr
 DayBoard also includes an optional local **MCP server** so compatible clients can use its sources
 while the app runs. Enable it in **Settings → MCP Servers**. It is off by default, requires an access
 key, and stays read-only unless you explicitly enable changes.
+
+In DayBoard 1.3.20, you can also use your own MCP servers, such as a Google Drive server, in daily
+briefings and meeting prep. In **Settings → MCP Servers**, enable your custom server and turn on
+**Use MCP tools in briefings and meeting prep**. The switch starts off and stays off in demo mode.
+These runs can only call tools the server marks read-only. API providers, Claude Code, and Codex
+support the tools; the Antigravity (Gemini) and Grok Build CLIs do not. Quick Capture, reply drafts,
+and triage are unchanged.
 
 ## Screenshots
 

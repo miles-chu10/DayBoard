@@ -24,6 +24,20 @@ For a user-authorized API measurement, compare the same model, policy, tools and
 
 It returns `null` for missing components, invalid rates or counters exceeding input. This excludes output charges and other fees. Do not use API prices to claim dollar savings for subscription CLI, Glaze or other bundled access.
 
+## MCP tools in one-shot runs
+
+The daily briefing and meeting prep pass `useMcp: true` to `ai:run`. If `ai.useMcpInPrep` is on,
+the run discovers tools from enabled custom MCP servers and keeps only tools marked
+`readOnlyHint: true`. When eligible tools are present, the run adds the `**Sources:**` hint to
+the system policy before applying any cache options. Compare requests with the same tool setup
+when measuring cache reuse. The setting is off by default and forced off in demo mode. Quick
+Capture, reply drafts, and triage do not pass `useMcp`.
+
+With tools, API runs allow up to six model steps and disable tool calls on the last step so it
+can produce an answer. Claude Code (`--allowedTools`) and Codex (`enabled_tools`) receive a
+read-only tool allowlist and run with a five-minute timeout. The Antigravity and Grok Build CLIs
+stay tool-free.
+
 ## Verification boundary
 
 Offline tests intercept provider fetches and inject synthetic settings, keys, MCP discovery and responses. They verify wire fields, model gating, unchanged prefixes and history, changed snapshot suffixes, tool collisions, per-provider sent, absent and null usage counters, provider failure and multi-step aggregation. No live provider request or measured savings is claimed.

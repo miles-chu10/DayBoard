@@ -38,7 +38,13 @@ import { errorMessage, openSettings } from "../lib/ipc";
 import { layoutDay, WEEK_HOUR_HEIGHT } from "../lib/week-layout";
 import { sourceHint } from "../components/source-gate";
 import { usePublishViewContext } from "../components/shell";
-import { addDays, formatTimeOfDay, parseISODate, toISODate } from "../lib/dates";
+import {
+  addDays,
+  eventContinuationLabel,
+  formatTimeOfDay,
+  parseISODate,
+  toISODate,
+} from "../lib/dates";
 import {
   toggleFocus,
   useAgendaState,
@@ -256,6 +262,8 @@ function CalendarGrid({
                         ...selectedItems.timed.map(eventEntry),
                         ...selectedItems.todos.map(todoEntry),
                       ]}
+                      displayDate={selected}
+                      compactEventTimes={false}
                       now={now}
                       focusKeys={planning.data?.focusKeys ?? []}
                       onOpen={(todo) => openItem(todo.key, true)}
@@ -559,8 +567,38 @@ function MonthGrid({
                   >
                     {day.getDate()}
                   </span>
-                  {shown.map((item) =>
-                    item.kind === "todo" ? (
+                  {shown.map((item) => {
+                    if (item.kind === "timed") {
+                      const continuation = eventContinuationLabel(item.event, date);
+                      const time = continuation ?? formatTimeOfDay(item.event.start);
+                      return (
+                        <Chip
+                          key={eventKey(item.event)}
+                          label={`${item.event.title}, ${time}`}
+                          tabIndex={tabIndex}
+                          onOpen={() => onOpen(eventKey(item.event))}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="size-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: colorOf(item.event) }}
+                          />
+                          {/* Narrow days keep the title; the time stays in the label and Week view. */}
+                          <span
+                            className={cn(
+                              "shrink-0 tabular-nums text-secondary",
+                              continuation ? "@max-[8rem]/day:hidden" : "@max-[6.5rem]/day:hidden",
+                            )}
+                          >
+                            {continuation ?? time.replace(/:00(?=\s)/, "")}
+                          </span>
+                          <span className={cn("truncate", !inMonth && "text-tertiary")}>
+                            {item.event.title}
+                          </span>
+                        </Chip>
+                      );
+                    }
+                    return item.kind === "todo" ? (
                       <Chip
                         key={item.todo.key}
                         label={item.todo.title}
@@ -578,7 +616,7 @@ function MonthGrid({
                           {item.todo.title}
                         </span>
                       </Chip>
-                    ) : item.kind === "allDay" ? (
+                    ) : (
                       <Chip
                         key={eventKey(item.event)}
                         label={`${item.event.title}, all day`}
@@ -591,28 +629,8 @@ function MonthGrid({
                       >
                         <span className="truncate">{item.event.title}</span>
                       </Chip>
-                    ) : (
-                      <Chip
-                        key={eventKey(item.event)}
-                        label={`${item.event.title}, ${formatTimeOfDay(item.event.start)}`}
-                        tabIndex={tabIndex}
-                        onOpen={() => onOpen(eventKey(item.event))}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="size-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: colorOf(item.event) }}
-                        />
-                        {/* Narrow days keep the title; the time stays in the label and Week view. */}
-                        <span className="shrink-0 tabular-nums text-secondary @max-[6.5rem]/day:hidden">
-                          {formatTimeOfDay(item.event.start).replace(/:00(?=\s)/, "")}
-                        </span>
-                        <span className={cn("truncate", !inMonth && "text-tertiary")}>
-                          {item.event.title}
-                        </span>
-                      </Chip>
-                    ),
-                  )}
+                    );
+                  })}
                   {all.length > MONTH_ITEMS ? (
                     <Text variant="small" color="secondary" className="px-1">
                       {all.length - MONTH_ITEMS} more

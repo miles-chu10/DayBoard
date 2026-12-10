@@ -200,6 +200,7 @@ interface GTask {
   due?: string;
   status?: "needsAction" | "completed";
   completed?: string;
+  deleted?: boolean;
 }
 
 function taskToItem(task: GTask, list: GTaskList): TaskItem {
@@ -287,7 +288,7 @@ export async function listCompletedTasks(since: Date): Promise<TaskItem[]> {
 export async function listTasksInList(
   listId: string,
   completedSince: Date,
-): Promise<{ items: TaskItem[]; complete: boolean }> {
+): Promise<{ items: TaskItem[]; complete: boolean; openCount: number }> {
   const list = await googleFetch<GTaskList>(`${TASKS}/users/@me/lists/${enc(listId)}`);
   const page = async (query: Record<string, string>) => {
     const url = new URL(`${TASKS}/lists/${enc(listId)}/tasks`);
@@ -304,14 +305,19 @@ export async function listTasksInList(
     if (!task.title?.trim() || !task.id) continue;
     byId.set(task.id, taskToItem(task, list));
   }
-  return { items: [...byId.values()], complete: !open.truncated && !done.truncated };
+  return {
+    items: [...byId.values()],
+    complete: !open.truncated && !done.truncated,
+    openCount: open.items.length,
+  };
 }
 
 /** Confirms a task still belongs to the declared list before creating a linked calendar block. */
-export async function getTaskInList(listId: string, taskId: string): Promise<void> {
+export async function getTaskInList(listId: string, taskId: string): Promise<TaskItem> {
   const task = await googleFetch<GTask>(`${TASKS}/lists/${enc(listId)}/tasks/${enc(taskId)}`);
-  if (task.id !== taskId)
+  if (task.id !== taskId || task.deleted)
     throw new GoogleApiError(404, "The selected Google Task no longer exists in that list.");
+  return taskToItem(task, { id: listId, title: "" });
 }
 
 export async function setTaskCompleted(

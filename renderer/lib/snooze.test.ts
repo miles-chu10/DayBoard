@@ -81,6 +81,19 @@ test("typed snoozes: days and parts of the day", () => {
   assert.equal(read("weekend"), "2026-11-7 8:00");
 });
 
+test("typed snoozes: a part of the day decides AM or PM for an hour without one", () => {
+  assert.equal(read("tomorrow morning 7"), "2026-11-5 7:00");
+  assert.equal(read("tomorrow morning 7:30"), "2026-11-5 7:30");
+  assert.equal(read("fri morning 6"), "2026-11-6 6:00");
+  assert.equal(read("morning 7"), "2026-11-5 7:00");
+  assert.equal(read("tomorrow afternoon 3"), "2026-11-5 15:00");
+  assert.equal(read("tomorrow evening 7"), "2026-11-5 19:00");
+  assert.equal(read("tonight 7"), "2026-11-4 19:00");
+  assert.equal(read("tomorrow 7"), "2026-11-5 19:00");
+  assert.equal(read("tomorrow morning 7pm"), "2026-11-5 19:00");
+  assert.equal(read("tomorrow evening 7am"), "2026-11-5 7:00");
+});
+
 test("typed snoozes: weekdays roll forward a week when it's that day", () => {
   assert.equal(read("fri"), "2026-11-6 8:00");
   assert.equal(read("Friday, 3"), "2026-11-6 15:00");

@@ -9,6 +9,7 @@ import { getAgendaState, setAgendaDuplicateLink } from "../services/agenda-store
 import {
   createReminderItem,
   getRemindersAccess,
+  getReminderInList,
   listReminderLists,
   listRemindersInList,
   setReminderCompleted,
@@ -18,6 +19,7 @@ import { isDemoMode } from "../services/demo-data.js";
 import {
   GoogleApiError,
   createTask,
+  getTaskInList,
   listTasksInList,
   setTaskCompleted,
   updateTask,
@@ -25,6 +27,7 @@ import {
 import { GoogleAuthError, getGoogleStatus } from "../services/google-auth.js";
 import {
   OPEN_ITEMS_PER_LIST_CAP,
+  canSyncPair,
   planListSync,
   rekeyPairs,
   syncedPair,
@@ -89,7 +92,7 @@ async function replacePair(scope: string, previous: SyncPair, next: SyncPair): P
 
 /** Applies one planned action. Returns whether it changed Google Tasks, Reminders or the Agenda. */
 async function apply(
-  action: SyncAction,
+  action: Exclude<SyncAction, { kind: "deferReopen" }>,
   scope: string,
   config: { taskListId: string; reminderListId: string },
   checkContext: () => Promise<void>,
@@ -198,11 +201,16 @@ async function apply(
       } catch (error) {
         if (Object.keys(applied).length) {
           // Remember acknowledged fields so a retry cannot treat its own earlier write as a user edit.
+          // finishPairLink already cleared pendingLink in storage; restoring it would let a later
+          // run re-create a link the user removed.
           await replacePair(scope, action.pair, {
             taskKey: action.pair.taskKey,
             reminderKey: reminderAgendaKey(reminder),
             task: { ...action.pair.task, ...applied },
             reminder: { ...action.pair.reminder, ...applied },
+            ...(action.pair.deferredReopen
+              ? { deferredReopen: { ...action.pair.deferredReopen, reminderRef: reminder.ref } }
+              : {}),
           });
         }
         throw error;
@@ -260,6 +268,7 @@ async function syncOnce(): Promise<ListSyncStatus> {
   if (scope === "local" || epoch !== accountEpoch)
     return setStatus({ state: "waiting", message: "Sign in with Google to sync.", pairs: 0 });
   const since = new Date(Date.now() - COMPLETED_WINDOW_MS);
+  const reminderListId = config.reminderListId;
   const reminderLists = await listReminderLists();
   if (!reminderLists.some((list) => list.id === config.reminderListId))
     return setStatus({
@@ -280,7 +289,7 @@ async function syncOnce(): Promise<ListSyncStatus> {
     throw error;
   }
   const reminderResult = await listRemindersInList(config.reminderListId, since);
-  const reminders = reminderResult.items;
+  const reminders = [...reminderResult.items];
   // Move Agenda links and sync pairs off transport refs first, as the Reminders list view does.
   await reconcileReminderAgendaState(reminders, [], scope);
   if (rekeyPairs(await readListSyncState(scope), reminders))
@@ -288,18 +297,10 @@ async function syncOnce(): Promise<ListSyncStatus> {
 
   const [state, agenda] = await Promise.all([readListSyncState(scope), getAgendaState(scope)]);
   const capped = !taskResult.complete || !reminderResult.complete;
-  const actions = planListSync({
-    tasks: taskResult.items,
-    reminders,
-    state,
-    links: agenda.duplicateLinks,
-    maxCopies: capped ? 0 : undefined,
-    taskRoom: OPEN_ITEMS_PER_LIST_CAP - taskResult.items.filter((item) => !item.completed).length,
-    reminderRoom: OPEN_ITEMS_PER_LIST_CAP - reminders.filter((item) => !item.completed).length,
-  });
 
   const changed = { tasks: false, reminders: false, agenda: false };
   const failures: string[] = [];
+  const deferredReopens = { tasks: 0, reminders: 0 };
   let settingsChanged = false;
   const staleContext = new Error("List sync context changed");
   async function checkContext(): Promise<void> {
@@ -312,10 +313,84 @@ async function syncOnce(): Promise<ListSyncStatus> {
     if (settingsChanged || epoch !== accountEpoch || currentScope !== scope) throw staleContext;
   }
 
+  // Recover only previously deferred pairs so ordinary sync keeps its bounded history reads.
+  const tasks = [...taskResult.items];
+  const taskPrefix = `task:${config.taskListId}:`;
+  for (const pair of state.pairs) {
+    const pending = pair.deferredReopen;
+    if (
+      !pending ||
+      pending.reminderListId !== config.reminderListId ||
+      !pair.taskKey.startsWith(taskPrefix)
+    )
+      continue;
+    if (!canSyncPair(agenda.duplicateLinks, pair)) continue;
+    try {
+      if (!tasks.some((item) => taskKey(item) === pair.taskKey)) {
+        await checkContext();
+        const task = await getTaskInList(config.taskListId, pair.taskKey.slice(taskPrefix.length));
+        tasks.push(task);
+      }
+      if (!reminders.some((item) => reminderAgendaKey(item) === pair.reminderKey)) {
+        await checkContext();
+        const reminder = await getReminderInList(
+          pending.reminderRef,
+          config.reminderListId,
+          pair.reminderKey.slice("reminder:".length),
+        );
+        reminders.push(reminder);
+      }
+    } catch (error) {
+      if (error === staleContext) break;
+      logger.warn("list-sync", "Could not resolve a deferred reopen", error);
+      failures.push("A deferred reopen could not find its original pair in the selected lists.");
+    }
+  }
+
+  const actions = planListSync({
+    tasks,
+    reminders,
+    state,
+    links: agenda.duplicateLinks,
+    maxCopies: capped ? 0 : undefined,
+    taskRoom:
+      OPEN_ITEMS_PER_LIST_CAP -
+      taskResult.openCount -
+      tasks.slice(taskResult.items.length).filter((item) => !item.completed).length,
+    reminderRoom: OPEN_ITEMS_PER_LIST_CAP - reminders.filter((item) => !item.completed).length,
+  });
+
   for (const action of actions) {
     try {
+      if (action.kind === "deferReopen") {
+        await checkContext();
+        const pending = action.pair.deferredReopen;
+        if (
+          pending?.reminderRef !== action.reminder.ref ||
+          pending?.reminderListId !== reminderListId
+        ) {
+          await trackPendingWrite(() =>
+            replacePair(scope, action.pair, {
+              ...action.pair,
+              deferredReopen: {
+                reminderRef: action.reminder.ref,
+                reminderListId,
+              },
+            }),
+          );
+        }
+        deferredReopens[action.destination] += 1;
+        continue;
+      }
       const result = await trackPendingWrite(async () => {
         await checkContext();
+        if (
+          action.kind === "update" &&
+          action.pair.deferredReopen &&
+          !canSyncPair((await getAgendaState(scope)).duplicateLinks, action.pair)
+        ) {
+          return { tasks: false, reminders: false, agenda: false };
+        }
         return apply(action, scope, config, checkContext);
       });
       changed.tasks ||= result.tasks;
@@ -349,13 +424,29 @@ async function syncOnce(): Promise<ListSyncStatus> {
       pairs: 0,
     });
   const pairs = (await readListSyncState(scope)).pairs.length;
+  const messages: string[] = [];
+  if (failures.length) {
+    messages.push(
+      `${failures.length} ${failures.length === 1 ? "item" : "items"} didn't sync: ${failures[0]}`,
+    );
+  } else if (capped) {
+    messages.push(
+      "New items weren't copied because a selected list is too long to check for duplicates.",
+    );
+  }
+  for (const [count, name] of [
+    [deferredReopens.tasks, "Google Tasks"],
+    [deferredReopens.reminders, "Reminders"],
+  ] as const) {
+    if (count > 0) {
+      messages.push(
+        `${count} ${count === 1 ? "item is" : "items are"} waiting to reopen. Free space in the selected ${name} list.`,
+      );
+    }
+  }
   return setStatus({
     state: failures.length ? "error" : "ok",
-    message: failures.length
-      ? `${failures.length} ${failures.length === 1 ? "item" : "items"} didn't sync: ${failures[0]}`
-      : capped
-        ? "New items weren't copied because a selected list is too long to check for duplicates."
-        : "",
+    message: messages.join(" "),
     pairs,
     lastRunAt: new Date().toISOString(),
   });

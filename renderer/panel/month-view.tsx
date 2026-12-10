@@ -1,11 +1,9 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Button, Text, cn } from "@renderer/ui";
-import type { CalendarEventItem } from "@main/shared-types";
 
 import { SourceDot } from "../components/source-dot";
 import { buildAgenda, type AgendaSources } from "../lib/agenda";
-import { identifyCalendarEvents } from "../lib/calendar-identity";
 import { dayHeading, parseISODate, toISODate } from "../lib/dates";
 import { useCalendarRange } from "../lib/queries";
 import type { Todo } from "../lib/todos";
@@ -41,12 +39,20 @@ export function MonthView({
   const selected = pickedDate ?? today;
   const month = browsedMonth ?? monthOf(selected);
   const grid = monthGrid(month);
-  const calendar = useCalendarRange(grid.start, MONTH_GRID_DAYS);
-  const events: CalendarEventItem[] = identifyCalendarEvents(
-    calendar.data?.state === "ok" ? calendar.data.items : [],
-  );
+  const calendarEnabled = sources.calendar !== false;
+  const calendar = useCalendarRange(grid.start, MONTH_GRID_DAYS, calendarEnabled);
+  const loadedCalendar = calendar.data?.state === "ok" ? calendar.data : undefined;
+  const calendarStatus = !calendarEnabled
+    ? null
+    : calendar.isError
+      ? "Calendar could not load for this month. Try Sync."
+      : loadedCalendar?.refreshError !== undefined
+        ? "Calendar refresh failed for this month. Showing previously loaded events."
+        : calendar.data && !loadedCalendar
+          ? "Calendar is unavailable for this month. Check accounts from Panel settings."
+          : null;
   const agenda = buildAgenda({
-    events,
+    events: loadedCalendar?.items ?? [],
     todos,
     startDate: grid.start,
     days: MONTH_GRID_DAYS,
@@ -92,6 +98,11 @@ export function MonthView({
           <ChevronRight aria-hidden="true" />
         </Button>
       </div>
+      {calendarStatus ? (
+        <Text as="p" variant="small" color="secondary" role="status" className="px-2">
+          {calendarStatus}
+        </Text>
+      ) : null}
       <div role="grid" aria-label={monthTitle(month)} className="flex flex-col gap-0.5">
         <div role="row" className="grid grid-cols-7">
           {WEEKDAYS.map((weekday) => (
@@ -156,21 +167,27 @@ export function MonthView({
           </div>
         ))}
       </div>
-      <section aria-label={dayHeading(selected)} className="flex flex-col gap-1">
-        <Text as="h3" variant="small-strong" color="secondary" className="px-2">
-          {dayHeading(selected)}
-        </Text>
-        {calendar.isPending && sources.calendar !== false ? (
-          <Text as="p" variant="small" color="secondary" role="status" className="px-2">
-            Loading this month…
+      {picked ? (
+        <section aria-label={dayHeading(selected)} className="flex flex-col gap-1">
+          <Text as="h3" variant="small-strong" color="secondary" className="px-2">
+            {dayHeading(selected)}
           </Text>
-        ) : (
-          <DayRows
-            line={dayLine(picked, now, completed)}
-            empty="Nothing on this day in available sources."
-          />
-        )}
-      </section>
+          {calendar.isPending && calendarEnabled ? (
+            <Text as="p" variant="small" color="secondary" role="status" className="px-2">
+              Loading this month…
+            </Text>
+          ) : (
+            <DayRows
+              line={dayLine(picked, now, completed)}
+              empty="Nothing on this day in available sources."
+            />
+          )}
+        </section>
+      ) : (
+        <Text as="p" variant="small" color="secondary" className="px-2 py-1">
+          Select a day
+        </Text>
+      )}
     </section>
   );
 }

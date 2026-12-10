@@ -2,6 +2,7 @@ import { Button, Dialog, Field, FieldGroup, Text } from "@renderer/ui";
 import { ExternalLink, Sparkles, Video } from "lucide-react";
 import type { CalendarEventItem } from "@main/shared-types";
 
+import { calendarDescriptionText } from "../lib/calendar-description";
 import { eventTimeRange, parseISODate } from "../lib/dates";
 import { openExternal } from "../lib/ipc";
 import { featureOn, useSettings } from "../lib/settings";
@@ -12,13 +13,6 @@ import { useOpenMeetingPrep } from "./meeting-prep-dialog";
 import { MeetingNotes } from "./meeting-notes";
 import { PersonCard } from "./person-card";
 import { useAgendaClock } from "../lib/use-agenda-clock";
-
-/** Google descriptions are HTML; show them as plain text. DOMParser never runs scripts. */
-function plainText(html: string): string {
-  const withBreaks = html.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li)>/gi, "\n");
-  const text = new DOMParser().parseFromString(withBreaks, "text/html").body.textContent ?? "";
-  return text.replace(/\n{3,}/g, "\n\n").trim();
-}
 
 export function EventDetail({
   event,
@@ -37,7 +31,7 @@ export function EventDetail({
   const day = (
     event.allDay ? parseISODate(event.start.slice(0, 10)) : new Date(event.start)
   ).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
-  const description = event.description ? plainText(event.description) : "";
+  const description = calendarDescriptionText(event);
 
   const body = (
     <div className="flex flex-col gap-4">

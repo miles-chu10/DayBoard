@@ -113,6 +113,13 @@ export function eventTimeRange(event: CalendarEventItem): string {
     : `${formatTimeOfDay(event.start)} – ${formatTimeOfDay(event.end)}`;
 }
 
+export function eventContinuationLabel(event: CalendarEventItem, date: string): string | undefined {
+  if (event.allDay || !(new Date(event.start) < parseISODate(date))) return undefined;
+  return new Date(event.end) > parseISODate(addDays(date, 1))
+    ? "Continues"
+    : `Until ${formatTimeOfDay(event.end)}`;
+}
+
 export function isEventPast(event: CalendarEventItem): boolean {
   return !event.allDay && new Date(event.end).getTime() < Date.now();
 }

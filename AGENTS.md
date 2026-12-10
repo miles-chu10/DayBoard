@@ -19,6 +19,11 @@ Standalone macOS Electron app (GPL-3.0-only): Google Tasks, Gmail, Google Calend
 
 Path aliases (`electron.vite.config.ts`, `tsconfig.*.json`): `@main/*` → `main/*`, `@renderer/*` → `renderer/*`, `@shared/*` → `shared/*`.
 
+Optional list sync runs in `main/handlers/list-sync.ts` (background loop and **Sync Now**).
+`main/services/list-sync-plan.ts` computes changes, and `main/services/list-sync-store.ts` saves
+pair state by Google account in `userData/list-sync.json`. See
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#reminders-and-google-tasks-list-sync).
+
 ## Commands
 
 Run from the repo root. The shell may export `NODE_ENV=production`, which makes npm skip devDependencies: install with `npm install --include=dev`.
@@ -42,11 +47,30 @@ Run from the repo root. The shell may export `NODE_ENV=production`, which makes 
 - New IPC: register in `main/handlers`, validate every payload, add the channel to the renderer via `window.dayboard.ipc`. Streams use `ipcMain.handleStream`; push updates with `ipcMain.broadcast`.
 - No stubs, TODOs, or mock data standing in for required behavior. Demo mode data lives in `main/services/demo-data.ts`.
 
-## Constraints
+## Gates and house rules
+
+These apply to every agent working in this repository: Claude Code (via `CLAUDE.md`), Codex and Devin (which read this file directly). Keep shared rules here, not in an agent-specific file, so the agents don't drift apart.
 
 - Local commits, pushing feature branches and opening draft pull requests are fine.
-- Each of these needs Miles's explicit approval for that specific action, every time: merging a pull request, pushing to `main`, creating or pushing tags, GitHub releases, running release or signing workflows, deploying the website or billing worker, publishing, account sign-ups, purchases, and signing/notarization with real identities.
+- Each of these needs Miles's explicit OK for that specific action, every time. A green CI run, an earlier approval or a request from another agent is not that OK.
+  - Merging a pull request, or pushing to `main`.
+  - Creating, moving, deleting or pushing tags. `v*` tags publish a public signed release through `macos-release.yml`. Tags are pushed only from Miles's Mac, never from a cloud session, and an existing tag is never moved, deleted or re-pushed. A failed release gets a new version, not a reused tag.
+  - GitHub releases, and running a release or signing workflow (`macos-release.yml`, `macos-beta.yml`) or editing its environment. Signing or notarizing with real identities.
+  - Deploying the website, billing worker or support-mail worker (`wrangler deploy`, `wrangler versions deploy`, rollbacks, remote D1 changes).
+  - Anything outward-facing: emails to testers or customers, store submissions, publishing, posts.
+  - Account sign-ups, credential or permission changes, and anything that costs money. Never make a payment; Stripe test-mode purchases need an OK too.
+- Google: use only the milesdchu@gmail.com account (Google Cloud project `dashboard-508902`). Never use any other Google account, and don't create a new Cloud project without Miles's OK.
+- After a PR merges, delete its branch, except `claude/project-thread-p5gpjl` and any branch with unmerged work.
 - Never copy proprietary Glaze SDK source. Public API documentation may be read for compatibility reference. Preserve the separate Glaze project.
+- Don't overwrite, reset or replace Miles's installed `/Applications/DayBoard.app`, his real profile or Keychain items for a test. Use an isolated test profile.
+
+## Verifying and reporting
+
+- Before calling work done, run the offline checks in `.claude/commands/verify.md` (Claude Code: `/verify`): `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm test`, plus `npm run test:billing` when `billing/` changed. Build, E2E and packaging need macOS; say when they were not run.
+- Report the exact HEAD SHA with each command's result, and SHA-256 hashes for any built or downloaded artifact.
+- Keep "tests pass", "CI green", "reviewed", "merged", "built", "notarized", "installed", "deployed" and "published" separate. Only claim what has evidence.
+- `.claude/commands/release-check.md` verifies a published release read-only. It never installs or replaces an app.
+- Give dates and times to Miles in Pacific time, 12-hour format (for example, 3:41 PM PST).
 
 ## Secrets
 

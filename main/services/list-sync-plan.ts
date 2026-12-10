@@ -24,6 +24,7 @@ export interface SyncPair {
   task: SyncSide;
   reminder: SyncSide;
   pendingLink?: true;
+  deferredReopen?: { reminderRef: string; reminderListId: string };
 }
 
 export interface ListSyncState {
@@ -50,6 +51,12 @@ export type SyncAction =
   | { kind: "adopt"; task: TaskItem; reminder: ReminderItem }
   | { kind: "copyToTasks"; reminder: ReminderItem }
   | { kind: "copyToReminders"; task: TaskItem }
+  | {
+      kind: "deferReopen";
+      pair: SyncPair;
+      reminder: ReminderItem;
+      destination: "tasks" | "reminders";
+    }
   | {
       kind: "update";
       pair: SyncPair;
@@ -96,6 +103,13 @@ function dismissed(links: readonly AgendaDuplicateLink[], a: string, b: string):
   const [leftKey, rightKey] = [a, b].sort();
   return links.some(
     (link) => link.status === "dismissed" && link.leftKey === leftKey && link.rightKey === rightKey,
+  );
+}
+
+export function canSyncPair(links: readonly AgendaDuplicateLink[], pair: SyncPair): boolean {
+  return (
+    linked(links, pair.taskKey, pair.reminderKey) ||
+    (pair.pendingLink === true && !dismissed(links, pair.taskKey, pair.reminderKey))
   );
 }
 
@@ -218,6 +232,8 @@ export function planListSync(input: {
       .map((reminder) => [reminderAgendaKey(reminder), reminder]),
   );
   const handled = new Set<string>(input.state.retired);
+  let taskRoom = input.taskRoom ?? Infinity;
+  let reminderRoom = input.reminderRoom ?? Infinity;
 
   for (const pair of input.state.pairs) {
     handled.add(pair.taskKey);
@@ -226,18 +242,28 @@ export function planListSync(input: {
     const reminder = reminders.get(pair.reminderKey);
     // Unlinking in DayBoard ends the pair. Only judge pairs whose items are both here, so a
     // link that is just catching up with a changed reminder ref is not mistaken for an unlink.
-    if (
-      task &&
-      reminder &&
-      !linked(input.links, pair.taskKey, pair.reminderKey) &&
-      (!pair.pendingLink || dismissed(input.links, pair.taskKey, pair.reminderKey))
-    ) {
+    if (task && reminder && !canSyncPair(input.links, pair)) {
       actions.push({ kind: "retire", pair });
       continue;
     }
     if (!task || !reminder) continue;
     const update = planPairUpdate(pair, task, reminder);
-    if (update || pair.pendingLink) {
+    // Reopens and copies share the slots from this read. Planned completions may fail.
+    const reopenTask = update?.taskWrite.completed === false;
+    const reopenReminder = update?.reminderWrite.completed === false;
+    if ((reopenTask && taskRoom <= 0) || (reopenReminder && reminderRoom <= 0)) {
+      actions.push({
+        kind: "deferReopen",
+        pair,
+        reminder,
+        destination: reopenTask ? "tasks" : "reminders",
+      });
+      // Keep both snapshots so the next run can still recognize the source edit.
+      continue;
+    }
+    if (reopenTask) taskRoom -= 1;
+    if (reopenReminder) reminderRoom -= 1;
+    if (update || pair.pendingLink || pair.deferredReopen) {
       actions.push({
         kind: "update",
         pair,
@@ -291,8 +317,6 @@ export function planListSync(input: {
   }
 
   let copies = input.maxCopies ?? MAX_COPIES_PER_RUN;
-  let taskRoom = input.taskRoom ?? Infinity;
-  let reminderRoom = input.reminderRoom ?? Infinity;
   for (const [rKey, reminder] of openReminders) {
     if (handled.has(rKey) || copies <= 0 || taskRoom <= 0) continue;
     copies -= 1;
@@ -325,12 +349,21 @@ export function normalizeListSyncState(value: unknown): ListSyncState {
     const reminder = side(item.reminder);
     if (typeof item.taskKey !== "string" || typeof item.reminderKey !== "string") continue;
     if (!task || !reminder) continue;
+    const deferred = item.deferredReopen as Partial<NonNullable<SyncPair["deferredReopen"]>> | null;
     pairs.push({
       taskKey: item.taskKey,
       reminderKey: item.reminderKey,
       task,
       reminder,
       ...(item.pendingLink === true ? { pendingLink: true } : {}),
+      ...(typeof deferred?.reminderRef === "string" && typeof deferred.reminderListId === "string"
+        ? {
+            deferredReopen: {
+              reminderRef: deferred.reminderRef,
+              reminderListId: deferred.reminderListId,
+            },
+          }
+        : {}),
     });
   }
   const retired = Array.isArray(record.retired)

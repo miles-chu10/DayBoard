@@ -4,7 +4,7 @@ import { Badge, Button, Text } from "@renderer/ui";
 import { ExternalLink, Sparkles } from "lucide-react";
 import type { CalendarEventItem } from "@main/shared-types";
 
-import { addDays, formatTimeOfDay, parseISODate } from "../lib/dates";
+import { eventContinuationLabel, formatTimeOfDay } from "../lib/dates";
 import { openExternal } from "../lib/ipc";
 import { featureOn, useSettings } from "../lib/settings";
 import { sourceColor, sourceColorVar } from "../lib/sources";
@@ -21,12 +21,14 @@ function compactRange(event: CalendarEventItem): string {
 export function EventBar({
   event,
   displayDate,
+  compactTime = true,
   now = new Date(),
   onOpen,
   expanded,
 }: {
   event: CalendarEventItem;
   displayDate?: string;
+  compactTime?: boolean;
   now?: Date;
   /** Opens event details; without it, a click opens meeting prep or Google Calendar. */
   onOpen?: () => void;
@@ -39,15 +41,12 @@ export function EventBar({
   const past = !event.allDay && new Date(event.end) <= now;
   const current = !event.allDay && new Date(event.start) <= now && !past;
   const color = event.calendarColor || sourceColorVar(sourceColor(settings, "calendar"));
-  const continuationLabel =
-    displayDate && !event.allDay && new Date(event.start) < parseISODate(displayDate)
-      ? new Date(event.end) > parseISODate(addDays(displayDate, 1))
-        ? "Continues"
-        : `Until ${formatTimeOfDay(event.end)}`
-      : undefined;
+  const continuationLabel = displayDate ? eventContinuationLabel(event, displayDate) : undefined;
   const timeLabel = continuationLabel ?? compactRange(event);
   const narrowTimeLabel =
-    displayDate && !event.allDay ? (continuationLabel ?? formatTimeOfDay(event.start)) : timeLabel;
+    compactTime && displayDate && !event.allDay
+      ? (continuationLabel ?? formatTimeOfDay(event.start))
+      : timeLabel;
   const detail = event.location;
 
   function activate() {

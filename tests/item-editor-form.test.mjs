@@ -80,6 +80,22 @@ test("unchanged calendar description and reminder deadline are omitted from prov
   );
 });
 
+test("Apple event editor initializes notes as literal plain text", async () => {
+  const form = await load();
+  const description = "Keep literal <draft> &amp; text";
+  const original = event({ provider: "apple", description });
+  assert.equal(form.eventEditorFields(original).notes, description);
+});
+
+test("Apple event description comparison preserves literal text on save", async () => {
+  const form = await load();
+  const notes = "Keep literal <draft> &amp; text";
+  const original = event({ provider: "apple", description: notes });
+  assert.equal(form.changedCalendarDescription(original, { notes }), undefined);
+  const edited = `${notes} with an edit`;
+  assert.equal(form.changedCalendarDescription(original, { notes: edited }), edited);
+});
+
 test("unchanged event times are omitted so the event keeps its own time zone", async () => {
   const form = await load();
   const original = event();
