@@ -25,9 +25,9 @@ import { isRendererDemoMode } from "../lib/demo";
 import {
   changedCalendarDescription,
   eventEditorFields,
+  eventTimeErrors,
   eventTimeUpdate,
   itemEditKey,
-  itemEditorCanSave,
   reminderDueChanged,
   type ItemEditorFields,
 } from "../lib/item-editor-form";
@@ -157,9 +157,13 @@ function ItemEditor({
   const loadingEvent = kind === "event" && !demo && !eventLoad;
   const eventLoadError = eventLoad?.error ?? null;
   const title = fields.title.trim();
-  const eventTimesValid = itemEditorCanSave(kind, fields, eventForEditing);
+  const timeErrors = kind === "event" ? eventTimeErrors(fields, eventForEditing) : {};
   const saveDisabled =
-    demo || !scope || !title || !eventTimesValid || loadingEvent || Boolean(eventLoadError);
+    demo ||
+    !scope ||
+    !title ||
+    loadingEvent ||
+    Boolean(timeErrors.start || timeErrors.end || eventLoadError);
 
   // Details load once per event, not per copy of it: a background refresh passes a new copy of
   // the same event, and reloading for it replaced what had been typed. Saves still use the
@@ -483,6 +487,7 @@ function ItemEditor({
                   htmlFor={`${fieldId}-start`}
                   description={eventDescription}
                   orientation="vertical"
+                  error={timeErrors.start}
                 >
                   <Input
                     id={`${fieldId}-start`}
@@ -490,7 +495,7 @@ function ItemEditor({
                     value={fields.start}
                     onChange={(event) => setField("start", event.target.value)}
                     disabled={demo || loadingEvent}
-                    aria-invalid={!fields.start}
+                    aria-invalid={!fields.start || Boolean(timeErrors.start)}
                   />
                 </Field>
                 <Field
@@ -498,7 +503,7 @@ function ItemEditor({
                   htmlFor={`${fieldId}-end`}
                   description={fields.allDay ? "The last day the event appears." : eventDescription}
                   orientation="vertical"
-                  error={eventTimesValid ? undefined : "End must be after the start."}
+                  error={timeErrors.end}
                 >
                   <Input
                     id={`${fieldId}-end`}
@@ -507,7 +512,7 @@ function ItemEditor({
                     min={fields.start || undefined}
                     onChange={(event) => setField("end", event.target.value)}
                     disabled={demo || loadingEvent}
-                    aria-invalid={!eventTimesValid}
+                    aria-invalid={Boolean(timeErrors.end)}
                   />
                 </Field>
                 <Field label="Location" htmlFor={`${fieldId}-location`} orientation="vertical">

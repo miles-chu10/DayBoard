@@ -26,8 +26,8 @@ export function previousCalendarDate(date: string): string {
   return calendarDateOffset(date, -1);
 }
 
-export function localDateTimeInput(iso: string): string {
-  const date = new Date(iso);
+export function localDateTimeInput(value: string | Date): string {
+  const date = typeof value === "string" ? new Date(value) : value;
   const offset = date.getTimezoneOffset() * 60_000;
   return new Date(date.getTime() - offset).toISOString().slice(0, 16);
 }
@@ -69,25 +69,47 @@ export function itemEditKey(item: { key: string } | { calendarId: string; id: st
   return "calendarId" in item ? JSON.stringify(["event", item.calendarId, item.id]) : item.key;
 }
 
-export function eventTimesAreValid(
+export function eventTimeErrors(
   fields: Pick<ItemEditorFields, "allDay" | "start" | "end">,
   original?: CalendarEventItem | null,
-): boolean {
-  if (!fields.start || !fields.end) return false;
-  if (fields.allDay) return fields.end >= fields.start;
+): { start?: string; end?: string } {
+  const invalidRange = { end: "End must be after the start." };
+  if (fields.allDay) {
+    return fields.start && fields.end && fields.end >= fields.start ? {} : invalidRange;
+  }
   const timedEvent = original?.allDay === false ? original : undefined;
   const start = new Date(
     timedInputWithOriginalOffset(fields.start, timedEvent?.start) ?? fields.start,
   );
   const end = new Date(timedInputWithOriginalOffset(fields.end, timedEvent?.end) ?? fields.end);
-  if (end > start) return true;
-  return (
+  const missingLocalTime = "This time does not exist in your local time zone.";
+  const startMissing =
+    Number.isFinite(start.getTime()) && localDateTimeInput(start) !== fields.start;
+  const endMissing = Number.isFinite(end.getTime()) && localDateTimeInput(end) !== fields.end;
+  if (startMissing || endMissing) {
+    return {
+      start: startMissing ? missingLocalTime : undefined,
+      end: endMissing ? missingLocalTime : undefined,
+    };
+  }
+  if (end > start) return {};
+  if (
     original != null &&
     original.provider !== "apple" &&
     !original.allDay &&
     new Date(original.start).getTime() === new Date(original.end).getTime() &&
     !eventTimesChanged(original, fields)
-  );
+  )
+    return {};
+  return invalidRange;
+}
+
+export function eventTimesAreValid(
+  fields: Pick<ItemEditorFields, "allDay" | "start" | "end">,
+  original?: CalendarEventItem | null,
+): boolean {
+  const { start, end } = eventTimeErrors(fields, original);
+  return !start && !end;
 }
 
 export function itemEditorCanSave(
