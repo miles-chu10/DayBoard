@@ -82,6 +82,49 @@ test("Notes lists, creates, autosaves, reopens and deletes notes", async ({
   }
 });
 
+for (const theme of ["light", "dark"] as const) {
+  test(`Notes keeps the open note when switching tabs in ${theme} mode`, async ({
+    playwright: _playwright,
+  }, testInfo) => {
+    const demo = await launchDemo();
+    try {
+      const { app, page } = demo;
+      await app.evaluate(({ nativeTheme }, source) => (nativeTheme.themeSource = source), theme);
+      await navigate(page, "Notes");
+      const list = page.getByRole("list", { name: "Notes" });
+      await list.getByRole("button", { name: /^Launch checklist/ }).click();
+      const title = page.getByRole("textbox", { name: "Note title" });
+      await expect(title).toHaveValue("Launch checklist");
+      await page.screenshot({ path: testInfo.outputPath("note-open.png") });
+
+      await app.evaluate(({ Menu }) =>
+        Menu.getApplicationMenu()?.getMenuItemById("new-tab")?.click(),
+      );
+      const tabs = page.getByRole("tablist", { name: "Tabs" });
+      const homeTab = tabs.getByRole("tab", { name: "Home" });
+      const notesTab = tabs.getByRole("tab", { name: "Notes" });
+      await expect(homeTab).toHaveAttribute("aria-selected", "true");
+      await expect(sidebarItem(page, "Home")).toHaveAttribute("aria-current", "page");
+      await notesTab.click();
+      await expect(notesTab).toHaveAttribute("aria-selected", "true");
+      await expect(sidebarItem(page, "Notes")).toHaveAttribute("aria-current", "page");
+      await page.screenshot({ path: testInfo.outputPath("notes-tab-restored.png") });
+      await expect(title).toHaveValue("Launch checklist");
+
+      await page.getByRole("button", { name: "All notes" }).click();
+      await expect(list).toBeVisible();
+      await homeTab.click();
+      await expect(homeTab).toHaveAttribute("aria-selected", "true");
+      await notesTab.click();
+      await expect(notesTab).toHaveAttribute("aria-selected", "true");
+      await expect(list).toBeVisible();
+      expect(demo.errors).toEqual([]);
+    } finally {
+      await demo.close();
+    }
+  });
+}
+
 test("Notes saves the last edit when quitting before autosave", async ({
   playwright: _playwright,
 }, testInfo) => {

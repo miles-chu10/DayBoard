@@ -318,24 +318,20 @@ export function NotesView() {
   usePublishViewContext({ view: "notes", title: "Notes" });
   const navigate = useNavigate();
   const notes = useNotes();
-  const { note: requested } = useSearch({ from: "/notes" });
-  const [open, setOpen] = useState<string | undefined>(requested);
-  // A note requested later (⌘K, "Save chat as note") replaces what is open, once.
-  const [lastRequested, setLastRequested] = useState(requested);
-  if (requested !== lastRequested) {
-    setLastRequested(requested);
-    if (requested) setOpen(requested);
+  const { note: open } = useSearch({ from: "/notes" });
+
+  function openNote(note: string) {
+    void navigate({ to: "/notes", search: { note } });
   }
 
   function close() {
-    setOpen(undefined);
-    if (requested) void navigate({ to: "/notes", search: {} });
+    void navigate({ to: "/notes", search: {} });
   }
 
-  if (!open) return <NotesList onOpen={setOpen} />;
+  if (!open) return <NotesList onOpen={openNote} />;
   if (open === "new") return <NoteEditor key="new" note={null} onBack={close} />;
   const note = notes.data?.find((item) => item.id === open);
   if (note) return <NoteEditor key={note.id} note={note} onBack={close} />;
   if (notes.isPending || notes.isFetching) return <Status variant="loading">Loading note…</Status>;
-  return <NotesList onOpen={setOpen} />;
+  return <NotesList onOpen={openNote} />;
 }
