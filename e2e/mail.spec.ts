@@ -15,6 +15,101 @@ async function openInbox(page: Page) {
   await expect(sidebarItem(page, "Inbox")).toHaveAttribute("aria-current", "page");
 }
 
+type DraftPayload = { id: string; body: string };
+type DraftFixture = typeof globalThis & { replyDraftCalls: DraftPayload[] };
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Reply saves unchanged text only once and can retry a failed save (${theme})`, async ({
+    playwright: _playwright,
+  }, testInfo) => {
+    const { app, page, errors, close } = await launchDemo();
+    try {
+      const firstDraft = { id: "m1", body: "The final copy looks good." };
+      const editedDraft = { ...firstDraft, body: "The final copy is approved." };
+      await app.evaluate(
+        ({ BrowserWindow, ipcMain, nativeTheme }, { theme, editedDraft }) => {
+          nativeTheme.themeSource = theme;
+          BrowserWindow.getAllWindows()[0].setContentSize(1200, 800);
+          const calls: DraftPayload[] = [];
+          (globalThis as DraftFixture).replyDraftCalls = calls;
+          let failEditedSave = true;
+          ipcMain.removeHandler("mail:createDraft");
+          ipcMain.handle("mail:createDraft", (_event, payload: DraftPayload) => {
+            calls.push(payload);
+            if (payload.body === editedDraft.body && failEditedSave) {
+              failEditedSave = false;
+              throw new Error("Draft service unavailable");
+            }
+          });
+        },
+        { theme, editedDraft },
+      );
+      const calls = () => app.evaluate(() => (globalThis as DraftFixture).replyDraftCalls);
+      const screenshot = (state: string) =>
+        page.screenshot({
+          path: testInfo.outputPath(`reply-draft-${theme}-${state}.png`),
+          animations: "disabled",
+        });
+
+      await expect(page.locator("html")).toHaveClass(new RegExp(theme));
+      await openInbox(page);
+      const openReply = () =>
+        page
+          .getByRole("button", { name: "Open email from Priya Shah", exact: true })
+          .getByRole("button", { name: "Reply", exact: true })
+          .click();
+      await openReply();
+      const dialog = page.getByRole("dialog", { name: "Reply to Priya Shah" });
+      const editor = dialog.getByRole("textbox", { name: "Your reply" });
+      const save = dialog.getByRole("button", { name: "Save Draft" });
+      const send = dialog.getByRole("button", { name: "Send", exact: true });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByText("Loading message…")).toBeHidden();
+      await screenshot("empty");
+      await expect.soft(save).toBeDisabled();
+      await editor.fill("   ");
+      await expect.soft(save).toBeDisabled();
+      expect(await calls()).toEqual([]);
+
+      await editor.fill(firstDraft.body);
+      await save.click();
+      await expect(page.getByText("Draft saved in Gmail", { exact: true })).toBeVisible();
+      expect(await calls()).toEqual([firstDraft]);
+      await expect(send).toBeEnabled();
+      await screenshot("saved");
+      await save.evaluate((button) => (button as unknown as { click(): void }).click());
+      await expect.soft(save).toBeDisabled();
+      expect.soft(await calls(), "IPC calls after a second click").toEqual([firstDraft]);
+      await editor.fill(`  ${firstDraft.body}  `);
+      await expect.soft(save).toBeDisabled();
+
+      await editor.fill(editedDraft.body);
+      await save.click();
+      await expect(
+        page.getByText(/Couldn't save draft: .*Draft service unavailable/),
+      ).toBeVisible();
+      await expect(editor).toHaveValue(editedDraft.body);
+      await expect(save).toBeEnabled();
+      const beforeRetry = await calls();
+      expect(beforeRetry.at(-1)).toEqual(editedDraft);
+      await save.click();
+      await expect.poll(calls).toEqual([...beforeRetry, editedDraft]);
+      await expect.soft(save).toBeDisabled();
+      await expect(send).toBeEnabled();
+
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await openReply();
+      await expect(editor).toHaveValue("");
+      await editor.fill(editedDraft.body);
+      await expect(save).toBeEnabled();
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}
+
 test("archiving a Home-opened email from its Inbox row closes the detail", async () => {
   const profile = await createTestProfile();
   await writeFile(
