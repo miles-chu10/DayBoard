@@ -187,6 +187,20 @@ export function pairInLists(
 }
 
 /**
+ * Whether sync made a pair's Agenda link, so the link goes when the pair is dropped. Pairs saved
+ * by 1.3.20 and 1.3.21 don't record a link the user made. Sync itself only pairs items whose
+ * title and due date match and then keeps them matching, so sides that differ mean the user
+ * linked them.
+ */
+export function pairLinkMadeBySync(pair: SyncPair): boolean {
+  if (pair.userLink) return false;
+  return (
+    matchTitle(pair.task.title) === matchTitle(pair.reminder.title) &&
+    pair.task.due === pair.reminder.due
+  );
+}
+
+/**
  * Apple can hand out a reminder under its transport ref before its stable identity is known.
  * When a listed reminder shows that a pair still uses the ref form, move the pair to the
  * identity form, as the Agenda does for its links.

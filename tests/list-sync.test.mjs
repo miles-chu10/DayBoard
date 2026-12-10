@@ -10,6 +10,7 @@ const {
   planListSync,
   planPairUpdate,
   pairInLists,
+  pairLinkMadeBySync,
   rekeyPairs,
   syncedPair,
   normalizeListSyncState,
@@ -223,6 +224,23 @@ test("a pair belongs to the chosen lists only when both of its items do", () => 
   assert.equal(pairInLists({ taskKey: "task:L:a", reminderKey: "reminder:ref-1" }, lists), true);
   // A list ID that is a prefix of another is not a match.
   assert.equal(pairInLists({ taskKey: "task:Lx:a", reminderKey: apple("R") }, lists), false);
+});
+
+test("only a link sync made is removed with its pair", () => {
+  const made = pairOf(task("a", { title: "Call  bank ", due: "2026-12-11" }), {
+    ...reminder("a", { title: "call bank", dueDate: "2026-12-11" }),
+  });
+  assert.equal(pairLinkMadeBySync(made), true);
+  assert.equal(pairLinkMadeBySync({ ...made, userLink: true }), false);
+  // Sync only pairs items with the same title and date and keeps them the same, so a pair
+  // saved before userLink existed whose sides differ came from a link the user made.
+  const renamed = pairOf(task("b", { title: "Rent is due" }), reminder("b", { title: "Pay rent" }));
+  assert.equal(pairLinkMadeBySync(renamed), false);
+  const redated = pairOf(
+    task("c", { title: "Same", due: "2026-12-11" }),
+    reminder("c", { title: "Same", dueDate: "2026-12-12" }),
+  );
+  assert.equal(pairLinkMadeBySync(redated), false);
 });
 
 test("a pair whose partner was deleted is left alone and never copied again", () => {
@@ -561,15 +579,20 @@ test("engine: after switching the Google Tasks list, items synced with the old l
   resetWorld();
   world.reminders.push(reminder("a", { title: "Sync A" }));
   world.reminders.push(reminder("b", { title: "Kept link" }));
-  world.tasks.push(task("t", { title: "Old copy", listId: "Gone" }));
+  world.reminders.push(reminder("c", { title: "Pay rent" }));
+  world.tasks.push(task("t", { title: "Sync A", listId: "Gone" }));
   world.tasks.push(task("u", { title: "Mine", listId: "Gone" }));
-  // A pair and link sync made with the old list, and one from a link the user made.
+  world.tasks.push(task("v", { title: "Rent is due", listId: "Gone" }));
+  // A pair and link sync made with the old list, one from a link the user made, and one
+  // DayBoard 1.3.20 or 1.3.21 adopted from the user's link before pairs recorded that.
   const synced = pairOf(world.tasks[0], world.reminders[0]);
   const userMade = { ...pairOf(world.tasks[1], world.reminders[1]), userLink: true };
-  world.syncState = { pairs: [synced, userMade], retired: [] };
+  const olderUserMade = pairOf(world.tasks[2], world.reminders[2]);
+  world.syncState = { pairs: [synced, userMade, olderUserMade], retired: [] };
   world.links.push(
     link(synced.taskKey, synced.reminderKey),
     link(userMade.taskKey, userMade.reminderKey),
+    link(olderUserMade.taskKey, olderUserMade.reminderKey),
   );
   world.settings = { listSync: { enabled: true, taskListId: "New", reminderListId: "R" } };
 
@@ -579,14 +602,15 @@ test("engine: after switching the Google Tasks list, items synced with the old l
     world.tasks.filter((item) => item.listId === "New").map((item) => item.title),
     ["Sync A"],
   );
-  // The user's own link stays, so that reminder still counts as linked and is not copied.
+  // The user's own links stay, so those reminders still count as linked and are not copied.
   assert.deepEqual(
     world.links.filter(
       (item) => item.leftKey === synced.taskKey || item.rightKey === synced.taskKey,
     ),
     [],
   );
-  assert.ok(world.links.some((item) => [item.leftKey, item.rightKey].includes(userMade.taskKey)));
+  for (const kept of [userMade, olderUserMade])
+    assert.ok(world.links.some((item) => [item.leftKey, item.rightKey].includes(kept.taskKey)));
   assert.equal(status.pairs, 1);
   assert.ok(world.syncState.pairs.every((pair) => pair.taskKey.startsWith("task:New:")));
 

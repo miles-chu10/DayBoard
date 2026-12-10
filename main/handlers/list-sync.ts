@@ -33,6 +33,7 @@ import {
   OPEN_ITEMS_PER_LIST_CAP,
   canSyncPair,
   pairInLists,
+  pairLinkMadeBySync,
   planListSync,
   rekeyPairs,
   syncedPair,
@@ -325,7 +326,7 @@ async function syncOnce(): Promise<ListSyncStatus> {
       await trackPendingWrite(async () => {
         await checkContext();
         for (const pair of stale) {
-          if (!pair.userLink)
+          if (pairLinkMadeBySync(pair))
             await removeAgendaDuplicateLink(scope, pair.taskKey, pair.reminderKey);
         }
         await updateListSyncState(scope, (state) => {
