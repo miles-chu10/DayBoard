@@ -48,7 +48,7 @@ MCP servers, such as Google Drive.
   per Google account in `userData/list-sync.json`. Deferred reopen state is stored on the pair
   alongside its snapshots and includes the reminder ref and list ID. Each run drops pairs whose Google
   Tasks list, or whose reminder's list, is no longer the chosen one, and removes the Agenda link
-  sync made for them (a link the user made stays), so those items are copied to the new list. Pairs also use Agenda
+  sync made for them (a link the user made stays), so those items are copied to the new list. Pairs saved by 1.3.20 and 1.3.21 don't record who made the link, so a pair whose two sides differ in title or due date is treated as linked by the user. Pairs also use Agenda
   duplicate links, so they display once in Agenda, Home, and the menu bar. Unlinking ends the
   sync pair.
 
