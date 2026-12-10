@@ -107,6 +107,36 @@ test("typed snoozes: relative amounts", () => {
   assert.equal(read("in 0 hours"), null);
 });
 
+test("typed snoozes: decimal hours keep their fractional amount", () => {
+  for (const [text, expected] of [
+    ["in .5 hours", "2026-11-4 9:50"],
+    ["in .5h", "2026-11-4 9:50"],
+    ["in 0.5 hours", "2026-11-4 9:50"],
+    ["in 1.5 hours", "2026-11-4 10:50"],
+    ["in 2.25 hrs", "2026-11-4 11:35"],
+  ])
+    assert.equal(read(text), expected, text);
+});
+
+test("typed snoozes: malformed or unsupported numbers are not rewritten", () => {
+  for (const text of [
+    "in ,5 hours",
+    "in ..5 hours",
+    "in 1..5 hours",
+    "in 1,5 hours",
+    "in 1/2 hours",
+    "in 5. hours",
+    "in -.5 hours",
+    "in 1e3 hours",
+    "in 0.0 hours",
+    "in 999999999999999 hours",
+    "tomorrow .5",
+    "tomorrow ,5",
+    ".5pm",
+  ])
+    assert.equal(read(text), null, text);
+});
+
 test("typed snoozes: days and parts of the day", () => {
   assert.equal(read("tomorrow"), "2026-11-5 8:00");
   assert.equal(read("tomorrow 3pm"), "2026-11-5 15:00");
@@ -119,6 +149,18 @@ test("typed snoozes: days and parts of the day", () => {
   assert.equal(read("today 5pm"), "2026-11-4 17:00");
   assert.equal(read("next week"), "2026-11-9 8:00");
   assert.equal(read("weekend"), "2026-11-7 8:00");
+});
+
+test("typed snoozes: 'this' keeps a part of the day on today", () => {
+  assert.equal(read("this afternoon", local(2026, 11, 4, 15)), null);
+  assert.equal(read("this afternoon", local(2026, 11, 4, 14)), null);
+  assert.equal(read("this morning"), null);
+  assert.equal(read("this noon", local(2026, 11, 4, 12)), null);
+  assert.equal(read("this evening", local(2026, 11, 4, 18)), null);
+  assert.equal(read("this afternoon 3", local(2026, 11, 4, 16)), null);
+  assert.equal(read("this afternoon", local(2026, 11, 4, 13, 59)), "2026-11-4 14:00");
+  assert.equal(read("this morning 10"), "2026-11-4 10:00");
+  assert.equal(read("this afternoon 3", local(2026, 11, 4, 14, 30)), "2026-11-4 15:00");
 });
 
 test("typed snoozes: a part of the day decides AM or PM for an hour without one", () => {
@@ -143,6 +185,8 @@ test("typed snoozes: weekdays roll forward a week when it's that day", () => {
 });
 
 test("typed snoozes: dates roll into next year once passed", () => {
+  assert.equal(read("Dec 12, 9am"), "2026-12-12 9:00");
+  assert.equal(read("12/24, 3pm"), "2026-12-24 15:00");
   assert.equal(read("dec 12"), "2026-12-12 8:00");
   assert.equal(read("December 12th 9am"), "2026-12-12 9:00");
   assert.equal(read("12 dec 4pm"), "2026-12-12 16:00");
@@ -159,6 +203,8 @@ test("typed snoozes: a bare time is today, or tomorrow once it has passed", () =
   assert.equal(read("8"), "2026-11-5 8:00");
   assert.equal(read("17:45"), "2026-11-4 17:45");
   assert.equal(read("morning"), "2026-11-5 8:00");
+  assert.equal(read("afternoon", local(2026, 11, 4, 15)), "2026-11-5 14:00");
+  assert.equal(read("evening", local(2026, 11, 4, 19)), "2026-11-5 18:00");
 });
 
 test("typed snoozes: anything it can't fully read, or a past time, is null", () => {
