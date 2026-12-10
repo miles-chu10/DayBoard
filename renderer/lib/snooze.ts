@@ -67,9 +67,9 @@ const UNIT_MS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000
 /**
  * Reads a snooze time typed in plain words, all on this Mac: "in 2 hours", "tonight",
  * "tomorrow 3pm", "fri", "next week", "dec 12 9am" or "12/24". A day without a time means
- * 8 AM; a time without a day means today, or tomorrow once it has passed. Hours 1–7 without
- * AM/PM mean the afternoon. Returns null for anything it can't read fully, or a time not
- * after `now`.
+ * 8 AM; a time without a day means today, or tomorrow once it has passed. An hour without AM/PM
+ * follows its part of the day ("morning 7" is 7 AM); without one, hours 1–7 mean the afternoon.
+ * Returns null for anything it can't read fully, or a time not after `now`.
  */
 export function parseSnoozeText(text: string, now: Date): Date | null {
   let rest = ` ${text
@@ -144,7 +144,8 @@ export function parseSnoozeText(text: string, now: Date): Date | null {
     if (minute > 59 || hour > 23 || (meridiem && (hour < 1 || hour > 12))) return null;
     if (meridiem === "p" && hour < 12) hour += 12;
     else if (meridiem === "a" && hour === 12) hour = 0;
-    else if (!meridiem && hour >= 1 && hour < 12 && (hour < 8 || partHour >= 12)) hour += 12;
+    else if (!meridiem && hour >= 1 && hour < 12 && (partHour < 0 ? hour < 8 : partHour >= 12))
+      hour += 12;
   }
   if (rest.trim()) return null;
   if (!date && hour < 0) return null;
