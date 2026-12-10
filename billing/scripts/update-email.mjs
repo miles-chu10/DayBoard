@@ -23,6 +23,7 @@ const USAGE = `Usage:
   update-email.mjs send <version> --recipients N   Send it to every subscriber, once per version.
   update-email.mjs status <version>                Print how far a send has got.
   update-email.mjs unsubscribe <address>...        Take addresses off the list.
+  update-email.mjs feedback                        Print why people who unsubscribed left.
 
 Options:
   --origin URL     Billing service origin (or DAYBOARD_BILLING_ORIGIN).
@@ -164,6 +165,13 @@ function describe({ status, data }) {
 const progress = (data) =>
   `${data.version}: ${data.sent} sent, ${data.pending} waiting, ${data.failed} failed, ${data.skipped} skipped (unsubscribed).`;
 
+const pacific = (ms) =>
+  new Date(ms).toLocaleString("en-US", {
+    timeZone: "America/Los_Angeles",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
 async function main(argv, env, log) {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -182,12 +190,13 @@ async function main(argv, env, log) {
     log.out(USAGE);
     return values.help ? 0 : 2;
   }
-  if (!["draft", "list", "test", "send", "status", "unsubscribe"].includes(command))
+  if (!["draft", "list", "test", "send", "status", "unsubscribe", "feedback"].includes(command))
     throw new UsageError(`Unknown command "${command}".`);
   const versioned = ["draft", "test", "send", "status"].includes(command);
   if (versioned && (rest.length !== 1 || !VERSION.test(rest[0])))
     throw new UsageError(`${command} needs one version, such as 1.3.11.`);
-  if (command === "list" && rest.length) throw new UsageError("list takes no arguments.");
+  if ((command === "list" || command === "feedback") && rest.length)
+    throw new UsageError(`${command} takes no arguments.`);
   if (command === "unsubscribe" && !rest.length)
     throw new UsageError("unsubscribe needs an address.");
   if (command === "test" && !values.to) throw new UsageError("test needs --to <address>.");
@@ -216,6 +225,17 @@ async function main(argv, env, log) {
     }
     for (const { email, source } of result.data.subscribers) log.out(`${email}\t${source}`);
     log.out(`${result.data.recipients} recipients`);
+    return 0;
+  }
+  if (command === "feedback") {
+    const result = await call(origin, token, "GET", "feedback");
+    if (result.status !== 200 || !Array.isArray(result.data?.answers)) {
+      log.error(`Could not read the feedback: ${describe(result)}.`);
+      return 1;
+    }
+    for (const { email, reason, comment, answeredAt } of result.data.answers)
+      log.out([pacific(answeredAt), email, reason, comment ?? ""].join("\t"));
+    log.out(`${result.data.answers.length} answers`);
     return 0;
   }
   if (command === "unsubscribe") {

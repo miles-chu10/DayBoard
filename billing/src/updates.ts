@@ -5,7 +5,10 @@ import { error, json, limit, object, readBoundedText, readJson, securityHeaders 
 import { mailer, sendMail, updateMessage, type Send } from "./mail.ts";
 import {
   DEFAULT_SITE_ORIGIN,
+  FEEDBACK_COMMENT_MAX,
   SUPPORT_EMAIL,
+  UNSUBSCRIBE_REASONS,
+  feedbackThanksPage,
   resubscribedPage,
   unsubscribeConfirmPage,
   unsubscribeUnknownPage,
@@ -114,7 +117,8 @@ export async function unsubscribe(request: Request, env: Env): Promise<Response>
     (await env.DB.prepare("SELECT 1 FROM update_subscribers WHERE token=?").bind(token).first());
   if (!known) return html(unsubscribeUnknownPage(site), {}, 404);
   if (request.method === "GET") return html(unsubscribeConfirmPage(site));
-  const form = new URLSearchParams(await readBoundedText(request, 1024).catch(() => ""));
+  const form = new URLSearchParams(await readBoundedText(request, 8192).catch(() => ""));
+  if (form.get("action") === "feedback") return await feedback(env, site, token, form);
   if (form.get("action") === "resubscribe") {
     await env.DB.prepare("UPDATE update_subscribers SET unsubscribed_at=NULL WHERE token=?")
       .bind(token)
@@ -127,6 +131,33 @@ export async function unsubscribe(request: Request, env: Env): Promise<Response>
     .bind(Date.now(), token)
     .run();
   return html(unsubscribedPage(site));
+}
+
+// The optional "why?" question on the unsubscribed page. It only records the answer: it never
+// subscribes or unsubscribes anyone, and it's accepted only from someone who has unsubscribed.
+async function feedback(
+  env: Env,
+  site: string,
+  token: string,
+  form: URLSearchParams,
+): Promise<Response> {
+  const reason = form.get("reason") ?? "";
+  const comment = (form.get("comment") ?? "").trim().slice(0, FEEDBACK_COMMENT_MAX) || null;
+  if (!Object.hasOwn(UNSUBSCRIBE_REASONS, reason)) return html(unsubscribedPage(site), {}, 400);
+  const row = await env.DB.prepare(
+    "SELECT email FROM update_subscribers WHERE token=? AND unsubscribed_at IS NOT NULL",
+  )
+    .bind(token)
+    .first<{ email: string }>();
+  if (!row) return html(unsubscribeConfirmPage(site), {}, 409);
+  await env.DB.prepare(
+    `INSERT INTO update_unsubscribe_feedback (email,reason,comment,created_at) VALUES (?,?,?,?)
+    ON CONFLICT(email) DO UPDATE SET reason=excluded.reason,comment=excluded.comment,
+    created_at=excluded.created_at`,
+  )
+    .bind(row.email, reason, comment, Date.now())
+    .run();
+  return html(feedbackThanksPage(site));
 }
 
 interface Due {
@@ -244,6 +275,7 @@ function content(body: Record<string, unknown>): { subject: string; text: string
 /**
  * Owner-only routes under /v1/admin/updates/, reached after the admin token check:
  *   GET  subscribers          who the next update email would go to
+ *   GET  feedback             why people who unsubscribed said they left, newest first
  *   POST unsubscribe {email}  take an address off the list, as its own link would
  *   POST test {to,subject,text}  send one copy to one address, to read before sending to all
  *   POST mailings {version,subject,text,recipients}  announce a version to every subscriber, once
@@ -273,6 +305,31 @@ export async function adminUpdates(
         email: row.email,
         source: row.source,
         subscribedAt: row.subscribed_at,
+      })),
+    });
+  }
+  if (action === "feedback") {
+    if (method !== "GET") return error(405, "method_not_allowed");
+    const rows = await env.DB.prepare(
+      `SELECT f.email,f.reason,f.comment,f.created_at,s.unsubscribed_at FROM
+      update_unsubscribe_feedback f JOIN update_subscribers s ON s.email=f.email
+      ORDER BY f.created_at DESC LIMIT ?`,
+    )
+      .bind(LIST_MAX)
+      .all<{
+        email: string;
+        reason: string;
+        comment: string | null;
+        created_at: number;
+        unsubscribed_at: number | null;
+      }>();
+    return json({
+      answers: rows.results.map((row) => ({
+        email: row.email,
+        reason: row.reason,
+        comment: row.comment,
+        answeredAt: row.created_at,
+        unsubscribedAt: row.unsubscribed_at,
       })),
     });
   }

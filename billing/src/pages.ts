@@ -104,6 +104,14 @@ button:disabled{opacity:.6;cursor:wait;box-shadow:none;transform:none}
 @keyframes pulse{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:scale(1)}}
 @media (prefers-reduced-motion:no-preference){.rise,.panel{animation:rise .6s cubic-bezier(.2,.7,.2,1) both}.late{animation-delay:.12s}.wait i{animation:pulse 1.2s ease-in-out infinite}.wait i:nth-child(2){animation-delay:.15s}.wait i:nth-child(3){animation-delay:.3s}}
 @media (max-width:860px){main{padding:28px 20px 64px}.top{padding:14px 20px}.buy{grid-template-columns:minmax(0,1fr);gap:36px}.card{position:static;padding:20px}.steps{grid-template-columns:minmax(0,1fr);gap:16px}.receipt .ticket{padding:26px 18px 10px}.actions button{flex:1 1 auto}}
+.why{max-width:30em;margin:36px auto 0;padding:24px;border:1px solid var(--rule);border-radius:16px;background:var(--raised);text-align:left}
+.why fieldset{margin:0;padding:0;border:0}
+.why legend{padding:0;color:var(--ink);font-weight:650}
+.why label{display:flex;align-items:center;gap:10px;margin-top:10px;color:var(--soft)}
+.why input{width:18px;height:18px;margin:0;accent-color:var(--button)}
+.why textarea{display:block;width:100%;min-height:88px;margin-top:6px;padding:10px 12px;border:1px solid var(--rule-strong);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit;resize:vertical}
+.why .note{display:block;margin-top:16px;color:var(--soft)}
+.why button{margin-top:18px}
 </style>`;
 
 interface Layout {
@@ -181,6 +189,25 @@ const updatesPage = (site: string, title: string, body: string) => {
     page: "receipt",
   });
 };
+// What the optional question on the unsubscribed page offers, in order. The keys are stored.
+export const UNSUBSCRIBE_REASONS = {
+  too_many: "Too many emails",
+  not_relevant: "The updates aren't relevant to me",
+  stopped_using: "I don't use DayBoard anymore",
+  never_signed_up: "I don't remember signing up",
+  other: "Something else",
+} as const;
+export const FEEDBACK_COMMENT_MAX = 500;
+const feedbackForm = `<form class="why" method="post"><input type="hidden" name="action" value="feedback"><fieldset><legend>Mind telling us why? (optional)</legend>${Object.entries(
+  UNSUBSCRIBE_REASONS,
+)
+  .map(
+    ([key, label]) =>
+      `<label><input type="radio" name="reason" value="${key}" required> ${label}</label>`,
+  )
+  .join(
+    "",
+  )}</fieldset><label class="note" for="comment">Anything else? (optional)</label><textarea id="comment" name="comment" maxlength="${FEEDBACK_COMMENT_MAX}"></textarea><button class="secondary" type="submit">Send</button></form>`;
 export const unsubscribeConfirmPage = (site: string) =>
   updatesPage(
     site,
@@ -191,13 +218,19 @@ export const unsubscribedPage = (site: string) =>
   updatesPage(
     site,
     "Unsubscribed from DayBoard updates",
-    `<h1>You're unsubscribed.</h1><p role="status">We won't email you about new versions. Changed your mind?</p><form method="post"><input type="hidden" name="action" value="resubscribe"><button class="secondary" type="submit">Subscribe again</button></form>`,
+    `<h1>You're unsubscribed.</h1><p role="status">We won't email you about new versions. Changed your mind?</p><form method="post"><input type="hidden" name="action" value="resubscribe"><button class="secondary" type="submit">Subscribe again</button></form>${feedbackForm}`,
   );
 export const resubscribedPage = (site: string) =>
   updatesPage(
     site,
     "Subscribed to DayBoard updates",
     `<h1>You're subscribed again.</h1><p role="status">We'll email you when a new DayBoard version comes out. Every email has an unsubscribe link.</p>`,
+  );
+export const feedbackThanksPage = (site: string) =>
+  updatesPage(
+    site,
+    "Unsubscribed from DayBoard updates",
+    `<h1>Thanks for telling us.</h1><p role="status">You're still unsubscribed, and we won't email you about new versions.</p>`,
   );
 export const unsubscribeUnknownPage = (site: string) =>
   updatesPage(
