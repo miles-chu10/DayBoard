@@ -33,7 +33,11 @@ const stubs = {
       globalThis.__tabProvider.history.push(to + (query ? '?' + query : ''), state, { ignoreBlocker });
     };
     export const useNavigate = () => navigate;
-    export const useRouter = () => ({ history: globalThis.__tabProvider.history, navigate });
+    export const useRouter = () => ({
+      history: globalThis.__tabProvider.history,
+      navigate,
+      options: { parseSearch: (search) => Object.fromEntries(new URLSearchParams(search)) },
+    });
     export const useRouterState = () => ({ pathname: '/notes', search: { note: 'new' } });`,
   "@renderer/ui": `export const useOptionalSplitView = () => null;`,
   "@renderer/ui/utils": `export const cn = () => '';`,

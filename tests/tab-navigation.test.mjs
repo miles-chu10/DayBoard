@@ -23,6 +23,7 @@ function fixture(t) {
   const commits = [];
   const navigation = createTabNavigation({
     history,
+    parseSearch: (search) => Object.fromEntries(new URLSearchParams(search)),
     commit(next) {
       state = next;
       commits.push(next);
@@ -38,10 +39,17 @@ function fixture(t) {
     unsubscribe();
     history.destroy();
   });
-  return { history, navigation, commits, state: () => state, unsubscribe };
+  return {
+    history,
+    navigation: { ...navigation, show: (next) => navigation.show(next, state.active) },
+    commits,
+    state: () => state,
+    unsubscribe,
+  };
 }
 
 for (const [name, propose] of [
+  ["select active", (state) => selectTab(state, "notes")],
   ["switch", (state) => selectTab(state, "tasks")],
   ["close active", (state) => closeTab(state, "notes")],
   ["open", (state) => openTab(state, { id: "new", route: "/", search: {} })],
@@ -161,4 +169,40 @@ test("same-route tab changes commit through their distinct history state", async
   await tick();
   assert.equal(f.state().active, "other-notes");
   assert.equal(f.commits.length, 1);
+});
+
+test("a replacement made by the save guard is recorded before switching tabs", async (t) => {
+  const f = fixture(t);
+  registerNavigationGuard(
+    f.history,
+    async () => () => f.history.replace("/notes?note=saved", {}, { ignoreBlocker: true }),
+  );
+  await f.navigation.show(selectTab(f.state(), "tasks"));
+  assert.equal(f.history.location.href, "/tasks");
+  assert.equal(f.state().active, "tasks");
+  assert.deepEqual(f.state().tabs[0].search, { note: "saved" });
+});
+
+test("selecting the active tab stays on the note saved by its navigation guard", async (t) => {
+  const f = fixture(t);
+  const routes = [];
+  const unsubscribe = f.history.subscribe(({ location, action }) => {
+    routes.push([action.type, location.href]);
+  });
+  t.after(unsubscribe);
+  registerNavigationGuard(
+    f.history,
+    async () => () => f.history.replace("/notes?note=saved", {}, { ignoreBlocker: true }),
+  );
+
+  await f.navigation.show(selectTab(f.state(), "notes"));
+
+  assert.equal(f.history.location.href, "/notes?note=saved");
+  assert.equal(f.state().active, "notes");
+  assert.deepEqual(f.state().tabs[0].search, { note: "saved" });
+  assert.equal(f.commits.length, 1);
+  assert.deepEqual(routes, [
+    ["REPLACE", "/notes?note=saved"],
+    ["PUSH", "/notes?note=saved"],
+  ]);
 });

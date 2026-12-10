@@ -1,5 +1,12 @@
-import { useEffect, useState } from "react";
-import { useBlocker, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  useBlocker,
+  useNavigate,
+  useRouter,
+  useRouterState,
+  useSearch,
+} from "@tanstack/react-router";
 import {
   AlertDialog,
   Button,
@@ -17,11 +24,17 @@ import type { Note } from "@main/shared-types";
 import { HistoryNav } from "../components/history-nav";
 import { usePublishViewContext } from "../components/shell";
 import { WindowActions } from "../components/view-actions";
-import { useNoteActions, useNotes } from "../lib/agent-data";
+import { agentKeys, useNoteActions, useNotes } from "../lib/agent-data";
 import { registerNavigationGuard } from "../lib/navigation-guard";
 import { errorMessage } from "../lib/ipc";
 import { createNoteAutosave, type NoteSaveState } from "../lib/note-autosave";
 import { registerNoteDraft } from "../lib/note-drafts";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    noteDraftKey?: string;
+  }
+}
 
 function edited(at: number): string {
   const date = new Date(at);
@@ -129,9 +142,20 @@ function NotesList({ onOpen }: { onOpen: (id: string | "new") => void }) {
 }
 
 /** Saves a moment after typing stops, on ⌘S, and when the editor closes. */
-function NoteEditor({ note, onBack }: { note: Note | null; onBack: () => void }) {
+function NoteEditor({
+  note,
+  draftKey,
+  onBack,
+}: {
+  note: Note | null;
+  draftKey?: string;
+  onBack: () => void;
+}) {
   const { save, remove } = useNoteActions();
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const [lastSave] = useState<{ note?: Note }>(() => ({}));
+  const leaving = useRef(false);
   const [title, setTitle] = useState(note?.title ?? "");
   const [body, setBody] = useState(note?.body ?? "");
   const [previewing, setPreviewing] = useState(false);
@@ -142,7 +166,11 @@ function NoteEditor({ note, onBack }: { note: Note | null; onBack: () => void })
     createNoteAutosave({
       id: note?.id,
       updatedAt: note?.updatedAt,
-      persist: save.mutateAsync,
+      persist: async (input) => {
+        const saved = await save.mutateAsync(input);
+        lastSave.note = saved;
+        return saved;
+      },
       onState: setState,
     }),
   );
@@ -160,10 +188,37 @@ function NoteEditor({ note, onBack }: { note: Note | null; onBack: () => void })
     enableBeforeUnload: () => autosave.hasPendingChanges(),
   });
 
+  const promote = useCallback(() => {
+    const saved = lastSave.note;
+    if (!saved || !draftKey || router.history.location.state.__TSR_key !== draftKey) return;
+    queryClient.setQueryData<Note[]>(agentKeys.notes, (notes) =>
+      notes?.some((item) => item.id === saved.id) ? notes : [saved, ...(notes ?? [])],
+    );
+    void router.navigate({
+      to: "/notes",
+      search: { note: saved.id },
+      replace: true,
+      state: { noteDraftKey: draftKey },
+      ignoreBlocker: true,
+    });
+  }, [draftKey, lastSave, queryClient, router]);
+
   useEffect(
-    () => registerNavigationGuard(router.history, autosave.flush),
-    [router.history, autosave],
+    () =>
+      registerNavigationGuard(router.history, async () => {
+        leaving.current = true;
+        try {
+          return (await autosave.flush()) ? promote : false;
+        } finally {
+          leaving.current = false;
+        }
+      }),
+    [router.history, autosave, promote],
   );
+
+  useEffect(() => {
+    if (!leaving.current && !deleting && !recovering && state === "saved") promote();
+  }, [deleting, recovering, state, promote]);
 
   // Best effort for non-router teardown; route navigation is guarded above.
   useEffect(() => {
@@ -318,24 +373,25 @@ export function NotesView() {
   usePublishViewContext({ view: "notes", title: "Notes" });
   const navigate = useNavigate();
   const notes = useNotes();
-  const { note: requested } = useSearch({ from: "/notes" });
-  const [open, setOpen] = useState<string | undefined>(requested);
-  // A note requested later (⌘K, "Save chat as note") replaces what is open, once.
-  const [lastRequested, setLastRequested] = useState(requested);
-  if (requested !== lastRequested) {
-    setLastRequested(requested);
-    if (requested) setOpen(requested);
+  const { note: open } = useSearch({ from: "/notes" });
+  const historyState = useRouterState({ select: (state) => state.location.state });
+
+  function openNote(note: string) {
+    void navigate({ to: "/notes", search: { note } });
   }
 
   function close() {
-    setOpen(undefined);
-    if (requested) void navigate({ to: "/notes", search: {} });
+    void navigate({ to: "/notes", search: {} });
   }
 
-  if (!open) return <NotesList onOpen={setOpen} />;
-  if (open === "new") return <NoteEditor key="new" note={null} onBack={close} />;
+  if (!open) return <NotesList onOpen={openNote} />;
+  if (open === "new") {
+    const draftKey = historyState.noteDraftKey ?? historyState.__TSR_key;
+    return <NoteEditor key={draftKey} draftKey={draftKey} note={null} onBack={close} />;
+  }
   const note = notes.data?.find((item) => item.id === open);
-  if (note) return <NoteEditor key={note.id} note={note} onBack={close} />;
+  if (note)
+    return <NoteEditor key={historyState.noteDraftKey ?? note.id} note={note} onBack={close} />;
   if (notes.isPending || notes.isFetching) return <Status variant="loading">Loading note…</Status>;
-  return <NotesList onOpen={setOpen} />;
+  return <NotesList onOpen={openNote} />;
 }

@@ -82,6 +82,193 @@ test("Notes lists, creates, autosaves, reopens and deletes notes", async ({
   }
 });
 
+for (const theme of ["light", "dark"] as const) {
+  test(`Notes keeps the open note when switching tabs in ${theme} mode`, async ({
+    playwright: _playwright,
+  }, testInfo) => {
+    const demo = await launchDemo();
+    try {
+      const { app, page } = demo;
+      await app.evaluate(({ nativeTheme }, source) => (nativeTheme.themeSource = source), theme);
+      await navigate(page, "Notes");
+      const list = page.getByRole("list", { name: "Notes" });
+      await list.getByRole("button", { name: /^Launch checklist/ }).click();
+      const title = page.getByRole("textbox", { name: "Note title" });
+      await expect(title).toHaveValue("Launch checklist");
+      await page.screenshot({ path: testInfo.outputPath("note-open.png") });
+
+      await app.evaluate(({ Menu }) =>
+        Menu.getApplicationMenu()?.getMenuItemById("new-tab")?.click(),
+      );
+      const tabs = page.getByRole("tablist", { name: "Tabs" });
+      const homeTab = tabs.getByRole("tab", { name: "Home" });
+      const notesTab = tabs.getByRole("tab", { name: "Notes" });
+      await expect(homeTab).toHaveAttribute("aria-selected", "true");
+      await expect(sidebarItem(page, "Home")).toHaveAttribute("aria-current", "page");
+      await notesTab.click();
+      await expect(notesTab).toHaveAttribute("aria-selected", "true");
+      await expect(sidebarItem(page, "Notes")).toHaveAttribute("aria-current", "page");
+      await page.screenshot({ path: testInfo.outputPath("notes-tab-restored.png") });
+      await expect(title).toHaveValue("Launch checklist");
+
+      await page.getByRole("button", { name: "All notes" }).click();
+      await expect(list).toBeVisible();
+      await homeTab.click();
+      await expect(homeTab).toHaveAttribute("aria-selected", "true");
+      await notesTab.click();
+      await expect(notesTab).toHaveAttribute("aria-selected", "true");
+      await expect(list).toBeVisible();
+      expect(demo.errors).toEqual([]);
+    } finally {
+      await demo.close();
+    }
+  });
+}
+
+test("Notes keeps a newly autosaved note open when switching tabs", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  const demo = await launchDemo();
+  try {
+    const { app, page } = demo;
+    await app.evaluate(({ nativeTheme }) => (nativeTheme.themeSource = "light"));
+    await navigate(page, "Notes");
+    await page.getByRole("button", { name: "New note", exact: true }).click();
+    const title = page.getByRole("textbox", { name: "Note title" });
+    const body = page.getByRole("textbox", { name: "Note", exact: true });
+    await title.fill("Travel checklist");
+    await body.fill("- Pack a charger\n- Confirm the train time");
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await expect(body).toBeFocused();
+
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()?.getMenuItemById("new-tab")?.click(),
+    );
+    const tabs = page.getByRole("tablist", { name: "Tabs" });
+    await expect(tabs.getByRole("tab", { name: "Home" })).toHaveAttribute("aria-selected", "true");
+    await expect(sidebarItem(page, "Home")).toHaveAttribute("aria-current", "page");
+    const notesTab = tabs.getByRole("tab", { name: "Notes" });
+    await notesTab.click();
+    await expect(notesTab).toHaveAttribute("aria-selected", "true");
+    await expect(sidebarItem(page, "Notes")).toHaveAttribute("aria-current", "page");
+    await expect(title).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("new-note-tab-restored.png") });
+    await expect(title).toHaveValue("Travel checklist");
+    await expect(body).toHaveValue("- Pack a charger\n- Confirm the train time");
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
+test("A tab switch that saves a new note restores its saved editor", async () => {
+  const demo = await launchDemo();
+  try {
+    const { app, page } = demo;
+    await navigate(page, "Notes");
+    await page.getByRole("button", { name: "New note", exact: true }).click();
+    const body = page.getByRole("textbox", { name: "Note", exact: true });
+    const editAt = Date.now();
+    await body.fill("Saved while leaving");
+    const newTabAt = await app.evaluate(({ Menu }) => {
+      Menu.getApplicationMenu()?.getMenuItemById("new-tab")?.click();
+      return Date.now();
+    });
+    expect(newTabAt - editAt).toBeLessThan(600);
+    const tabs = page.getByRole("tablist", { name: "Tabs" });
+    await expect(tabs.getByRole("tab", { name: "Home" })).toHaveAttribute("aria-selected", "true");
+    await tabs.getByRole("tab", { name: "Notes" }).click();
+    await expect(body).toHaveValue("Saved while leaving");
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
+test("Clicking the active Notes tab before autosave keeps the saved note open", async () => {
+  const demo = await launchDemo();
+  try {
+    const { app, page } = demo;
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()?.getMenuItemById("new-tab")?.click(),
+    );
+    await expect(page.getByRole("tablist", { name: "Tabs" })).toBeVisible();
+    await navigate(page, "Notes");
+    await page.getByRole("button", { name: "New note", exact: true }).click();
+    const body = page.getByRole("textbox", { name: "Note", exact: true });
+    const notesTab = page
+      .getByRole("tablist", { name: "Tabs" })
+      .getByRole("tab", { name: "Notes" });
+    await expect(notesTab).toHaveAttribute("aria-selected", "true");
+    // Keep the autosave timer pending until the tab click runs the save guard.
+    const now = Date.now();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now + 1000);
+    await body.fill("Keep this draft");
+    await notesTab.click();
+    await page.clock.resume();
+    await expect(body).toHaveValue("Keep this draft");
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+
+    // Continue editing, then start another draft before that edit's debounce fires.
+    await body.fill("Keep this draft\nAnd the next edit");
+    await page.keyboard.press("Meta+K");
+    await page.keyboard.type("new note");
+    await page
+      .getByRole("dialog", { name: "Command menu" })
+      .getByRole("option", { name: "New note", exact: true })
+      .click();
+    await expect(body).toHaveValue("");
+    await body.fill("A separate draft");
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    const notes = await page.evaluate(() =>
+      (globalThis as AppGlobal).dayboard.ipc.invoke<Note[]>("notes:list"),
+    );
+    expect(notes).toHaveLength(4);
+    expect(notes.find((note) => note.title === "Keep this draft")?.body).toBe(
+      "Keep this draft\nAnd the next edit",
+    );
+    expect(notes.find((note) => note.title === "A separate draft")?.body).toBe("A separate draft");
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
+test("Command menu starts a fresh note after a new note autosaves", async () => {
+  const demo = await launchDemo();
+  try {
+    const { page } = demo;
+    await navigate(page, "Notes");
+    await page.getByRole("button", { name: "New note", exact: true }).click();
+    const body = page.getByRole("textbox", { name: "Note", exact: true });
+    await body.fill("Previously saved note");
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await expect(sidebarItem(page, "Notes").getByRole("img", { name: "3 notes" })).toBeVisible();
+    const noteInTab = () =>
+      page.evaluate(() => {
+        const key = Object.keys(localStorage).find((key) => key.endsWith("tabs"));
+        const tabs = JSON.parse(key ? localStorage.getItem(key)! : "{}").tabs;
+        return tabs?.[0]?.search?.note;
+      });
+    await expect.poll(noteInTab).toMatch(/^[0-9a-f-]{36}$/);
+
+    await page.keyboard.press("Meta+K");
+    await page.keyboard.type("new note");
+    await page
+      .getByRole("dialog", { name: "Command menu" })
+      .getByRole("option", { name: "New note", exact: true })
+      .click();
+    await expect(body).toHaveValue("");
+    await expect.poll(noteInTab).toBe("new");
+    await body.fill("A different note");
+    await expect(sidebarItem(page, "Notes").getByRole("img", { name: "4 notes" })).toBeVisible();
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
 test("Notes saves the last edit when quitting before autosave", async ({
   playwright: _playwright,
 }, testInfo) => {
