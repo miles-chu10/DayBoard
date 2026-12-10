@@ -33,16 +33,21 @@ MCP servers, such as Google Drive.
   reminders and plans at most 20 copies per run, within the 200-open-item read cap per destination
   list. No new copies are made if either provider read is truncated. On main (after 1.3.20),
   reopens use available slots before copies. If the destination has no room, the planner defers
-  the reopen and preserves both snapshots. A later run can retry only if there is room and both
-  items are still in the provider results, subject to the 14-day completion lookback.
+  the reopen and preserves both snapshots. For deferred pairs, the handler looks up missing
+  items by their original IDs in the selected lists, outside the usual 14-day completed read
+  window. It reports lookup failures in the sync status. If the reopen is still needed and the
+  link still exists, the handler reopens the existing item when there's room and clears the
+  deferral after success. A canceled reopen or removed link does not trigger a reopen write.
 - For existing pairs the planner compares completion, title, and due-date snapshots per side.
   Conflicts are resolved per field in favor of Reminders. Sync copies notes only on creation,
   omits notes from updates, and never propagates deletes. When moving an existing reminder to a
   new date, the EventKit helper's `dueDate` patch preserves its time of day and time zone or
   floating time.
 - `main/services/list-sync-store.ts` stores provider item keys, snapshots, and retired item keys
-  per Google account in `userData/list-sync.json`. Pairs also use Agenda duplicate links, so they
-  display once in Agenda, Home, and the menu bar. Unlinking ends the sync pair.
+  per Google account in `userData/list-sync.json`. Deferred reopen state is stored on the pair
+  alongside its snapshots and includes the reminder ref and list ID. Pairs also use Agenda
+  duplicate links, so they display once in Agenda, Home, and the menu bar. Unlinking ends the
+  sync pair.
 
 ## Web services and releases
 
