@@ -14,6 +14,7 @@ import {
   buildPriorityPrompt,
   buildWeeklyReviewPrompt,
 } from "./ai-prompts";
+import { dayHeading, localDateOf } from "./dates";
 import type { Todo } from "./todos";
 
 const END = "# End current snapshot";
@@ -284,6 +285,19 @@ test("meeting prep refuses a Google event when Google data can't be shared", () 
   assert.ok(prep.includes("Dentist on iCloud"));
   assert.ok(prep.includes("Buy milk reminder"));
   assert.ok(!prep.includes("Google tax filing"));
+});
+
+test("meeting prep names a past meeting's own day, not today", () => {
+  const past = event({ start: "2026-11-19T13:00:00-08:00", end: "2026-11-19T14:00:00-08:00" });
+  const prep = buildMeetingPrepPrompt({
+    event: past,
+    attendees: [],
+    relatedMail: [],
+    relatedTodos: [],
+    googleData: true,
+  });
+  assert.ok(prep.includes(dayHeading(localDateOf(past.start))));
+  assert.ok(!prep.includes("Today,"));
 });
 
 test("OpenRouter requests always ask for providers that don't collect data", () => {
