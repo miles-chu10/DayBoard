@@ -1,6 +1,8 @@
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
+import { todayISO } from "../renderer/lib/dates";
+import { monthGrid, monthOf } from "../renderer/panel/month-grid";
 import type { DayboardBridge } from "../shared/bridge-protocol";
 import { createTestProfile, launchDemo, waitUntilClearOfMidnight } from "./fixtures";
 
@@ -1121,6 +1123,101 @@ test("the menu-bar month opens a day's line in place and the command bar searche
     await expect(input).toHaveValue("");
     await expect(matches).toHaveCount(0);
     expect(await panelVisible(demo.app, "#menubar")).toBe(true);
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
+test("menu-bar Month reports its Calendar range failure and Sync restores events", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  const demo = await launchDemo();
+  try {
+    const panel = await openMenuBarAgenda(demo.app);
+    const standup = { name: /^Team standup/ };
+    await expect(
+      panel.getByRole("region", { name: "Today's items" }).getByRole("button", standup),
+    ).toBeVisible();
+    const weekWarning = panel.getByText("Some sources are unavailable.", { exact: false });
+    await expect(weekWarning).toHaveCount(0);
+
+    const today = todayISO();
+    const demoRanges = await panel.evaluate(
+      async ({ today, monthStart }) => {
+        const ipc = (globalThis as AppGlobal).dayboard.ipc;
+        return {
+          week: await ipc.invoke("calendar:listRange", { startDate: today, days: 7 }),
+          month: await ipc.invoke("calendar:listRange", { startDate: monthStart, days: 42 }),
+        };
+      },
+      { today, monthStart: monthGrid(monthOf(today)).start },
+    );
+    const setRangeResponse = (mode: "reject" | "unavailable" | "ok" | "week-unavailable") =>
+      demo.app.evaluate(
+        ({ ipcMain }, { demoRanges, mode }) => {
+          ipcMain.removeHandler("calendar:listRange");
+          ipcMain.handle("calendar:listRange", (_event, { days }) => {
+            if (days !== 42)
+              return mode === "week-unavailable" ? { state: "not-connected" } : demoRanges.week;
+            if (mode === "reject") throw new Error("Injected Month Calendar read failure");
+            if (mode === "unavailable") return { state: "not-connected" };
+            return demoRanges.month;
+          });
+        },
+        { demoRanges, mode },
+      );
+
+    await setRangeResponse("reject");
+    await panel.getByRole("radio", { name: "Month", exact: true }).click();
+    const month = panel.getByRole("region", { name: "Month", exact: true });
+    const event = month.getByRole("button", standup);
+    const task = month.getByText("Finalize launch announcement", { exact: true });
+    const reminder = month.getByText("Pick up dry cleaning", { exact: true });
+    const todayDots = month.locator('button[aria-current="date"] > span > span');
+    await expect(task).toBeVisible();
+    await expect(reminder).toBeVisible();
+    await expect(event).toHaveCount(0);
+    await expect(todayDots).toHaveCount(1);
+    await panel.screenshot({ path: testInfo.outputPath("month-calendar-failure.png") });
+    await expect(month.getByRole("status")).toHaveText(
+      "Calendar could not load for this month. Try Sync.",
+    );
+
+    const sync = panel.getByRole("button", { name: "Sync", exact: true });
+    await setRangeResponse("unavailable");
+    await sync.click();
+    await expect(month.getByRole("status")).toHaveText(
+      "Calendar is unavailable for this month. Check accounts from Panel settings.",
+    );
+    await expect(task).toBeVisible();
+    await expect(reminder).toBeVisible();
+
+    await setRangeResponse("ok");
+    await sync.click();
+    await expect(event).toBeVisible();
+    await expect(todayDots).toHaveCount(2);
+    await expect(month.getByRole("status")).toHaveCount(0);
+    await expect(task).toBeVisible();
+    await expect(reminder).toBeVisible();
+    await panel.screenshot({ path: testInfo.outputPath("month-calendar-recovered.png") });
+
+    await setRangeResponse("reject");
+    await sync.click();
+    await expect(month.getByRole("status")).toHaveText(
+      "Calendar refresh failed for this month. Showing previously loaded events.",
+    );
+    await expect(event).toBeVisible();
+    await expect(todayDots).toHaveCount(2);
+
+    await setRangeResponse("week-unavailable");
+    await sync.click();
+    await panel.getByRole("radio", { name: "Day", exact: true }).click();
+    await expect(weekWarning).toBeVisible();
+    await panel.getByRole("radio", { name: "Month", exact: true }).click();
+    await expect(event).toBeVisible();
+    await expect(month.getByRole("status")).toHaveCount(0);
+    await expect(weekWarning).toHaveCount(0);
     expect(demo.errors).toEqual([]);
   } finally {
     await demo.close();

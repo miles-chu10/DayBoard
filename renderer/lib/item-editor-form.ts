@@ -1,4 +1,5 @@
 import type { CalendarEventItem } from "@main/shared-types";
+import { calendarDescriptionText } from "./calendar-description";
 
 export interface ItemEditorFields {
   title: string;
@@ -43,32 +44,10 @@ function timedInputWithOriginalOffset(value: string, original?: string): string 
   return localDateTimeInput(candidate) === value ? candidate : undefined;
 }
 
-/** Google Calendar descriptions are HTML. The editor deliberately offers plain text. */
-export function plainCalendarDescription(html: string | null): string {
-  if (!html) return "";
-  const withBreaks = html.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li)>/gi, "\n");
-  // Read from globalThis so this module also type-checks where there is no DOM (unit tests).
-  const Parser = (
-    globalThis as {
-      DOMParser?: new () => {
-        parseFromString(text: string, type: string): { body: { textContent: string | null } };
-      };
-    }
-  ).DOMParser;
-  if (Parser) {
-    const text = new Parser().parseFromString(withBreaks, "text/html").body.textContent ?? "";
-    return text.replace(/\n{3,}/g, "\n\n").trim();
-  }
-  return withBreaks
-    .replace(/<[^>]+>/g, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
 export function eventEditorFields(event: CalendarEventItem): ItemEditorFields {
   return {
     title: event.title,
-    notes: plainCalendarDescription(event.description),
+    notes: calendarDescriptionText(event),
     dueDate: "",
     dueTime: "",
     priority: "0",
@@ -163,5 +142,5 @@ export function changedCalendarDescription(
   original: CalendarEventItem,
   fields: Pick<ItemEditorFields, "notes">,
 ): string | undefined {
-  return fields.notes === plainCalendarDescription(original.description) ? undefined : fields.notes;
+  return fields.notes === calendarDescriptionText(original) ? undefined : fields.notes;
 }

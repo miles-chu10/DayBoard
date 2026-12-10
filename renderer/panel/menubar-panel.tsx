@@ -458,14 +458,6 @@ export function MenuBarPanel() {
     return true;
   });
 
-  const scheduleLoading =
-    (on.calendar && calendar.isPending) ||
-    (on.tasks && tasks.isPending) ||
-    (on.reminders && reminders.isPending);
-  const schedulePartial =
-    (on.calendar && (calendar.isError || (calendar.data && calendar.data.state !== "ok"))) ||
-    (on.tasks && tasks.isError) ||
-    (on.reminders && reminders.isError);
   const events = identifyCalendarEvents(calendar.data?.state === "ok" ? calendar.data.items : []);
   const agenda = buildAgenda({ events, todos, startDate: today, days: 7, now, sources: on });
   const strip = weekStrip(agenda, now);
@@ -493,6 +485,17 @@ export function MenuBarPanel() {
           now,
         )
       : [];
+  const showMonth = view === "month" && matches.length === 0;
+  const showWeekCalendarStatus = on.calendar && !showMonth;
+  const scheduleLoading =
+    (showWeekCalendarStatus && calendar.isPending) ||
+    (on.tasks && tasks.isPending) ||
+    (on.reminders && reminders.isPending);
+  const schedulePartial =
+    (showWeekCalendarStatus &&
+      (calendar.isError || (calendar.data && calendar.data.state !== "ok"))) ||
+    (on.tasks && tasks.isError) ||
+    (on.reminders && reminders.isError);
 
   // The AI-only box would only fail while the license locks AI; the manual form stays free.
   const ai = panelAiCapture(settings, license?.status);
@@ -774,7 +777,7 @@ export function MenuBarPanel() {
                     {scheduleLoading ? "" : "No open tasks in available lists."}
                   </Text>
                 )
-              ) : view === "month" ? (
+              ) : showMonth ? (
                 <MonthView todos={todos} sources={on} now={now} completed={completed} />
               ) : (
                 <>
