@@ -65,6 +65,29 @@ test("all-day form dates stay inclusive while provider payload dates stay exclus
   assert.equal(form.eventTimesAreValid(fields), true);
 });
 
+test("nonexistent spring-forward start and end times cannot be saved", async () => {
+  const form = await load();
+  const previousTimezone = process.env.TZ;
+  process.env.TZ = "America/Los_Angeles";
+  try {
+    const original = event({
+      start: "2027-03-14T09:00:00.000Z",
+      end: "2027-03-14T11:00:00.000Z",
+    });
+    const fields = form.eventEditorFields(original);
+    const missing = "2027-03-14T02:30";
+    assert.equal(form.itemEditorCanSave("event", { ...fields, start: missing }, original), false);
+    assert.equal(form.itemEditorCanSave("event", { ...fields, end: missing }, original), false);
+    assert.equal(
+      form.itemEditorCanSave("event", { ...fields, start: "2027-03-14T03:30" }, original),
+      true,
+    );
+  } finally {
+    if (previousTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTimezone;
+  }
+});
+
 test("unchanged calendar description and reminder deadline are omitted from provider changes", async () => {
   const form = await load();
   const original = event();

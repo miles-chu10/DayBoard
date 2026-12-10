@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { eventTimeErrors } from "../lib/item-editor-form";
 import { eventDraft, eventFields, eventFieldsChanged, eventMovedBy } from "./event-edit";
 
 function event(overrides: Record<string, unknown> = {}) {
@@ -125,6 +126,62 @@ test("an empty title or an end before the start can't be saved", () => {
   const item = event();
   assert.equal(eventDraft(item, { ...eventFields(item), title: " " }), null);
   assert.equal(eventDraft(item, { ...eventFields(item), end: "2026-10-20T13:00" }), null);
+});
+
+test("panel event validation identifies each missing local time and recovers after correction", () => {
+  const previousTimezone = process.env.TZ;
+  process.env.TZ = "America/Los_Angeles";
+  try {
+    const item = event({ start: "2027-03-14T09:00:00Z", end: "2027-03-14T11:00:00Z" });
+    const fields = eventFields(item);
+    const missing = "2027-03-14T02:30";
+    const message = "This time does not exist in your local time zone.";
+    for (const field of ["start", "end"] as const) {
+      const invalid = { ...fields, [field]: missing };
+      assert.equal(eventDraft(item, invalid), null);
+      assert.equal(eventTimeErrors(invalid, item)[field], message);
+      assert.equal(eventTimeErrors(invalid, item)[field === "start" ? "end" : "start"], undefined);
+      const untitled = { ...invalid, title: "" };
+      assert.equal(eventTimeErrors(untitled, item)[field], message);
+    }
+    assert.deepEqual(eventTimeErrors({ ...fields, start: missing, end: missing }, item), {
+      start: message,
+      end: message,
+    });
+
+    const corrected = { ...fields, start: "2027-03-14T03:30" };
+    assert.deepEqual(eventTimeErrors(corrected, item), {});
+    assert.deepEqual(eventDraft(item, corrected), {
+      title: item.title,
+      location: item.location,
+      allDay: false,
+      start: "2027-03-14T10:30:00.000Z",
+      end: item.end,
+      timesChanged: true,
+    });
+  } finally {
+    if (previousTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTimezone;
+  }
+});
+
+test("panel event validation keeps overnight ranges and inclusive all-day dates valid", () => {
+  const item = event();
+  const overnight = {
+    ...eventFields(item),
+    start: "2026-10-20T23:30",
+    end: "2026-10-21T00:30",
+  };
+  assert.deepEqual(eventTimeErrors(overnight, item), {});
+  assert.equal(eventDraft(item, overnight)?.timesChanged, true);
+  const reversed = { ...overnight, end: "2026-10-20T22:30" };
+  assert.deepEqual(eventTimeErrors(reversed, item), { end: "End must be after the start." });
+  assert.equal(eventDraft(item, reversed), null);
+
+  const allDay = event({ allDay: true, start: "2027-03-14", end: "2027-03-15" });
+  const allDayFields = { ...eventFields(allDay), end: "2027-03-15" };
+  assert.deepEqual(eventTimeErrors(allDayFields, allDay), {});
+  assert.equal(eventDraft(allDay, allDayFields)?.end, "2027-03-16");
 });
 
 test("a location edit on a zero-length Google event keeps the provider times", () => {
