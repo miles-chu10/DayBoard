@@ -25,12 +25,12 @@ what needs your attention, suggested tasks, meetings and your to-dos for today o
 the optional Assistant beside any page, keep your work in tabs, and save useful conversations as
 Markdown notes.
 
-> **DayBoard 1.3.20** ([release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.20))
+> **DayBoard 1.3.21** ([release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.21))
 > is free for **macOS 14+ on Apple Silicon**. AI features need DayBoard Pro, $5 once at the launch
 > price, after a 14-day free trial ([pricing](https://getdayboard.com/pricing)). The app and its
 > disk image are signed with an Apple Developer ID, notarized by Apple and stapled. DayBoard
 > updates itself from GitHub releases in the background and installs on restart or quit. See
-> [what changed in 1.3.20](docs/release-notes-1.3.20.md).
+> [what changed in 1.3.21](docs/release-notes-1.3.21.md).
 > Google verified DayBoard's access to Google Calendar and Google Tasks on December 1, 2026.
 
 ## What you can do
@@ -54,11 +54,11 @@ Markdown notes.
 
 The current packaged app requires **an Apple Silicon Mac running macOS 14 or later**.
 
-1. **Download DayBoard 1.3.20** from its
-   [GitHub release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.20) or
+1. **Download DayBoard 1.3.21** from its
+   [GitHub release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.21) or
    [getdayboard.com](https://getdayboard.com) and follow the
    [install guide](https://getdayboard.com/beta), or [build from source](#development).
-   [SHA256SUMS.txt](https://github.com/miles-chu10/DayBoard/releases/download/v1.3.20/SHA256SUMS.txt)
+   [SHA256SUMS.txt](https://github.com/miles-chu10/DayBoard/releases/download/v1.3.21/SHA256SUMS.txt)
    lists the download checksums. If you have beta 11 or earlier, install the current version over
    it once; your DayBoard data stays in place.
 2. **Connect your sources.** On first launch, a short welcome walks you through signing in with
@@ -109,7 +109,7 @@ items that match uniquely by title and due date. If there are multiple possible 
 items manually; DayBoard won't pair or copy them automatically. Other eligible open items can be
 copied across, up to 200 open items per destination list.
 
-In the next release after 1.3.20, if the destination list is full, DayBoard saves the deferred
+Starting in 1.3.21, if the destination list is full, DayBoard saves the deferred
 reopen across restarts. Sync looks up the original pair in the selected lists even after an item
 ages out of the 14-day completed history. When there's room, sync reopens the same item once if
 the reopen hasn't been canceled and the link still exists. If DayBoard can't find the original
@@ -156,7 +156,7 @@ DayBoard also includes an optional local **MCP server** so compatible clients ca
 while the app runs. Enable it in **Settings → MCP Servers**. It is off by default, requires an access
 key, and stays read-only unless you explicitly enable changes.
 
-In DayBoard 1.3.20, you can also use your own MCP servers, such as a Google Drive server, in daily
+Since DayBoard 1.3.20, you can also use your own MCP servers, such as a Google Drive server, in daily
 briefings and meeting prep. In **Settings → MCP Servers**, enable your custom server and turn on
 **Use MCP tools in briefings and meeting prep**. The switch starts off and stays off in demo mode.
 These runs can only call tools the server marks read-only. API providers, Claude Code, and Codex

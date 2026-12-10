@@ -31,7 +31,7 @@ MCP servers, such as Google Drive.
   It pairs open items only when the normalized title and due date match uniquely in both
   directions; ambiguous items are neither paired nor copied automatically. It skips recurring
   reminders and plans at most 20 copies per run, within the 200-open-item read cap per destination
-  list. No new copies are made if either provider read is truncated. On main (after 1.3.20),
+  list. No new copies are made if either provider read is truncated. Since 1.3.21,
   reopens use available slots before copies. If the destination has no room, the planner defers
   the reopen and preserves both snapshots. For deferred pairs, the handler looks up missing
   items by their original IDs in the selected lists, outside the usual 14-day completed read
