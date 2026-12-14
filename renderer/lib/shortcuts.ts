@@ -83,10 +83,6 @@ export function shortcutKeys(shortcut: Shortcut): string[] {
   ];
 }
 
-export function formatShortcut(shortcut: Shortcut): string {
-  return shortcutKeys(shortcut).join("");
-}
-
 interface TargetLike {
   tagName?: string;
   isContentEditable?: boolean;
