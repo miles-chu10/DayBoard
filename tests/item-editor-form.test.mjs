@@ -68,10 +68,7 @@ test("nonexistent spring-forward start and end times cannot be saved", async () 
     const missing = "2027-03-14T02:30";
     assert.equal(form.eventTimesAreValid({ ...fields, start: missing }, original), false);
     assert.equal(form.eventTimesAreValid({ ...fields, end: missing }, original), false);
-    assert.equal(
-      form.eventTimesAreValid({ ...fields, start: "2027-03-14T03:30" }, original),
-      true,
-    );
+    assert.equal(form.eventTimesAreValid({ ...fields, start: "2027-03-14T03:30" }, original), true);
   } finally {
     if (previousTimezone === undefined) delete process.env.TZ;
     else process.env.TZ = previousTimezone;
