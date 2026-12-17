@@ -12,6 +12,10 @@ test("finds exact and plain-language matches across settings sections", () => {
   assert.equal(searchSettings("download automatically", tabs)[0]?.target, "updates");
   assert.equal(searchSettings("MCP Servers", tabs)[0]?.target, "mcp");
   assert.equal(searchSettings("ChatGPT via Codex", tabs)[0]?.target, "provider");
+  assert.equal(searchSettings("Mac calendar", tabs)[0]?.target, "mac-calendars");
+  assert.equal(searchSettings("iCloud", tabs)[0]?.target, "mac-calendars");
+  assert.equal(searchSettings("Google Calendars", tabs)[0]?.target, "calendars");
+  assert.equal(searchSettings("mail notifications", tabs)[0]?.target, "mail");
 });
 
 test("skips unavailable sections and empty or unmatched input", () => {

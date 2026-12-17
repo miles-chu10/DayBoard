@@ -126,18 +126,19 @@ export function SettingsView() {
     sections.map(({ id }) => id),
   );
   // Match the conditional sections in AI, Sources and Updates before offering a jump.
-  const ai = useSettings().data?.ai;
+  const settings = useSettings().data;
   const accounts = useAccounts(
     matches.some(({ target }) => target === "calendars" || target === "list-sync"),
   ).data;
   const usage = useUsageCheckInStatus(matches.some(({ target }) => target === "usage")).data;
-  const results = matches.filter(({ target }) => {
+  const results = matches.filter(({ tab, target }) => {
+    if (!settings && (tab === "ai" || tab === "general" || target === "usage")) return false;
     if (target === "usage") return usage?.available;
     if (target === "calendars") return accounts?.google.connected;
     if (target === "list-sync")
       return accounts?.google.connected && accounts.reminders === "full-access";
     if (target === "language" || (target === "provider" && isAppStoreBuild))
-      return ai && (ai.enabled || !ai.providerChosen);
+      return settings && (settings.ai.enabled || !settings.ai.providerChosen);
     return true;
   });
   function openResult(result: (typeof results)[number]) {

@@ -31,6 +31,7 @@ export const SETTINGS_SEARCH: readonly SearchEntry[] = [
   {
     tab: "general",
     title: "Mail notifications",
+    target: "mail",
     keywords: "Gmail inbox alerts snoozes follow ups dock badge",
   },
   {
@@ -43,7 +44,13 @@ export const SETTINGS_SEARCH: readonly SearchEntry[] = [
     tab: "sources",
     title: "Google Calendars",
     target: "calendars",
-    keywords: "calendar primary accounts events iCloud Apple Mac",
+    keywords: "calendar primary accounts events",
+  },
+  {
+    tab: "sources",
+    title: "iCloud Calendars",
+    target: "mac-calendars",
+    keywords: "Apple Mac calendar access events default",
   },
   {
     tab: "sources",

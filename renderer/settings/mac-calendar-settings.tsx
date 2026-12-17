@@ -81,6 +81,8 @@ export function MacCalendarSettings({
   return (
     <FieldSet
       title="iCloud Calendars"
+      id="settings-search-mac-calendars"
+      tabIndex={-1}
       description="Your iCloud calendars and any others in the Calendar app on this Mac. Show the ones you want and add or change events in them."
     >
       <Field label="Access" description={status.description}>

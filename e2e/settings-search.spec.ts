@@ -55,6 +55,12 @@ test("searches across settings, navigates with the keyboard, and clears safely",
       "true",
     );
     await expect(settings.locator("#settings-search-appearance")).toBeFocused();
+    await search.fill("mail notifications");
+    await search.press("Enter");
+    await expect(settings.locator("#settings-search-mail")).toBeFocused();
+    await search.fill("iCloud");
+    await search.press("Enter");
+    await expect(settings.locator("#settings-search-mac-calendars")).toBeFocused();
     expect(demo.errors).toEqual([]);
   } finally {
     await demo.close();
