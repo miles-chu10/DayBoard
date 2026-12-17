@@ -13,5 +13,11 @@ dismiss it for good.
 - **At checkout.** You can add a short detail under the existing question or skip both fields.
   Stripe keeps checkout answers with your purchase.
 
+## Privacy and help
+
 The [privacy page](https://getdayboard.com/privacy#found-via) explains how DayBoard handles each
 answer.
+
+Apple Silicon, macOS 14+. AI and MCP remain optional.
+
+Questions? Email support@getdayboard.com.
