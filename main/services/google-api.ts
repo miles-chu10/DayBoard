@@ -633,40 +633,6 @@ export async function listEventsBetweenWithCoverage(
   };
 }
 
-export function listEventsBetween(
-  start: Date,
-  end: Date,
-  visibility: Record<string, boolean>,
-  accountEmail: string | null = null,
-): Promise<CalendarEventItem[]> {
-  return listEventsBetweenWithCoverage(start, end, visibility, accountEmail).then(
-    (result) => result.items,
-  );
-}
-
-export function listEvents(
-  daysAhead: number,
-  visibility: Record<string, boolean>,
-): Promise<CalendarEventItem[]> {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + daysAhead);
-  return listEventsBetween(start, end, visibility);
-}
-
-export function listEventsWithCoverage(
-  daysAhead: number,
-  visibility: Record<string, boolean>,
-  accountEmail: string | null = null,
-): Promise<BoundedList<CalendarEventItem>> {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + daysAhead);
-  return listEventsBetweenWithCoverage(start, end, visibility, accountEmail);
-}
-
 function addMinutes(time: string, minutes: number): string {
   const [h, m] = time.split(":").map(Number);
   const total = Math.min(h * 60 + m + minutes, 23 * 60 + 59);
