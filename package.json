@@ -88,13 +88,17 @@
     "tsx": "^4.20.5",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.70.1",
-    "vite": "^7.3.7"
+    "vite": "^7.3.8"
   },
   "overrides": {
     "@electron/asar": "$@electron/asar",
     "app-builder-lib": {
       "@electron/universal": "3.0.6",
+      "semver@~7.7.3": "^7.8.6",
       "tar": "^8.0.0"
+    },
+    "electron-updater": {
+      "semver@~7.7.3": "^7.8.6"
     },
     "esbuild": "$esbuild",
     "minimatch@>=7.0.0 <11.0.7": "^11.0.7",
