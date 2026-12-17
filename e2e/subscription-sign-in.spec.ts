@@ -247,7 +247,8 @@ test("a disabled Codex default can be changed without enabling AI", async () => 
     await search.fill("ChatGPT");
     await search.press("Enter");
     await expect(ai.locator("#settings-search-codex-setup")).toBeFocused();
-    await search.fill("reply language");
+    // Reply language is hidden while AI is off, so a query only it matches finds nothing.
+    await search.fill("Dutch");
     await expect(ai.getByText("No settings found", { exact: true })).toBeVisible();
     await search.press("Escape");
     expect(await preferences()).toEqual(before);

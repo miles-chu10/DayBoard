@@ -33,7 +33,19 @@ test("lands on the control a query names, not a neighbour", () => {
   }
   // With the feature list hidden (AI off), the master switch is still offered.
   assert.ok(searchSettings("meeting prep", tabs).some(({ target }) => target === "ai-features"));
+  for (const feature of ["Reply drafts", "Daily briefing", "Natural-language capture"]) {
+    const results = searchSettings(feature, tabs);
+    assert.ok(
+      results.some(({ target }) => target === "ai-features"),
+      feature,
+    );
+  }
   assert.equal(searchSettings("enable AI", tabs)[0]?.target, "ai-features");
+  // A provider plus one of its options opens the picker; the provider alone opens its setup.
+  assert.equal(searchSettings("ChatGPT reasoning effort", tabs)[0]?.target, "provider");
+  assert.equal(searchSettings("Claude sign in", tabs)[0]?.target, "provider");
+  assert.equal(searchSettings("ChatGPT", tabs)[0]?.target, "codex-setup");
+  assert.equal(searchSettings("Codex", tabs)[0]?.target, "codex-setup");
   // Exact control labels.
   assert.equal(searchSettings("Undo send", tabs)[0]?.target, "mail");
   assert.equal(searchSettings("Remind me if no reply", tabs)[0]?.target, "mail");

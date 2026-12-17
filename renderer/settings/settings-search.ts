@@ -87,13 +87,20 @@ export const SETTINGS_SEARCH: readonly SearchEntry[] = [
     tab: "ai",
     title: "AI Features",
     target: "ai-features",
-    keywords: "enable disable weekly review meeting prep transcription assistant",
+    // Every feature name, so a feature search still offers the switch while the list is hidden.
+    keywords:
+      "enable disable daily briefing smart prioritization email triage reply drafts" +
+      " natural-language capture assistant meeting prep weekly review dictation transcription",
   },
   {
     tab: "ai",
     title: "Default provider",
     target: "provider",
-    keywords: "model API key Claude OpenAI Google Gemini Grok reasoning effort fast mode change",
+    // The picker also holds each provider's sign-in and options, so compound queries land here.
+    keywords:
+      "model API key Claude OpenAI Google Gemini Grok reasoning effort fast mode change" +
+      " sign in account" +
+      (isAppStoreBuild ? "" : " ChatGPT Codex subscription"),
   },
   ...(isAppStoreBuild
     ? []
