@@ -35,20 +35,20 @@ Markdown notes.
 
 ## What you can do
 
-| View or feature               | What it brings together                                                                                                                                                                |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Home**                      | Needs you, tasks suggested from mail, meetings and your tasks for today or this week.                                                                                                  |
-| **Agenda**                    | Today or the next 7 days of tasks, reminders, and events, with overdue items, search, source filters, and a daily brief.                                                               |
-| **Calendar**                  | Google Calendar and iCloud Calendars in week and month views, with editing for titles, descriptions, times, and locations.                                                             |
-| **Tasks & Reminders**         | Create, complete, edit and delete items in either source. Link duplicates or turn on two-way sync for one list from each source.                                                       |
-| **Inbox & Subscriptions**     | Triage, compose and send with Undo, snooze in your own words, set follow-up reminders, and manage newsletters.                                                                         |
-| **Assistant beside any page** | Open with ⌥⌘J for help with the current item; ⌥⌘K opens a calendar peek in the same pane. Search and continue saved conversations.                                                     |
-| **Menu bar & Quick Capture**  | Today's day line in the menu bar, editable in place; Quick Capture adds a task, reminder or event from any app with a global shortcut.                                                 |
-| **Meetings**                  | An Up Next card, optional alerts before meetings, and meeting notes from Granola through its MCP server.                                                                               |
-| **Notes**                     | Local Markdown notes with live preview, searchable with ⌘K. Save an Assistant chat as a note.                                                                                          |
-| **Navigation**                | ⌘K searches items and runs actions; tabs remember separate views. Reorder or hide sidebar entries, and press ? for shortcuts.                                                          |
-| **Memory & activity**         | Manage optional preferences, confirm suggested memories, and inspect local AI usage and MCP tool activity.                                                                             |
-| **Appearance & preferences**  | Light and dark themes, accent and source colors, compact density, three detail layouts, launch view, auto-refresh, Start at login, and Settings search across tabs (coming in 1.3.25). |
+| View or feature               | What it brings together                                                                                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Home**                      | Needs you, tasks suggested from mail, meetings and your tasks for today or this week.                                                                               |
+| **Agenda**                    | Today or the next 7 days of tasks, reminders, and events, with overdue items, search, source filters, and a daily brief.                                            |
+| **Calendar**                  | Google Calendar and iCloud Calendars in week and month views, with editing for titles, descriptions, times, and locations.                                          |
+| **Tasks & Reminders**         | Create, complete, edit and delete items in either source. Link duplicates or turn on two-way sync for one list from each source.                                    |
+| **Inbox & Subscriptions**     | Triage, compose and send with Undo, snooze in your own words, set follow-up reminders, and manage newsletters.                                                      |
+| **Assistant beside any page** | Open with ⌥⌘J for help with the current item; ⌥⌘K opens a calendar peek in the same pane. Search and continue saved conversations.                                  |
+| **Menu bar & Quick Capture**  | Today's day line in the menu bar, editable in place; Quick Capture adds a task, reminder or event from any app with a global shortcut.                              |
+| **Meetings**                  | An Up Next card, optional alerts before meetings, and meeting notes from Granola through its MCP server.                                                            |
+| **Notes**                     | Local Markdown notes with live preview, searchable with ⌘K. Save an Assistant chat as a note.                                                                       |
+| **Navigation**                | ⌘K searches items and runs actions; tabs remember separate views. Reorder or hide sidebar entries, and press ? for shortcuts.                                       |
+| **Memory & activity**         | Manage optional preferences, confirm suggested memories, and inspect local AI usage and MCP tool activity.                                                          |
+| **Appearance & preferences**  | Light and dark themes, accent and source colors, compact density, three detail layouts, launch view, auto-refresh, Start at login, and Settings search across tabs. |
 
 ## Getting started
 
@@ -135,14 +135,14 @@ through xAI's Grok Build CLI), signed in through your browser with no API key, o
 OpenAI, Anthropic, Google, xAI, Mistral, DeepSeek, Groq, or OpenRouter. Provider access and AI usage
 are separate from an app purchase.
 
-Coming in 1.3.25 (on `main`, not in 1.3.24), first-run setup and **Settings → AI** offer **ChatGPT
-via Codex** with the [Codex installation guide](https://learn.chatgpt.com/docs/codex/cli), browser
-sign-in, and **Check again**, refreshing models and account state across windows. DayBoard checks
-the ChatGPT login locally through the installed Codex CLI without sending a prompt, and rechecks
-with the same executable and credential store before sending a request; if Codex reports an API key
-or DayBoard cannot verify the login, the request stops (choose **OpenAI API** separately for API
-billing). Settings also gains search across tabs (Return opens the first match; Escape clears and
-returns focus).
+In 1.3.25 and later, first-run setup and **Settings → AI** offer **ChatGPT via Codex** with the
+[Codex installation guide](https://learn.chatgpt.com/docs/codex/cli), browser sign-in, and **Check
+again**, refreshing models and account state across windows. DayBoard checks the ChatGPT login
+locally through the installed Codex CLI without sending a prompt, and rechecks with the same
+executable and credential store before sending a request; if Codex reports an API key or DayBoard
+cannot verify the login, the request stops (choose **OpenAI API** separately for API billing).
+Settings also supports search across tabs (Return opens the first match; Escape clears and returns
+focus).
 
 Google Calendar and Google Tasks data is sent only to providers whose terms say they don't train on
 API data: an OpenAI, Anthropic, xAI, Groq, or OpenRouter API key (OpenRouter requests are limited to
