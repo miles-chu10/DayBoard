@@ -112,7 +112,7 @@ export function SystemPanelsSettings() {
   if (!settings) return null;
   const quickCapture = settings.system.quickCapture;
   return (
-    <FieldSet title="Menu Bar & Shortcuts">
+    <FieldSet title="Menu Bar & Shortcuts" id="settings-search-menu-bar" tabIndex={-1}>
       <Field
         label="Quick Capture"
         description="Add a task, reminder or event from anywhere with a keyboard shortcut."

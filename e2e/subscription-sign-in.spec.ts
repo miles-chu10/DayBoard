@@ -246,7 +246,7 @@ test("a disabled Codex default can be changed without enabling AI", async () => 
     const search = ai.getByRole("searchbox", { name: "Search settings" });
     await search.fill("ChatGPT");
     await search.press("Enter");
-    await expect(ai.locator("#settings-search-provider")).toBeFocused();
+    await expect(ai.locator("#settings-search-codex-setup")).toBeFocused();
     await search.fill("reply language");
     await expect(ai.getByText("No settings found", { exact: true })).toBeVisible();
     await search.press("Escape");

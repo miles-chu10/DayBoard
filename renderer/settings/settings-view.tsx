@@ -59,7 +59,11 @@ const NAV_ITEM_CLASS =
 export function SettingsView() {
   const [query, setQuery] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
-  const pendingDestination = useRef<{ tab: SettingsTab; target?: string } | null>(null);
+  const pendingDestination = useRef<{
+    tab: SettingsTab;
+    target?: string;
+    fallback?: string;
+  } | null>(null);
   useBackendSync();
   useAppearanceSync();
   const [tab, setTab] = useState<SettingsTab>(() => {
@@ -109,9 +113,16 @@ export function SettingsView() {
     if (query || !destination || destination.tab !== tab) return;
     const frame = window.requestAnimationFrame(() => {
       pendingDestination.current = null;
-      const field = destination.target
-        ? document.getElementById(`settings-search-${destination.target}`)
-        : null;
+      const find = (target?: string) =>
+        target ? document.getElementById(`settings-search-${target}`) : null;
+      let field = find(destination.target);
+      if (!field && destination.target) {
+        // A collapsed section: its "show" button opens it (React renders a click synchronously).
+        document
+          .querySelector<HTMLElement>(`[data-settings-search-reveal="${destination.target}"]`)
+          ?.click();
+        field = find(destination.target) ?? find(destination.fallback);
+      }
       const heading = document.getElementById("settings-section-title");
       const target = field ?? heading;
       target?.focus({ preventScroll: true });
@@ -137,7 +148,11 @@ export function SettingsView() {
     if (target === "calendars") return accounts?.google.connected;
     if (target === "list-sync")
       return accounts?.google.connected && accounts.reminders === "full-access";
-    if (target === "language" || (target === "provider" && isAppStoreBuild))
+    if (
+      target === "language" ||
+      target === "ai-feature-list" ||
+      (target === "provider" && isAppStoreBuild)
+    )
       return settings && (settings.ai.enabled || !settings.ai.providerChosen);
     return true;
   });

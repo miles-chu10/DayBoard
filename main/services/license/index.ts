@@ -59,6 +59,13 @@ function getService(): Promise<LicenseService> {
   return servicePromise;
 }
 
+let trialStartCheck: ((channel?: string) => Promise<void>) | undefined;
+
+/** Set at startup: a check that must pass before the first AI use starts the trial clock. */
+export function setTrialStartCheck(check: (channel?: string) => Promise<void>): void {
+  trialStartCheck = check;
+}
+
 const operations = createLicenseOperations({
   mode: () =>
     isDemoMode()
@@ -70,6 +77,7 @@ const operations = createLicenseOperations({
           : "unconfigured",
   getService,
   checkoutUrl: configuredLicenseProduct()?.apiUrl.concat("/buy") ?? "",
+  beforeTrialStart: async (channel) => trialStartCheck?.(channel),
 });
 
 export const getLicenseStatus = operations.getStatus;

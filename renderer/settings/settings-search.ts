@@ -5,6 +5,8 @@ type SearchEntry = {
   tab: SettingsTab;
   title: string;
   target?: string;
+  /** Where to land when `target` isn't on screen (its section is folded into another). */
+  fallback?: string;
   keywords: string;
 };
 
@@ -24,6 +26,12 @@ export const SETTINGS_SEARCH: readonly SearchEntry[] = [
   },
   {
     tab: "general",
+    title: "Menu Bar & Shortcuts",
+    target: "menu-bar",
+    keywords: "Quick Capture keyboard shortcut hotkey menu bar icon",
+  },
+  {
+    tab: "general",
     title: "Data",
     target: "data",
     keywords: "Gmail inbox size calendar range history",
@@ -32,7 +40,9 @@ export const SETTINGS_SEARCH: readonly SearchEntry[] = [
     tab: "general",
     title: "Mail notifications",
     target: "mail",
-    keywords: "Gmail inbox alerts snoozes follow ups dock badge",
+    keywords:
+      "Gmail inbox alerts snoozes follow ups dock badge triage new mail undo send" +
+      " remind me if no reply",
   },
   {
     tab: "sources",
@@ -63,20 +73,39 @@ export const SETTINGS_SEARCH: readonly SearchEntry[] = [
     title: "Accounts and lists",
     keywords: "connect disconnect Google Gmail Apple Reminders permissions inbox tasks calendar",
   },
+  // Listed before the master switch, so a feature's own switch wins while it is on screen.
+  {
+    tab: "ai",
+    title: "Features",
+    target: "ai-feature-list",
+    keywords:
+      "turn on off daily briefing write briefing automatically smart prioritization email triage" +
+      " reply drafts natural-language capture assistant meeting prep weekly review dictation" +
+      " transcription",
+  },
   {
     tab: "ai",
     title: "AI Features",
     target: "ai-features",
-    keywords: "enable disable weekly review meeting prep transcription quick capture assistant",
+    keywords: "enable disable weekly review meeting prep transcription assistant",
   },
   {
     tab: "ai",
     title: "Default provider",
     target: "provider",
-    keywords:
-      "model API key Claude OpenAI Google Gemini Grok reasoning effort fast mode" +
-      (isAppStoreBuild ? "" : " ChatGPT via Codex sign in subscription"),
+    keywords: "model API key Claude OpenAI Google Gemini Grok reasoning effort fast mode change",
   },
+  ...(isAppStoreBuild
+    ? []
+    : [
+        {
+          tab: "ai" as const,
+          title: "ChatGPT via Codex",
+          target: "codex-setup",
+          fallback: "provider",
+          keywords: "sign in subscription OpenAI plan set up",
+        },
+      ]),
   { tab: "ai", title: "Reply language", target: "language", keywords: "Dutch English translation" },
   {
     tab: "mcp",
@@ -93,7 +122,8 @@ export const SETTINGS_SEARCH: readonly SearchEntry[] = [
     tab: "updates",
     title: "App updates",
     target: "updates",
-    keywords: "installed version update download automatically check what's new",
+    keywords:
+      "installed version update check what's new download and install updates automatically",
   },
   { tab: "updates", title: "Feedback", target: "feedback", keywords: "report bug support contact" },
   {

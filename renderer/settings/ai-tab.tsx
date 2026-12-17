@@ -393,7 +393,7 @@ function OtherEffort({
 function CodexSetupField({ defaultProvider }: { defaultProvider: AIProvider }) {
   const [open, setOpen] = useState(false);
   return (
-    <FieldSet title="ChatGPT via Codex" id="settings-search-provider" tabIndex={-1}>
+    <FieldSet title="ChatGPT via Codex" id="settings-search-codex-setup" tabIndex={-1}>
       {open || defaultProvider === "codex" ? (
         <Field description={<SubscriptionDetail provider="codex" />}>
           <CliAccountControls provider="codex" />
@@ -428,7 +428,11 @@ export function AITab() {
       {!isAppStoreBuild && !showProviderPicker ? (
         <>
           <CodexSetupField defaultProvider={ai.provider} />
-          <Button size="small" onClick={() => setChangingProvider(true)}>
+          <Button
+            size="small"
+            data-settings-search-reveal="provider"
+            onClick={() => setChangingProvider(true)}
+          >
             Change default provider
           </Button>
         </>
@@ -538,7 +542,12 @@ export function AITab() {
             </Field>
           </FieldSet>
 
-          <FieldSet title="Features" description="Turn individual AI features on or off.">
+          <FieldSet
+            title="Features"
+            id="settings-search-ai-feature-list"
+            tabIndex={-1}
+            description="Turn individual AI features on or off."
+          >
             {FEATURES.map(({ feature, label, description }) => {
               const disabled = feature === "autoBriefing" && !ai.features.briefing;
               return (

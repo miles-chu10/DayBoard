@@ -463,6 +463,18 @@ export class LicenseService {
     });
   }
 
+  /** Whether a paid feature was used before (or a key entered). Unreadable data counts as used. */
+  async hasStarted(): Promise<boolean> {
+    if (this.options.gatingDisabled || !this.options.product) return true;
+    return this.serialize(async () => {
+      try {
+        return (await this.store.read()) !== null;
+      } catch {
+        return true;
+      }
+    });
+  }
+
   /** Starts the trial clock on the first paid-feature use; later calls leave it unchanged. */
   async startTrial(now = new Date()): Promise<void> {
     if (this.options.gatingDisabled || !this.options.product) return;

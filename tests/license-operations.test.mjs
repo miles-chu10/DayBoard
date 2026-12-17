@@ -175,3 +175,30 @@ test("status payloads carry the saved pending release, and forgetting it clears 
   await operations.assertLicenseAccess();
   assert.deepEqual(calls, ["startTrial", "refresh"]);
 });
+
+test("a refused first request leaves an unused trial unstarted", async () => {
+  const calls = [];
+  let started = false;
+  let ready = false;
+  const operations = createLicenseOperations({
+    mode: () => "configured",
+    checkoutUrl: "",
+    beforeTrialStart: async () => {
+      calls.push("check");
+      if (!ready) throw new Error("Codex is using a different login.");
+    },
+    getService: async () => ({
+      hasStarted: async () => started,
+      startTrial: async () => (calls.push("startTrial"), void (started = true)),
+      refresh: async () => ({ state: "trial", daysLeft: 14 }),
+    }),
+  });
+  await assert.rejects(operations.assertLicenseAccess(), /different login/);
+  assert.deepEqual(calls, ["check"], "the clock doesn't start for a request DayBoard refuses");
+
+  ready = true;
+  await operations.assertLicenseAccess();
+  await operations.assertLicenseAccess();
+  assert.deepEqual(calls, ["check", "check", "startTrial", "startTrial"]);
+  assert.equal(started, true, "a started trial is never checked again");
+});

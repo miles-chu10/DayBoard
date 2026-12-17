@@ -13,6 +13,11 @@ export function createLicenseOperations(deps: {
   mode: () => LicenseMode;
   getService: () => Promise<LicenseService>;
   checkoutUrl: string;
+  /**
+   * Runs before the first paid use starts the trial clock. A rejection (the chosen provider
+   * can't take a request yet) leaves the trial unstarted.
+   */
+  beforeTrialStart?: (channel?: string) => Promise<void>;
 }) {
   function immediateStatus(): LicenseStatusPayload | null {
     const mode = deps.mode();
@@ -78,10 +83,12 @@ export function createLicenseOperations(deps: {
   }
 
   /** Runs before every AI action and capture, so it reads only the status it needs. */
-  async function assertLicenseAccess(): Promise<void> {
+  async function assertLicenseAccess(channel?: string): Promise<void> {
     let status = immediateStatus()?.status;
     if (!status) {
       const service = await deps.getService();
+      if (deps.beforeTrialStart && !(await service.hasStarted()))
+        await deps.beforeTrialStart(channel);
       await service.startTrial();
       status = await service.refresh();
     }
