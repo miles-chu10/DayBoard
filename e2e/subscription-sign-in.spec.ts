@@ -236,7 +236,21 @@ test("a disabled Codex default can be changed without enabling AI", async () => 
   const isolated = await launchEmptyProfile(profile);
   try {
     await standInClis(isolated.app, "other-login");
-    const ai = await openSettings(isolated.app, isolated.page, "AI");
+    const ai = await openSettings(isolated.app, isolated.page, "General");
+    const preferences = () =>
+      ai.evaluate(
+        async () =>
+          (await (globalThis as AppGlobal).dayboard.ipc.invoke<AppSettings>("settings:get")).ai,
+      );
+    const before = await preferences();
+    const search = ai.getByRole("searchbox", { name: "Search settings" });
+    await search.fill("ChatGPT");
+    await search.press("Enter");
+    await expect(ai.locator("#settings-search-provider")).toBeFocused();
+    await search.fill("reply language");
+    await expect(ai.getByText("No settings found", { exact: true })).toBeVisible();
+    await search.press("Escape");
+    expect(await preferences()).toEqual(before);
     const enable = ai.getByRole("switch", { name: "Enable AI" });
     await expect(ai.getByText("Codex is signed in with an API key.")).toBeVisible();
     await expect(enable).toBeDisabled();

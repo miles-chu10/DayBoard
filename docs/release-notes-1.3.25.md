@@ -7,6 +7,8 @@ you connect.
 
 ## What changed
 
+- **Search Settings.** Type a setting or keyword to find it across tabs. Press Return to
+  open the first match, or choose a result to jump to its section.
 - **Local connection checks.** DayBoard checks the sign-in reported by Codex without sending
   a test prompt. A connected account can still be subject to plan or workspace limits.
 - **Separate API billing.** DayBoard checks for a ChatGPT login before sending a prompt through

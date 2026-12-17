@@ -38,6 +38,8 @@ export function UpdatesTab() {
   return (
     <FieldSet
       title="App updates"
+      id="settings-search-updates"
+      tabIndex={-1}
       description={
         isAppStoreBuild
           ? "The Mac App Store installs DayBoard updates."

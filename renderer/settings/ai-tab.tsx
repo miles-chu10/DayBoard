@@ -393,7 +393,7 @@ function OtherEffort({
 function CodexSetupField({ defaultProvider }: { defaultProvider: AIProvider }) {
   const [open, setOpen] = useState(false);
   return (
-    <FieldSet title="ChatGPT via Codex">
+    <FieldSet title="ChatGPT via Codex" id="settings-search-provider" tabIndex={-1}>
       {open || defaultProvider === "codex" ? (
         <Field description={<SubscriptionDetail provider="codex" />}>
           <CliAccountControls provider="codex" />
@@ -417,7 +417,7 @@ export function AITab() {
 
   return (
     <>
-      <FieldSet title="AI Features">
+      <FieldSet title="AI Features" id="settings-search-ai-features" tabIndex={-1}>
         <EnableAIField ai={ai} edit={edit} />
       </FieldSet>
 
@@ -438,6 +438,8 @@ export function AITab() {
         <>
           <FieldSet
             title="Default provider"
+            id="settings-search-provider"
+            tabIndex={-1}
             description="Powers briefings, triage, and other AI features, and the Assistant unless you pick another model in its composer."
           >
             <Field orientation="vertical">
@@ -515,7 +517,7 @@ export function AITab() {
 
       {showAIOptions ? (
         <>
-          <FieldSet title="Language">
+          <FieldSet title="Language" id="settings-search-language" tabIndex={-1}>
             <Field
               label="Reply language"
               description="Briefings, summaries, suggested tasks, reply drafts, Quick Capture and the Assistant write in this language, whatever language your email is in."

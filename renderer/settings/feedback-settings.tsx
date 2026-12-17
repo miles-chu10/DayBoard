@@ -6,6 +6,8 @@ export function FeedbackSettings() {
   return (
     <FieldSet
       title="Feedback"
+      id="settings-search-feedback"
+      tabIndex={-1}
       description="Found a bug or have an idea? Send feedback opens a new email in your mail app with your DayBoard and macOS versions filled in. If you use mail in a browser, copy the address instead."
     >
       <Field label="Email" description={FEEDBACK_EMAIL}>

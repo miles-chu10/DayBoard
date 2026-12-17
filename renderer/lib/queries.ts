@@ -82,8 +82,9 @@ const SETTINGS_SETTLE_MS = 600;
 const todoWrites = new Set<string>();
 const todoVersions = new Map<string, number>();
 
-export function useAccounts() {
+export function useAccounts(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.accounts,
     queryFn: () => invoke<AccountsStatus>("accounts:getStatus"),
     staleTime: 30_000,

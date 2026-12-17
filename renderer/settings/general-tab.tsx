@@ -128,7 +128,7 @@ export function GeneralTab() {
   return (
     <>
       {settings ? (
-        <FieldSet title="Profile">
+        <FieldSet title="Profile" id="settings-search-profile" tabIndex={-1}>
           <Field
             label="Profile picture"
             description="Shown in the sidebar footer. You can also change it by clicking your profile."
@@ -172,7 +172,7 @@ export function GeneralTab() {
         </FieldSet>
       ) : null}
 
-      <FieldSet title="Appearance">
+      <FieldSet title="Appearance" id="settings-search-appearance" tabIndex={-1}>
         <Field orientation="horizontal">
           <FieldContent>
             <FieldLabel htmlFor="theme">Theme</FieldLabel>
@@ -290,7 +290,7 @@ export function GeneralTab() {
           <SystemPanelsSettings />
           <MeetingsSettings />
 
-          <FieldSet title="Startup & Refresh">
+          <FieldSet title="Startup & Refresh" id="settings-search-startup" tabIndex={-1}>
             <Field
               label="Start at login"
               description={
@@ -352,7 +352,7 @@ export function GeneralTab() {
 
           <MailSettings />
 
-          <FieldSet title="Data">
+          <FieldSet title="Data" id="settings-search-data" tabIndex={-1}>
             <Field label="Inbox size" description="How many recent Gmail inbox messages to load.">
               <SettingSelect
                 label="Inbox size"
