@@ -56,7 +56,9 @@ const FEE_RATE = 0.029 + 0.035;
 const FEE_FIXED = 0.3;
 const STRIPE_PAGE_LIMIT = 10;
 const DEFAULT_REPO = "miles-chu10/DayBoard";
-const USAGE = `Usage: kpis.mjs [--json]
+const USAGE = `Usage: kpis.mjs [--json] [--include-checkout-details]
+
+  --include-checkout-details  Include buyer-written text for private review.
 
 Environment (each section needs only its own):
   CLOUDFLARE_API_TOKEN       Cloudflare API token with D1 Read (installs, licenses) and
@@ -186,7 +188,7 @@ export function summarizeReleases(releases) {
     });
 }
 
-export function summarizeMoney(sessions, refunds) {
+export function summarizeMoney(sessions, refunds, includeCheckoutDetails = false) {
   const paid = sessions.filter((s) => s.payment_status === "paid");
   const gross = paid.reduce((n, s) => n + (s.amount_total ?? 0), 0) / 100;
   const refunded =
@@ -209,11 +211,21 @@ export function summarizeMoney(sessions, refunds) {
       s.custom_fields?.find((f) => f.key === "foundvia")?.dropdown?.value || "no answer";
     foundVia.set(answer, (foundVia.get(answer) ?? 0) + 1);
   }
+  // What buyers typed in the optional "Which one?" box, newest first, with the dropdown answer.
+  const foundViaDetails = (includeCheckoutDetails ? paid : [])
+    .map((s) => ({
+      day: s.created ? new Date(s.created * 1000).toISOString().slice(0, 10) : "",
+      answer: s.custom_fields?.find((f) => f.key === "foundvia")?.dropdown?.value || "no answer",
+      detail: s.custom_fields?.find((f) => f.key === "foundviadetail")?.text?.value?.trim() || "",
+    }))
+    .filter((r) => r.detail)
+    .sort((a, b) => b.day.localeCompare(a.day));
   return {
     by_source: [...bySource.values()].sort((a, b) => b.paid - a.paid || b.checkouts - a.checkouts),
     found_via: [...foundVia]
       .map(([answer, paid]) => ({ answer, paid }))
       .sort((a, b) => b.paid - a.paid || a.answer.localeCompare(b.answer)),
+    found_via_details: foundViaDetails,
     checkouts_started: sessions.length,
     paid_sales: paid.length,
     gross_usd: round2(gross),
@@ -258,6 +270,7 @@ export async function collectKpis({
   env = process.env,
   fetch: fetchImpl = fetch,
   now = new Date(),
+  includeCheckoutDetails = false,
 } = {}) {
   const cfToken = secret(env, "CLOUDFLARE_API_TOKEN");
   const cf =
@@ -292,7 +305,7 @@ export async function collectKpis({
         stripeList(fetchImpl, stripeKey, "refunds"),
       ]);
       return {
-        ...summarizeMoney(sessions.rows, refunds.rows),
+        ...summarizeMoney(sessions.rows, refunds.rows, includeCheckoutDetails),
         truncated: sessions.truncated || refunds.truncated,
       };
     }),
@@ -393,6 +406,15 @@ export function toMarkdown(k) {
         `|---|---:|`,
         ...m.found_via.map((r) => `| ${r.answer} | ${r.paid} |`),
       );
+    if (m.found_via_details.length)
+      out.push(
+        ``,
+        `| Paid on | Via | Which one |`,
+        `|---|---|---|`,
+        ...m.found_via_details.map(
+          (r) => `| ${r.day} | ${r.answer} | \`${r.detail.replace(/[`|\p{Cc}]+/gu, " ")}\` |`,
+        ),
+      );
     if (m.truncated)
       out.push(`- Only the most recent ${STRIPE_PAGE_LIMIT * 100} records were read.`);
   } else out.push(unavailable(k.money));
@@ -433,13 +455,17 @@ export function toMarkdown(k) {
 
 async function main() {
   const { values } = parseArgs({
-    options: { json: { type: "boolean" }, help: { type: "boolean" } },
+    options: {
+      json: { type: "boolean" },
+      "include-checkout-details": { type: "boolean" },
+      help: { type: "boolean" },
+    },
   });
   if (values.help) {
     process.stdout.write(USAGE);
     return;
   }
-  const kpis = await collectKpis();
+  const kpis = await collectKpis({ includeCheckoutDetails: values["include-checkout-details"] });
   process.stdout.write(values.json ? `${JSON.stringify(kpis, null, 2)}\n` : toMarkdown(kpis));
 }
 

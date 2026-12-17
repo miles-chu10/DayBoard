@@ -15,8 +15,10 @@ import {
   subscribe,
   unsubscribe,
 } from "./updates.ts";
+import { foundViaAnswer } from "./found-via.ts";
 import { usageCheckIn } from "./usage.ts";
 import { webhook } from "./webhook.ts";
+import { FOUND_VIA_PATH } from "../../shared/found-via.ts";
 import { USAGE_CHECKIN_PATH } from "../../shared/usage-checkin.ts";
 
 // The closed waitlist route and its legacy alias, answered 410 so old cached pages fail cleanly.
@@ -49,6 +51,7 @@ export function createWorker(
           return await webhook(request, env, cfg, stripeFactory(env), send, ctx);
         if (path.startsWith("/v1/licenses/")) return await licenses(request, env, cfg);
         if (path === USAGE_CHECKIN_PATH) return await usageCheckIn(request, env);
+        if (path === FOUND_VIA_PATH) return await foundViaAnswer(request, env);
         if (path.startsWith("/v1/admin/")) return await admin(request, env, cfg, send, ctx);
         if (path === SUBSCRIBE_PATH) return await subscribe(request, env);
         if (path === UNSUBSCRIBE_PATH) return await unsubscribe(request, env);

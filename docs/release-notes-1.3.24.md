@@ -1,22 +1,22 @@
-# DayBoard 1.3.24 — Connect ChatGPT through Codex
+# DayBoard 1.3.24 — How did you find DayBoard?
 
-Choose **ChatGPT via Codex** during setup or in Settings → AI. If you need Codex, open the
-[installation guide](https://learn.chatgpt.com/docs/codex/cli), install it, then choose
-**Check again**. Sign in through your browser. DayBoard refreshes the available models when
-you connect.
+You can now tell us where you first heard about DayBoard. The question is optional, and you can
+dismiss it for good.
 
-## What changed
+## New
 
-- **Local connection checks.** DayBoard checks the sign-in reported by Codex without sending
-  a test prompt. A connected account can still be subject to plan or workspace limits.
-- **Separate API billing.** DayBoard checks for a ChatGPT login before sending a prompt through
-  Codex. If Codex reports an API key or DayBoard can't verify the login, the request stops.
-  To use API billing, choose OpenAI API separately in Settings → AI.
+- **On Home.** Choose a source and, if you like, add the video, search term or post that led you
+  here. Press **Send** to share your answer, app version and license status. Please leave personal
+  details out of the text box.
+- **Skip the question.** Choose **Not now** to dismiss it permanently without sending an answer.
+  Pressing Return while typing in the box keeps your text on your Mac.
+- **At checkout.** You can add a short detail under the existing question or skip both fields.
+  Stripe keeps checkout answers with your purchase.
 
-## Updating
+## Privacy and help
 
-Your data, AI preferences, trial and license stay in place. If you used an API key through
-Codex, choose how to connect in Settings → AI before your next request.
+The [privacy page](https://getdayboard.com/privacy#found-via) explains how DayBoard handles each
+answer.
 
 Apple Silicon, macOS 14+. AI and MCP remain optional.
 
