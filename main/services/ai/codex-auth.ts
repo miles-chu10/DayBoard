@@ -41,6 +41,8 @@ function statements(toml: string): { line: string; topLevel: boolean }[] | null 
           i += escapes && toml[i] === "\\" ? 2 : 1;
         if (i >= toml.length) return null;
         i += 3;
+        // A multiline string may end with up to two of its own quotes before the fence.
+        for (let extra = 0; extra < 2 && toml[i] === char; extra++) i++;
       } else {
         i++;
         while (i < toml.length && toml[i] !== char && toml[i] !== "\n")

@@ -85,6 +85,16 @@ test("reads the store after multiline values that look like table headers", asyn
   ]);
 });
 
+test("reads the store after a multiline string that ends in its own quotes", () => {
+  for (const config of [
+    'notify = ["terminal-notifier", "-message", """Review "DayBoard""""]\ncli_auth_credentials_store = "keyring"\n',
+    'notify = ["say", """two """""""]\ncli_auth_credentials_store = "keyring"\n',
+    "notify = ['''it's 'quoted'''']\ncli_auth_credentials_store = \"keyring\"\n",
+  ]) {
+    assert.equal(authStoreFromConfig(config), "keyring", config);
+  }
+});
+
 test("refuses a credential store it can't read with certainty", async (t) => {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "codex-home-"));
   t.after(() => fs.rm(home, { recursive: true, force: true }));
