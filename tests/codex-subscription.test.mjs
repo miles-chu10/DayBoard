@@ -50,7 +50,7 @@ esac
     "index.js": `export const app = { getPath: () => ${JSON.stringify(home)} }; export const logger = {};`,
     "cli-binaries.js": `export const CLI_ENV_STRIP = {codex: []}; export const resolveCli = async () => ${JSON.stringify(bin)};`,
     "shell-env.js": `export const getCliEnv = async () => ({PATH: "/bin:/usr/bin", HOME: ${JSON.stringify(home)}, CODEX_HOME: ${JSON.stringify(home)}}); export const toStringEnv = x => x;`,
-    "settings-store.js": "export const getSettings = async () => ({ai: {}});",
+    "settings-store.js": `export const getSettings = async () => ({ai: globalThis[${JSON.stringify(home)}] ?? {}});`,
     "api-providers.js": "export const API_LABEL = {};",
     "api-keys.js": "export const isApiProvider = () => false;",
     "node-pty": "export const spawn = () => { throw Error('unexpected PTY'); };",
@@ -89,6 +89,11 @@ esac
     run,
     available: cli.codexAvailable,
     check: (verify) => cli.checkCliProvider("codex", verify),
+    beforeTrial: cli.assertCodexLoginBeforeTrial,
+    settings: (ai) => {
+      globalThis[home] = ai;
+      t.after(() => delete globalThis[home]);
+    },
     list: models.listCodexModels,
   };
 }
@@ -161,4 +166,60 @@ test("Codex checks the same credential store that exec will read", async (t) => 
   await fs.writeFile(config, "cli_auth_credentials_store = 'unknown'\n");
   await assert.rejects(f.run(), /ChatGPT/);
   assert.equal((await f.calls()).filter((call) => call.startsWith("exec")).length, 1);
+});
+
+test("Codex reads the credential store past multiline instructions", async (t) => {
+  const f = await fixture(t);
+  await fs.writeFile(path.join(f.home, "split"), "");
+  await fs.writeFile(
+    path.join(f.home, "config.toml"),
+    'instructions = """\nReply briefly.\n[notes]\ncli_auth_credentials_store = "file"\n"""\n' +
+      'cli_auth_credentials_store = "keyring"\n',
+  );
+  assert.equal(await f.run(), "OK");
+  assert.match((await f.calls()).at(-1), /^exec .*cli_auth_credentials_store="keyring"/);
+});
+
+test("a Codex login DayBoard refuses doesn't start an unused trial or run inference", async (t) => {
+  const f = await fixture(t);
+  const { createLicenseOperations } = await loadTs("main/services/license/license-operations.ts");
+  let started = false;
+  const operations = createLicenseOperations({
+    mode: () => "configured",
+    checkoutUrl: "",
+    beforeTrialStart: f.beforeTrial,
+    getService: async () => ({
+      hasStarted: async () => started,
+      startTrial: async () => void (started = true),
+      refresh: async () => ({ state: "trial", daysLeft: 14 }),
+    }),
+  });
+  f.settings({ provider: "codex", assistantProvider: "" });
+  for (const login of ["key", "out", "unknown"]) {
+    await f.mode(login);
+    for (const channel of ["ai:run", "ai:assistant", "memory:learn", undefined]) {
+      await assert.rejects(operations.assertLicenseAccess(channel), /ChatGPT/);
+    }
+  }
+  assert.equal(started, false);
+  assert.equal(
+    (await f.calls()).some((line) => /exec|debug models/.test(line)),
+    false,
+  );
+  // Dictation and an Assistant on another provider never reach Codex, so they aren't held back.
+  f.settings({ provider: "codex", assistantProvider: "openai" });
+  await operations.assertLicenseAccess("ai:assistant");
+  assert.equal(started, true);
+  started = false;
+  await operations.assertLicenseAccess("assistant:transcribe");
+  assert.equal(started, true);
+  // A valid ChatGPT login starts the trial, and a started trial isn't rechecked.
+  started = false;
+  f.settings({ provider: "openai", assistantProvider: "codex" });
+  await assert.rejects(operations.assertLicenseAccess("ai:assistant"), /ChatGPT/);
+  await f.mode("plan");
+  await operations.assertLicenseAccess("ai:assistant");
+  assert.equal(started, true);
+  await f.mode("key");
+  await operations.assertLicenseAccess("ai:assistant");
 });

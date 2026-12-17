@@ -610,7 +610,8 @@ export async function assertCodexLoginBeforeTrial(channel?: string): Promise<voi
   const provider = channel === "ai:assistant" ? ai.assistantProvider || ai.provider : ai.provider;
   if (provider !== "codex") return;
   const bin = await resolveCli("codex");
-  if (bin) await codexLaunchAuth(bin);
+  if (!bin) throw new Error(MISSING_MESSAGE.codex);
+  await codexLaunchAuth(bin);
 }
 
 async function runCodex(options: CliRunOptions): Promise<string> {
