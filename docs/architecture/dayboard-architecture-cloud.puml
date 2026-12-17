@@ -15,8 +15,8 @@ System_Ext(releases, "GitHub Releases", "Verified DMG, update ZIP and release me
 System_Boundary(dayboard, "DayBoard") {
   Container(site, "Product website", "Cloudflare Worker & static assets", "Serves website/ as-is through website-worker/")
   Container(desktop, "DayBoard desktop", "Electron app", "Includes the license client and updater; see desktop diagram")
-  Container(billing, "Billing & licensing", "Cloudflare Worker · billing/", "Checkout and receipts, license activation and validation, optional usage check-ins and update subscriptions")
-  ContainerDb(d1, "Billing database", "Cloudflare D1", "Orders, licenses, activations, subscriptions and delivery state")
+  Container(billing, "Billing & licensing", "Cloudflare Worker · billing/", "Checkout and receipts, license activation and validation, optional usage check-ins, found-via answers and update subscriptions")
+  ContainerDb(d1, "Billing database", "Cloudflare D1", "Orders, licenses, activations, check-ins, feedback, subscriptions and delivery state")
   Container(support, "Support mail", "Cloudflare Email Routing Worker", "Forwards inbound feedback before optionally starting triage")
 }
 
@@ -24,7 +24,7 @@ Rel_D(user, site, "Browses the site")
 Rel_D(user, desktop, "Uses the app")
 Rel(site, billing, "Links to checkout")
 Rel(site, releases, "Links to DMG downloads")
-Rel(desktop, billing, "Activates and validates licenses; optionally checks in", "HTTPS")
+Rel(desktop, billing, "Activates and validates licenses; optional check-ins and found-via answer", "HTTPS")
 Rel(desktop, releases, "Checks for and downloads in-app updates", "electron-updater")
 Rel_D(actions, releases, "Publishes verified artifacts")
 Rel_D(billing, d1, "Reads and writes")
