@@ -155,6 +155,11 @@ for (const theme of ["light", "dark"] as const) {
       await expect(dialog.getByRole("heading", { name: "Set up AI (optional)" })).toBeVisible();
       const providers = dialog.getByRole("radiogroup", { name: "AI provider" });
       await expect(providers.getByRole("radio")).toHaveCount(4);
+      const codexName = providers.getByText("ChatGPT via Codex", { exact: true });
+      await expect(codexName).toBeVisible();
+      expect(await codexName.evaluate((label) => label.scrollWidth <= label.clientWidth)).toBe(
+        true,
+      );
       await expect(dialog).toContainText("Your AI trial has 14 days left");
       await expect(dialog).toContainText("Everything else in DayBoard stays free.");
       await expect(dialog).not.toContainText("$");

@@ -145,7 +145,13 @@ export function CliAccountControls({
   const busy = start.isPending || verify.isPending || status.isFetching;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div
+      className={
+        hideStatus
+          ? "flex flex-wrap items-center gap-2"
+          : "flex max-w-[50%] shrink-0 flex-wrap items-center justify-end gap-2"
+      }
+    >
       {hideStatus ? null : <Status variant={indicator.variant}>{indicator.text}</Status>}
       {provider === "codex" && missing ? (
         <Button

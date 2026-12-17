@@ -464,7 +464,7 @@ function ProviderChoice({ provider }: { provider: CliProviderId }) {
     <RadioGroupPrimitive.Item
       value={provider}
       className={cn(
-        "flex items-center gap-2.5 rounded-xl border border-separator bg-background px-3 py-2.5 text-left",
+        "flex min-w-0 items-center gap-1.5 rounded-xl border border-separator bg-background px-2 py-2.5 text-left",
         "transition-[border-color,background-color,box-shadow] duration-150",
         "hover:bg-list-hover",
         "data-[state=checked]:border-accent data-[state=checked]:bg-accent-5 data-[state=checked]:shadow-[inset_0_0_0_1px_var(--color-accent)]",
@@ -475,9 +475,7 @@ function ProviderChoice({ provider }: { provider: CliProviderId }) {
         <ProviderMark provider={provider} className="size-4" />
       </IconTile>
       <span className="flex min-w-0 flex-col gap-0.5">
-        <Text variant="strong" truncate>
-          {providerSetupLabel(provider)}
-        </Text>
+        <Text variant="strong">{providerSetupLabel(provider)}</Text>
         <Status variant={indicator.variant}>{indicator.text}</Status>
       </span>
     </RadioGroupPrimitive.Item>
