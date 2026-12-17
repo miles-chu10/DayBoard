@@ -246,7 +246,7 @@ test("a disabled Codex default can be changed without enabling AI", async () => 
     const search = ai.getByRole("searchbox", { name: "Search settings" });
     await search.fill("ChatGPT");
     await search.press("Enter");
-    await expect(ai.locator("#settings-search-provider")).toBeFocused();
+    await expect(ai.locator("#settings-search-codex-setup")).toBeFocused();
     await search.fill("reply language");
     await expect(ai.getByText("No settings found", { exact: true })).toBeVisible();
     await search.press("Escape");
@@ -257,7 +257,10 @@ test("a disabled Codex default can be changed without enabling AI", async () => 
     await expect(enable).not.toBeChecked();
     expect((await signInState(isolated.app)).statusProviders).toEqual(["codex"]);
 
-    await ai.getByRole("button", { name: "Change default provider" }).click();
+    // A search for the picker opens it while it is collapsed, and lands on it.
+    await search.fill("OpenAI API");
+    await search.press("Enter");
+    await expect(ai.locator("#settings-search-provider")).toBeFocused();
     await ai.getByRole("radio", { name: /OpenAI API/ }).click();
     await expect(enable).toBeEnabled();
     await expect(enable).not.toBeChecked();

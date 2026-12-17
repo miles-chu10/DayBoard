@@ -59,7 +59,11 @@ const NAV_ITEM_CLASS =
 export function SettingsView() {
   const [query, setQuery] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
-  const pendingDestination = useRef<{ tab: SettingsTab; target?: string } | null>(null);
+  const pendingDestination = useRef<{
+    tab: SettingsTab;
+    target?: string;
+    fallback?: string;
+  } | null>(null);
   useBackendSync();
   useAppearanceSync();
   const [tab, setTab] = useState<SettingsTab>(() => {
@@ -107,15 +111,26 @@ export function SettingsView() {
   useEffect(() => {
     const destination = pendingDestination.current;
     if (query || !destination || destination.tab !== tab) return;
-    const frame = window.requestAnimationFrame(() => {
+    let frame = window.requestAnimationFrame(() => {
       pendingDestination.current = null;
-      const field = destination.target
-        ? document.getElementById(`settings-search-${destination.target}`)
-        : null;
-      const heading = document.getElementById("settings-section-title");
-      const target = field ?? heading;
-      target?.focus({ preventScroll: true });
-      field?.scrollIntoView({ block: "nearest" });
+      const find = (target?: string) =>
+        target ? document.getElementById(`settings-search-${target}`) : null;
+      const focus = () => {
+        const field = find(destination.target) ?? find(destination.fallback);
+        const target = field ?? document.getElementById("settings-section-title");
+        target?.focus({ preventScroll: true });
+        field?.scrollIntoView({ block: "nearest" });
+      };
+      // A collapsed section: its "show" button opens it, and React renders that after the click.
+      const reveal =
+        destination.target && !find(destination.target)
+          ? document.querySelector<HTMLElement>(
+              `[data-settings-search-reveal="${destination.target}"]`,
+            )
+          : null;
+      if (!reveal) return focus();
+      reveal.click();
+      frame = window.requestAnimationFrame(focus);
     });
     return () => window.cancelAnimationFrame(frame);
   }, [query, tab]);
@@ -137,7 +152,11 @@ export function SettingsView() {
     if (target === "calendars") return accounts?.google.connected;
     if (target === "list-sync")
       return accounts?.google.connected && accounts.reminders === "full-access";
-    if (target === "language" || (target === "provider" && isAppStoreBuild))
+    if (
+      target === "language" ||
+      target === "ai-feature-list" ||
+      (target === "provider" && isAppStoreBuild)
+    )
       return settings && (settings.ai.enabled || !settings.ai.providerChosen);
     return true;
   });

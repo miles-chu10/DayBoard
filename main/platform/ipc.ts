@@ -36,11 +36,11 @@ interface TrustedWindow {
 }
 
 const trustedWindows = new Map<number, TrustedWindow>();
-let licenseAccess: () => Promise<void> = async () => {
+let licenseAccess: (channel?: string) => Promise<void> = async () => {
   throw new Error("License status is not ready. Try again shortly.");
 };
 
-export function setLicenseAccessGuard(guard: () => Promise<void>): void {
+export function setLicenseAccessGuard(guard: (channel?: string) => Promise<void>): void {
   licenseAccess = guard;
 }
 
@@ -50,7 +50,7 @@ export function setLicenseAccessGuard(guard: () => Promise<void>): void {
  */
 export function runGuardedCommand<T>(channel: string, run: () => Promise<T>): Promise<T> {
   return runAppOperation(async () => {
-    if (requiresLicenseAccess(channel)) await licenseAccess();
+    if (requiresLicenseAccess(channel)) await licenseAccess(channel);
     return run();
   });
 }
@@ -141,7 +141,7 @@ export function registerBridgeIpc(): void {
         throw new Error("Invalid stream request");
       assertChannelAllowed(trusted, request.channel);
       return await runAppOperation(async () => {
-        if (requiresLicenseAccess(request.channel)) await licenseAccess();
+        if (requiresLicenseAccess(request.channel)) await licenseAccess(request.channel);
         return registry.start(request, event.sender.id, (chunk) => emit({ id, chunk }));
       });
     } finally {
@@ -185,7 +185,7 @@ export const ipcMain = {
     electronIpcMain.handle(channel, async (event, ...args) => {
       assertChannelAllowed(assertTrustedSender(event), channel);
       const operation = async () => {
-        if (requiresLicenseAccess(channel)) await licenseAccess();
+        if (requiresLicenseAccess(channel)) await licenseAccess(channel);
         return listener(event, ...args);
       };
       // Updater control/status must remain callable while the app is frozen for installation.

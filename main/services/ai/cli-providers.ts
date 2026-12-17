@@ -585,6 +585,35 @@ function handleCodexLine(line: string, state: ParseState, options: CliRunOptions
   }
 }
 
+/** The environment and credential-store arguments for a Codex run; throws unless ChatGPT is signed in. */
+async function codexLaunchAuth(
+  bin: string,
+): Promise<{ env: NodeJS.ProcessEnv; authArgs: string[] }> {
+  const env = await getCliEnv(bin, CLI_ENV_STRIP.codex);
+  const authArgs = await codexAuthArgs(env);
+  const issue = codexLoginIssue(await cliLoginState("codex", bin, env, authArgs));
+  if (issue) {
+    clearCodexModels();
+    throw new Error(issue.message);
+  }
+  return { env, authArgs };
+}
+
+/**
+ * Before the first AI use starts the trial: when the request on `channel` would go to Codex, the
+ * login check a Codex run makes. A request DayBoard would refuse locally then doesn't start the
+ * clock. Dictation never uses a CLI provider; the Assistant may have its own.
+ */
+export async function assertCodexLoginBeforeTrial(channel?: string): Promise<void> {
+  if (channel === "assistant:transcribe") return;
+  const { ai } = await getSettings();
+  const provider = channel === "ai:assistant" ? ai.assistantProvider || ai.provider : ai.provider;
+  if (provider !== "codex") return;
+  const bin = await resolveCli("codex");
+  if (!bin) throw new Error(MISSING_MESSAGE.codex);
+  await codexLaunchAuth(bin);
+}
+
 async function runCodex(options: CliRunOptions): Promise<string> {
   const bin = await resolveCli("codex");
   if (!bin) throw new Error(MISSING_MESSAGE.codex);
@@ -630,15 +659,9 @@ async function runCodex(options: CliRunOptions): Promise<string> {
     const tools = options.mcpTools?.[server.id];
     if (tools) args.push("-c", `${key}.enabled_tools=${JSON.stringify(tools)}`);
   }
-  const env = await getCliEnv(bin, CLI_ENV_STRIP.codex);
-  const authArgs = await codexAuthArgs(env);
-  args.push(...authArgs, "-");
   // Recheck immediately before launch, even if Settings or the model picker saw a valid login.
-  const issue = codexLoginIssue(await cliLoginState("codex", bin, env, authArgs));
-  if (issue) {
-    clearCodexModels();
-    throw new Error(issue.message);
-  }
+  const { env, authArgs } = await codexLaunchAuth(bin);
+  args.push(...authArgs, "-");
 
   const state = createState();
   try {
