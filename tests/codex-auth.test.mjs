@@ -88,7 +88,7 @@ test("reads the store after multiline values that look like table headers", asyn
 test("reads the store after a multiline string that ends in its own quotes", () => {
   for (const config of [
     'notify = ["terminal-notifier", "-message", """Review "DayBoard""""]\ncli_auth_credentials_store = "keyring"\n',
-    'notify = ["say", """two """""""]\ncli_auth_credentials_store = "keyring"\n',
+    'notify = ["say", """two """""]\ncli_auth_credentials_store = "keyring"\n',
     "notify = ['''it's 'quoted'''']\ncli_auth_credentials_store = \"keyring\"\n",
   ]) {
     assert.equal(authStoreFromConfig(config), "keyring", config);
