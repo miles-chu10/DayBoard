@@ -57,8 +57,8 @@ export function FoundViaCard() {
           How did you find DayBoard?
         </Text>{" "}
         <Text as="span" color="secondary">
-          One quick question, asked once. Only your answer is sent, with nothing that identifies
-          you.
+          If you answer, we also receive your app version and license status. Please leave out
+          personal details.
         </Text>
       </div>
       <div
@@ -86,9 +86,6 @@ export function FoundViaCard() {
           value={detail}
           maxLength={FOUND_VIA_DETAIL_MAX}
           onChange={(event) => setDetail(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") void send();
-          }}
           placeholder="Which one? The video, search term or post (optional)"
           aria-label="Which one? (optional)"
         />
