@@ -3,12 +3,12 @@ import test from "node:test";
 
 import {
   SHORTCUTS,
-  formatShortcut,
   hasBlockingModal,
   isNewItemShortcut,
   isTypingTarget,
   matchesShortcut,
   shortcutGroups,
+  shortcutKeys,
   stepRow,
   viewSlot,
   type KeyEventLike,
@@ -97,11 +97,11 @@ test("handled and composing key presses match nothing", () => {
   assert.equal(matchesShortcut(composing, SHORTCUTS.commandMenu), false);
 });
 
-test("shortcuts read in macOS modifier order", () => {
-  assert.equal(formatShortcut(SHORTCUTS.askAgent), "⌥⌘J");
-  assert.equal(formatShortcut(SHORTCUTS.commandMenu), "⌘K");
-  assert.equal(formatShortcut(SHORTCUTS.shortcutsSheetAlt), "⌘/");
-  assert.equal(formatShortcut({ code: "Digit3", ctrl: true }), "⌃3");
+test("displayed keys are split in macOS modifier order", () => {
+  assert.deepEqual(shortcutKeys(SHORTCUTS.askAgent), ["⌥", "⌘", "J"]);
+  assert.deepEqual(shortcutKeys(SHORTCUTS.commandMenu), ["⌘", "K"]);
+  assert.deepEqual(shortcutKeys(SHORTCUTS.shortcutsSheetAlt), ["⌘", "/"]);
+  assert.deepEqual(shortcutKeys({ code: "Digit3", ctrl: true }), ["⌃", "3"]);
 });
 
 test("⌃1–⌃9 pick sidebar slots; other chords don't", () => {
