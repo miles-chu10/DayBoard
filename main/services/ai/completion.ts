@@ -11,6 +11,8 @@ import type { AIStreamChunk, McpServerConfig } from "../../shared-types.js";
 import { getSettings } from "../settings-store.js";
 import { isApiProvider } from "./api-keys.js";
 import { apiLanguageModel, resolveApiModel } from "./api-providers.js";
+import { captureChatGPTSession } from "./chatgpt-auth.js";
+import { resolveChatGPTModel, runChatGPTCompletion } from "./chatgpt-provider.js";
 import { isCancelled, runCliCompletion } from "./cli-providers.js";
 import {
   effortProviderOptions,
@@ -37,9 +39,12 @@ export const PREP_MCP_HINT =
   "Read only what you need. End with a line starting **Sources:** that names each file you " +
   "actually used, or say no matching files were found.";
 
-/** Antigravity and Grok take no per-run MCP configuration. */
+/**
+ * Antigravity and Grok take no per-run MCP configuration. The ChatGPT route opens every tool a
+ * server offers, so unattended runs, which may only use read-only tools, give it none.
+ */
 export function completionMcpServers(provider: string, servers: McpServerConfig[]) {
-  return provider === "gemini" || provider === "grok" ? [] : servers;
+  return provider === "gemini" || provider === "grok" || provider === "chatgpt" ? [] : servers;
 }
 
 /**
@@ -83,6 +88,8 @@ export async function runCompletion({
   /** The user's own MCP servers this run may call. Empty for a plain one-shot answer. */
   mcpServers?: McpServerConfig[];
 }): Promise<{ text: string; usage?: RequestUsage }> {
+  // Taken before the first await, so a ChatGPT account switch during setup cancels this run.
+  const chatgptSignal = captureChatGPTSession(signal);
   const settings = await getSettings();
   if (!settings.ai.enabled || !settings.ai.providerChosen)
     throw new Error("Choose and enable an AI provider in Settings → AI first.");
@@ -94,6 +101,27 @@ export async function runCompletion({
   const configured = completionMcpServers(provider, mcpServers);
   let session: McpSession | null = null;
   try {
+    if (provider === "chatgpt") {
+      const model = await resolveChatGPTModel(settings.ai.chatgptModel, chatgptSignal);
+      const result = await runChatGPTCompletion({
+        model,
+        system,
+        messages: [{ role: "user", content: prompt }],
+        mcpServers: [],
+        signal: chatgptSignal,
+        onDelta: (text) => onChunk?.({ type: "delta", text }),
+      });
+      onChunk?.({
+        type: "usage",
+        ...result.usage,
+        inputTokens: result.usage.inputTokens ?? 0,
+        outputTokens: result.usage.outputTokens ?? 0,
+        usage: result.usage,
+        contextWindow: model.contextWindow,
+      });
+      emitRequestUsage(result.usage);
+      return result;
+    }
     session = configured.length ? await openMcpSession(configured) : null;
     const handles = readOnlyTools(session);
     const servers = configured.filter((server) =>

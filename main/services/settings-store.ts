@@ -57,7 +57,7 @@ const MAIL_ROWS: MailRows[] = ["line", "preview"];
 // The App Store edition can't run the subscription CLIs, so it offers API keys only.
 const PROVIDERS: AIProvider[] = isAppStoreBuild
   ? [...API_PROVIDERS]
-  : ["claude", "codex", "gemini", "grok", ...API_PROVIDERS];
+  : ["chatgpt", "claude", "codex", "gemini", "grok", ...API_PROVIDERS];
 const LAUNCH_VIEWS: LaunchView[] = [
   "today",
   "agenda",
@@ -133,6 +133,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     claudeEffort: "default",
     claudeFast: false,
     codexModel: "",
+    chatgptModel: "",
     codexEffort: "",
     codexServiceTier: "",
     geminiModel: "",
@@ -338,6 +339,7 @@ export function normalizeSettings(value: unknown): AppSettings {
       claudeModel: oneOf(ai.claudeModel, CLAUDE_MODELS, defaults.ai.claudeModel),
       claudeEffort: oneOf(ai.claudeEffort, CLAUDE_EFFORTS, defaults.ai.claudeEffort),
       claudeFast: bool(ai.claudeFast, defaults.ai.claudeFast),
+      chatgptModel: modelId(ai.chatgptModel),
       codexModel:
         typeof ai.codexModel === "string" && /^[A-Za-z0-9._:-]{0,80}$/.test(ai.codexModel.trim())
           ? ai.codexModel.trim()

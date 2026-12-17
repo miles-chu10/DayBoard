@@ -55,6 +55,7 @@ import {
   useApiModels,
 } from "./provider-accounts";
 import { EffortField } from "./effort-field";
+import { ChatGPTAccountSettings } from "./chatgpt-account";
 import { SettingSelect } from "./setting-select";
 import { MemorySettings, UsageSettings } from "./agent-settings";
 
@@ -113,6 +114,8 @@ const PROVIDER_GROUPS: {
   description?: string;
   providers: readonly AIProvider[];
 }[] = [
+  // Signs in through the browser, so it needs none of the command-line tools below.
+  { title: "ChatGPT plan", providers: isAppStoreBuild ? [] : ["chatgpt" as const] },
   {
     title: "Subscription accounts",
     description:
@@ -392,6 +395,8 @@ export function AITab() {
       <FieldSet title="AI Features">
         <EnableAIField ai={ai} edit={edit} />
       </FieldSet>
+
+      {isAppStoreBuild ? null : <ChatGPTAccountSettings settings={settings} edit={edit} />}
 
       {!ai.providerChosen ? (
         <Text color="secondary">Choose an AI provider below to finish setup.</Text>

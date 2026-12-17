@@ -23,6 +23,8 @@ import { isApiProvider } from "./api-keys.js";
 import { apiLanguageModel, resolveApiModel } from "./api-providers.js";
 import { attachmentContext } from "./attachments.js";
 import { runCliCompletion, type CliUsage } from "./cli-providers.js";
+import { captureChatGPTSession } from "./chatgpt-auth.js";
+import { resolveChatGPTModel, runChatGPTCompletion } from "./chatgpt-provider.js";
 import { listCodexModels } from "./codex-models.js";
 import {
   claudeDisplayName,
@@ -85,6 +87,7 @@ export async function runAssistant(
     if (!signal.aborted) send({ type: "delta", text });
     return { text };
   }
+  const chatgptSignal = captureChatGPTSession(signal);
   const settings = await getSettings();
   if (!settings.ai.enabled || !settings.ai.providerChosen) return { blocked: "not-configured" };
   const selectedProvider = settings.ai.assistantProvider || settings.ai.provider;
@@ -93,9 +96,12 @@ export async function runAssistant(
   const provider = await resolveConfiguredProvider(selectedProvider);
   if (!provider) return { blocked: "not-configured" };
   const codexModels = provider === "codex" ? await listCodexModels().catch(() => []) : [];
-  const apiModel = isApiProvider(provider)
-    ? await resolveApiModel(provider, settings.ai)
-    : undefined;
+  const apiModel =
+    provider === "chatgpt"
+      ? await resolveChatGPTModel(settings.ai.chatgptModel, chatgptSignal)
+      : isApiProvider(provider)
+        ? await resolveApiModel(provider, settings.ai)
+        : undefined;
   // The composer's effort, checked against the model that will run; "" is the model default.
   const effort = resolveAssistantEffort(settings.ai, provider, codexModels, apiModel?.id);
   const described = describeModel(
@@ -156,6 +162,28 @@ export async function runAssistant(
           settings.ai.useMcpInAssistant,
           settings.ai.useMcpInAssistant ? await getMcpServers() : [],
         );
+
+  if (provider === "chatgpt") {
+    if (!apiModel) throw new Error("Choose a ChatGPT model in Settings → AI.");
+    const result = await runChatGPTCompletion({
+      model: apiModel,
+      system,
+      messages,
+      mcpServers: servers,
+      signal: chatgptSignal,
+      onDelta: (text) => send({ type: "delta", text }),
+      onTool: (event) => send({ type: "tool", ...event }),
+    });
+    send({
+      type: "usage",
+      ...result.usage,
+      inputTokens: result.usage.inputTokens ?? 0,
+      outputTokens: result.usage.outputTokens ?? 0,
+      usage: result.usage,
+      contextWindow: model.contextWindow,
+    });
+    return result;
+  }
 
   if (
     provider === "claude" ||

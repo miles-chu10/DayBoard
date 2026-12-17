@@ -12,6 +12,8 @@ const temporary = await mkdtemp(path.join(tmpdir(), "dayboard-cache-fixtures-"))
 after(() => rm(temporary, { recursive: true, force: true }));
 const root = fileURLToPath(new URL("../", import.meta.url));
 const stubs = {
+  "chatgpt-auth.js": `export const captureChatGPTSession=signal=>signal; export const getChatGPTState=async()=>({status:"disconnected",sharing:false,profiles:[]});`,
+  "chatgpt-provider.js": `export const resolveChatGPTModel=async()=>{throw Error("ChatGPT must not run in this fixture")}; export const runChatGPTCompletion=resolveChatGPTModel;`,
   "api-keys.js": `export const API_PROVIDERS = ['openai','anthropic','google','xai']; export const isApiProvider = p => API_PROVIDERS.includes(p); export const getApiKey = async () => 'synthetic-key'; export const clearApiKey = async()=>{}; export const saveApiKey=async()=>{}; export const getApiKeyStatuses=async()=>({});`,
   "settings-store.js": `export const getSettings=async()=>{const f=globalThis.__cacheFixture; if(f.settingsDelay) await new Promise(r=>setTimeout(r,f.settingsDelay)); return f.settings}; export const getMcpServers=async()=>globalThis.__cacheFixture.mcpServers??[]; export const deleteMcpServer=()=>{}; export const normalizeMcpServer=x=>x; export const saveMcpServer=()=>{}; export const saveSettings=()=>{}; export const settingsAffectData=()=>false;`,
   "demo-data.js": `export const isDemoMode=()=>false; export const assertNotDemo=()=>{}; export const demoAssistantReply=()=>''; export const demoCompletion=()=>'';`,

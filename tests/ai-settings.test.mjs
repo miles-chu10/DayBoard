@@ -61,6 +61,14 @@ async function loadProviderResolution() {
       {
         name: "offline-provider-fixture",
         setup(api) {
+          api.onResolve({ filter: /chatgpt-auth\.js$/ }, () => ({
+            path: "chatgpt",
+            namespace: "chatgpt-fixture",
+          }));
+          api.onLoad({ filter: /.*/, namespace: "chatgpt-fixture" }, () => ({
+            contents: `export const getChatGPTState=async()=>({sharing:globalThis.__chatgptSharing ?? false});`,
+            loader: "js",
+          }));
           api.onResolve({ filter: /(?:api-keys|cli-binaries)\.js$/ }, (args) => ({
             path: args.path,
             namespace: "provider-fixture",

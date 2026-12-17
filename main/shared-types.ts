@@ -16,7 +16,7 @@ export type SourceColor = "blue" | "green" | "orange" | "red" | "purple" | "mage
  * claude/codex/gemini/grok: subscriptions through Claude Code, Codex, Antigravity (agy),
  * xAI's Grok Build · the rest: pay-per-use API keys.
  */
-export type AIProvider = CliProviderId | ApiProviderId;
+export type AIProvider = "chatgpt" | CliProviderId | ApiProviderId;
 export type CliProviderId = "claude" | "codex" | "gemini" | "grok";
 export type ApiProviderId =
   | "openai"
@@ -146,6 +146,8 @@ export interface AppSettings {
     claudeFast: boolean;
     /** Codex model slug; empty uses Codex's recommended default. */
     codexModel: string;
+    /** Model from the connected ChatGPT account; empty uses its recommended model. */
+    chatgptModel: string;
     /** Codex reasoning effort; empty uses the model default. */
     codexEffort: string;
     /** Codex catalog service tier id (e.g. "priority" for Fast); empty is standard. */

@@ -67,6 +67,8 @@ import {
   isApiKeyProvider,
   useSettingsEditor,
 } from "../lib/settings";
+import { useChatGPTModels } from "../lib/chatgpt";
+import { isAppStoreBuild } from "../../shared/app-store-build";
 import { useDictation } from "../lib/use-dictation";
 import { ProviderMark } from "./provider-logo";
 import {
@@ -94,7 +96,11 @@ import { ComposerMenu, type ComposerMenuModel } from "./composer-menu";
 import { EffortPanel } from "./effort-panel";
 import { MentionChip, MentionIcon } from "./mention-chip";
 
-const PICKER_PROVIDERS: AIProvider[] = [...SUBSCRIPTION_PROVIDERS, ...API_KEY_PROVIDERS];
+const PICKER_PROVIDERS: AIProvider[] = [
+  ...(isAppStoreBuild ? [] : ["chatgpt" as const]),
+  ...SUBSCRIPTION_PROVIDERS,
+  ...API_KEY_PROVIDERS,
+];
 
 export const PERMISSION_OPTIONS: {
   value: AssistantPermission;
@@ -220,6 +226,7 @@ export function AssistantComposer({
   const provider = assistantProvider(settings);
   const available = useProviderAvailability().data;
   const codexModels = useCodexModels(Boolean(available?.codex));
+  const chatgptModels = useChatGPTModels(Boolean(available?.chatgpt));
   const geminiModels = useGeminiModels(Boolean(available?.gemini));
   const apiModels = useAllApiModels(available);
   const claudeModels = useClaudeModels().data;
@@ -227,7 +234,11 @@ export function AssistantComposer({
     settings,
     codexModels.data,
     provider,
-    isApiKeyProvider(provider) ? apiModels[provider] : undefined,
+    provider === "chatgpt"
+      ? chatgptModels.data
+      : isApiKeyProvider(provider)
+        ? apiModels[provider]
+        : undefined,
     claudeModels,
   );
 
@@ -235,7 +246,12 @@ export function AssistantComposer({
     return {
       codex: codexModels.data,
       gemini: geminiModels.data,
-      api: isApiKeyProvider(option) ? apiModels[option] : undefined,
+      api:
+        option === "chatgpt"
+          ? chatgptModels.data
+          : isApiKeyProvider(option)
+            ? apiModels[option]
+            : undefined,
       claude: claudeModels,
     };
   }
