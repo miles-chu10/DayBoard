@@ -1045,7 +1045,7 @@ function AssistantSession({
               provider={provider}
               streaming={message.id === runningId}
               onAddAction={(index) => void addAction(message.id, index)}
-              onOpenSettings={() => void openSettings()}
+              onOpenSettings={() => void openSettings("ai")}
               demo={demo}
               adding={adding}
             />

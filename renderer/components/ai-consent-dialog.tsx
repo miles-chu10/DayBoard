@@ -47,7 +47,10 @@ export function AIConsentDialog({
           server. DayBoard doesn’t use it to train AI models. The provider’s own terms and privacy
           policy apply.
         </p>
-        <p>Nothing is sent while AI is off, and you can turn it off at any time in Settings.</p>
+        <p>
+          While AI is off, nothing is sent unless you run a connection test yourself in Settings.
+          You can turn AI off at any time in Settings.
+        </p>
       </div>
     </AlertDialog>
   );
