@@ -404,6 +404,8 @@ export function McpTab() {
     <>
       <FieldSet
         title="MCP Servers"
+        id="settings-search-mcp"
+        tabIndex={-1}
         description="Connect Model Context Protocol servers so the Assistant can use their tools with Claude or ChatGPT."
       >
         <Field

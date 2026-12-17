@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { aiPlanCopy, ONBOARDING_STEPS, providerIndicator } from "./onboarding";
+import {
+  aiPlanCopy,
+  canStartCliSignIn,
+  ONBOARDING_STEPS,
+  providerIndicator,
+  providerReady,
+} from "./onboarding";
 
 test("the welcome walks through welcome, connect, AI and done, in that order", () => {
   assert.deepEqual(ONBOARDING_STEPS, ["welcome", "connect", "ai", "done"]);
@@ -56,4 +62,23 @@ test("each command-line tool shows whether it's ready", () => {
     providerIndicator({ ok: false, reason: "failed", message: "" }).text,
     "Unavailable",
   );
+});
+
+test("ChatGPT setup requires a confirmed sign-in and only starts login from signed out", () => {
+  const confirmed = { ok: true, version: "codex-cli 0.172.0", signedIn: true } as const;
+  const installed = { ...confirmed, signedIn: null };
+  const signedOut = { ok: false, reason: "not-logged-in", message: "Sign in." } as const;
+  const otherLogin = { ok: false, reason: "other-login", message: "API key in use." } as const;
+  const unavailable = { ok: false, reason: "failed", message: "Check failed." } as const;
+  const missing = { ok: false, reason: "missing", message: "Install Codex." } as const;
+  assert.equal(providerReady("codex", confirmed), true);
+  assert.equal(canStartCliSignIn("codex", signedOut), true);
+  for (const status of [confirmed, installed, otherLogin, unavailable, missing, undefined]) {
+    assert.equal(canStartCliSignIn("codex", status), false);
+  }
+  for (const status of [installed, signedOut, otherLogin, unavailable, missing, undefined]) {
+    assert.equal(providerReady("codex", status), false);
+  }
+  assert.equal(providerReady("gemini", installed), true);
+  assert.equal(canStartCliSignIn("gemini", installed), true);
 });

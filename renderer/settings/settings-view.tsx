@@ -1,7 +1,16 @@
-import { useEffect, useState } from "react";
-import { BadgeCheck, Layers, RefreshCw, Server, SlidersHorizontal, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  BadgeCheck,
+  Layers,
+  RefreshCw,
+  Search,
+  Server,
+  SlidersHorizontal,
+  Sparkles,
+} from "lucide-react";
 import {
   FieldLayout,
+  Input,
   ScrollArea,
   Tabs,
   TabsContent,
@@ -13,15 +22,17 @@ import {
   ToolbarTitle,
 } from "@renderer/ui";
 
+import { searchSettings } from "./settings-search";
 import { useAppearanceSync } from "../lib/appearance";
-import { useBackendSync } from "../lib/queries";
+import { useAccounts, useBackendSync } from "../lib/queries";
+import { useSettings } from "../lib/settings";
 import { AITab } from "./ai-tab";
 import { GeneralTab } from "./general-tab";
 import { McpTab } from "./mcp-tab";
 import { SourcesTab } from "./sources-tab";
 import { LicenseTab } from "./license-tab";
 import { UpdatesTab } from "./updates-tab";
-import { UsageCheckInSettings } from "./usage-settings";
+import { UsageCheckInSettings, useUsageCheckInStatus } from "./usage-settings";
 import { FeedbackSettings } from "./feedback-settings";
 import { isAppStoreBuild } from "@shared/app-store-build";
 import { isSettingsTab as isKnownTab, type SettingsTab } from "@shared/settings-navigation";
@@ -46,6 +57,9 @@ const NAV_ITEM_CLASS =
   "data-[state=active]:bg-list-selection data-[state=active]:font-semibold data-[state=active]:shadow-none";
 
 export function SettingsView() {
+  const [query, setQuery] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
+  const pendingDestination = useRef<{ tab: SettingsTab; target?: string } | null>(null);
   useBackendSync();
   useAppearanceSync();
   const [tab, setTab] = useState<SettingsTab>(() => {
@@ -90,7 +104,48 @@ export function SettingsView() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  useEffect(() => {
+    const destination = pendingDestination.current;
+    if (query || !destination || destination.tab !== tab) return;
+    const frame = window.requestAnimationFrame(() => {
+      pendingDestination.current = null;
+      const field = destination.target
+        ? document.getElementById(`settings-search-${destination.target}`)
+        : null;
+      const heading = document.getElementById("settings-section-title");
+      const target = field ?? heading;
+      target?.focus({ preventScroll: true });
+      field?.scrollIntoView({ block: "nearest" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [query, tab]);
+
   const sections = SECTIONS.filter((section) => isSettingsTab(section.id));
+  const matches = searchSettings(
+    query,
+    sections.map(({ id }) => id),
+  );
+  // Match the conditional sections in AI, Sources and Updates before offering a jump.
+  const settings = useSettings().data;
+  const accounts = useAccounts(
+    matches.some(({ target }) => target === "calendars" || target === "list-sync"),
+  ).data;
+  const usage = useUsageCheckInStatus(matches.some(({ target }) => target === "usage")).data;
+  const results = matches.filter(({ tab, target }) => {
+    if (!settings && (tab === "ai" || tab === "general" || target === "usage")) return false;
+    if (target === "usage") return usage?.available;
+    if (target === "calendars") return accounts?.google.connected;
+    if (target === "list-sync")
+      return accounts?.google.connected && accounts.reminders === "full-access";
+    if (target === "language" || (target === "provider" && isAppStoreBuild))
+      return settings && (settings.ai.enabled || !settings.ai.providerChosen);
+    return true;
+  });
+  function openResult(result: (typeof results)[number]) {
+    setTab(result.tab);
+    pendingDestination.current = result;
+    setQuery("");
+  }
   return (
     <TabsRoot
       value={tab}
@@ -100,7 +155,68 @@ export function SettingsView() {
       }}
       className="flex h-full"
     >
-      <div className="flex w-[11.5rem] shrink-0 flex-col border-r border-separator/60 bg-background-secondary px-2 pt-3">
+      <div className="flex w-[11.5rem] shrink-0 flex-col overflow-y-auto border-r border-separator/60 bg-background-secondary px-2 pt-3">
+        <div
+          role="search"
+          aria-label="Settings search"
+          className="mb-3 px-1"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && query && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              setQuery("");
+              searchInput.current?.focus();
+            }
+          }}
+        >
+          <div className="relative">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 text-secondary"
+            />
+            <Input
+              ref={searchInput}
+              type="search"
+              aria-label="Search settings"
+              placeholder="Search settings"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === "Enter" && results[0]) {
+                  event.preventDefault();
+                  openResult(results[0]);
+                }
+              }}
+              className="h-8 pl-8"
+            />
+          </div>
+          {query.trim() ? (
+            <div className="mt-1">
+              <p
+                role="status"
+                className={results.length ? "sr-only" : "px-2 py-2 text-small text-secondary"}
+              >
+                {results.length ? `${results.length} settings found` : "No settings found"}
+              </p>
+              <ul aria-label="Matching settings" className="flex flex-col gap-0.5">
+                {results.map((result) => (
+                  <li key={result.title}>
+                    <button
+                      type="button"
+                      onClick={() => openResult(result)}
+                      className="w-full rounded-md px-2 py-1 text-left text-small text-primary hover:bg-list-hover focus-visible:outline focus-visible:outline-2"
+                    >
+                      <span className="block">{result.title}</span>
+                      <span className="block text-secondary">
+                        {sections.find(({ id }) => id === result.tab)?.title}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
         <Tabs
           variant="transparent"
           aria-label="Settings sections"
@@ -125,7 +241,12 @@ export function SettingsView() {
           <Toolbar inset="none">
             <ToolbarRow className="mx-auto w-full max-w-[40rem] px-8">
               <ToolbarContent>
-                <ToolbarTitle as="h1" className="text-[17px] font-semibold">
+                <ToolbarTitle
+                  as="h1"
+                  id="settings-section-title"
+                  tabIndex={-1}
+                  className="text-[17px] font-semibold"
+                >
                   {sections.find((section) => section.id === tab)?.title}
                 </ToolbarTitle>
               </ToolbarContent>

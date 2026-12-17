@@ -25,7 +25,7 @@ export function MailSettings() {
   if (!settings) return null;
   const mail = settings.mail;
   return (
-    <FieldSet title="Mail">
+    <FieldSet title="Mail" id="settings-search-mail" tabIndex={-1}>
       <Field
         label="Triage new mail"
         description="Sort new mail into needs reply, FYI and ignorable as it arrives, with a one-line summary. Uses the AI provider in Settings → AI."

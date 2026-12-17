@@ -25,6 +25,8 @@ function CalendarsSettings() {
   return (
     <FieldSet
       title="Google Calendars"
+      id="settings-search-calendars"
+      tabIndex={-1}
       description="Choose which of your calendars appear on the dashboard."
     >
       {calendars.isPending || !settings ? (
@@ -185,6 +187,8 @@ function ListSyncSettings() {
   return (
     <FieldSet
       title="Sync Reminders and Google Tasks"
+      id="settings-search-list-sync"
+      tabIndex={-1}
       description="Keep one Reminders list and one Google Tasks list the same. New items copy across, and finishing, renaming or redating an item changes it on both sides. Deleting an item never deletes its copy. Recurring reminders stay in Reminders."
     >
       {!config ? (
@@ -266,6 +270,8 @@ export function SourcesTab() {
     <>
       <FieldSet
         title="DayBoard Sources"
+        id="settings-search-sources"
+        tabIndex={-1}
         description="Choose what appears on your dashboard and the color that marks it everywhere."
       >
         {settings ? (

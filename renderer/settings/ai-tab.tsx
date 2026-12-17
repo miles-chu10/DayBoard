@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Button,
   Callout,
@@ -35,14 +35,16 @@ import {
   savedModelEffort,
 } from "../lib/model-choices";
 import { errorMessage, invoke } from "../lib/ipc";
-import { useClaudeModels } from "../lib/ai-models";
+import { codexModelsKey, useClaudeModels, useCodexModels } from "../lib/ai-models";
 import { AIConsentDialog } from "../components/ai-consent-dialog";
 import { ProviderMark } from "../components/provider-logo";
+import { providerReady } from "../lib/onboarding";
 import { CliAccountControls, useProviderStatus } from "../components/cli-account";
 import {
   API_KEY_PROVIDERS,
   PROVIDER_DETAIL,
   PROVIDER_LABEL,
+  providerSetupLabel,
   SUBSCRIPTION_PROVIDERS,
   isApiKeyProvider,
   useSettingsEditor,
@@ -134,6 +136,10 @@ function aiSharingDisclosure(provider: AIProvider): string {
 /** Shown before AI is turned on: Google's user data policy requires consent before Google data reaches an AI provider. */
 function EnableAIField({ ai, edit }: { ai: AppSettings["ai"]; edit: SettingsEdit }) {
   const [confirming, setConfirming] = useState(false);
+  const requiresCodex = !isAppStoreBuild && ai.providerChosen && ai.provider === "codex";
+  const codexStatus = useProviderStatus(requiresCodex ? "codex" : undefined);
+  const ready =
+    !requiresCodex || (!codexStatus.isFetching && providerReady("codex", codexStatus.data));
   const setEnabled = (enabled: boolean) =>
     edit((draft) => {
       draft.ai.enabled = enabled;
@@ -145,14 +151,16 @@ function EnableAIField({ ai, edit }: { ai: AppSettings["ai"]; edit: SettingsEdit
       description={
         !ai.providerChosen
           ? "Choose a provider below before enabling AI."
-          : isAppStoreBuild
-            ? aiSharingDisclosure(ai.provider)
-            : "Turn off to hide every AI feature in the dashboard."
+          : !ai.enabled && !ready
+            ? "Finish setting up ChatGPT via Codex below before enabling AI."
+            : isAppStoreBuild
+              ? aiSharingDisclosure(ai.provider)
+              : "Turn off to hide every AI feature in the dashboard."
       }
     >
       <Switch
         checked={ai.enabled}
-        disabled={!ai.providerChosen}
+        disabled={!ai.providerChosen || (!ai.enabled && !ready)}
         onCheckedChange={(checked) => (checked ? setConfirming(true) : setEnabled(false))}
         aria-label="Enable AI"
       />
@@ -160,7 +168,9 @@ function EnableAIField({ ai, edit }: { ai: AppSettings["ai"]; edit: SettingsEdit
         open={confirming}
         onOpenChange={setConfirming}
         provider={ai.provider}
-        onConfirm={() => setEnabled(true)}
+        onConfirm={() => {
+          if (ready) setEnabled(true);
+        }}
       />
     </Field>
   );
@@ -236,18 +246,16 @@ function ClaudeOptions({ settings, edit }: { settings: AppSettings; edit: Settin
 
 function CodexOptions({ settings, edit }: { settings: AppSettings; edit: SettingsEdit }) {
   const { ai } = settings;
+  const status = useProviderStatus("codex");
   const queryClient = useQueryClient();
-  const catalog = useQuery({
-    queryKey: ["codex-models"],
-    queryFn: () => invoke<CodexModelInfo[]>("ai:codexModels", {}),
-    staleTime: 10 * 60_000,
-  });
+  const catalog = useCodexModels(providerReady("codex", status.data));
   const refresh = useMutation({
     mutationFn: () => invoke<CodexModelInfo[]>("ai:codexModels", { refresh: true }),
-    onSuccess: (models) => queryClient.setQueryData(["codex-models"], models),
+    onSuccess: (models) => queryClient.setQueryData(codexModelsKey, models),
     onError: (error) => toast.error(errorMessage(error)),
   });
 
+  if (!providerReady("codex", status.data)) return null;
   if (catalog.isPending) {
     return (
       <Field label="Model">
@@ -382,14 +390,34 @@ function OtherEffort({
   );
 }
 
+function CodexSetupField({ defaultProvider }: { defaultProvider: AIProvider }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <FieldSet title="ChatGPT via Codex" id="settings-search-provider" tabIndex={-1}>
+      {open || defaultProvider === "codex" ? (
+        <Field description={<SubscriptionDetail provider="codex" />}>
+          <CliAccountControls provider="codex" />
+        </Field>
+      ) : (
+        <Button size="small" onClick={() => setOpen(true)}>
+          Set up ChatGPT via Codex
+        </Button>
+      )}
+    </FieldSet>
+  );
+}
+
 export function AITab() {
   const { settings, edit } = useSettingsEditor();
+  const [changingProvider, setChangingProvider] = useState(false);
   if (!settings) return <Status variant="loading">Loading settings…</Status>;
   const { ai } = settings;
+  const showAIOptions = ai.enabled || !ai.providerChosen;
+  const showProviderPicker = showAIOptions || changingProvider;
 
   return (
     <>
-      <FieldSet title="AI Features">
+      <FieldSet title="AI Features" id="settings-search-ai-features" tabIndex={-1}>
         <EnableAIField ai={ai} edit={edit} />
       </FieldSet>
 
@@ -397,10 +425,21 @@ export function AITab() {
         <Text color="secondary">Choose an AI provider below to finish setup.</Text>
       ) : null}
 
-      {ai.enabled || !ai.providerChosen ? (
+      {!isAppStoreBuild && !showProviderPicker ? (
+        <>
+          <CodexSetupField defaultProvider={ai.provider} />
+          <Button size="small" onClick={() => setChangingProvider(true)}>
+            Change default provider
+          </Button>
+        </>
+      ) : null}
+
+      {showProviderPicker ? (
         <>
           <FieldSet
             title="Default provider"
+            id="settings-search-provider"
+            tabIndex={-1}
             description="Powers briefings, triage, and other AI features, and the Assistant unless you pick another model in its composer."
           >
             <Field orientation="vertical">
@@ -432,7 +471,7 @@ export function AITab() {
                           <span className="flex min-w-0 flex-col">
                             <span className="flex items-center gap-1.5">
                               <ProviderMark provider={provider} className="size-3.5" />
-                              <Text>{PROVIDER_LABEL[provider]}</Text>
+                              <Text>{providerSetupLabel(provider)}</Text>
                             </span>
                             {isSubscriptionProvider(provider) ? (
                               <SubscriptionDetail provider={provider} />
@@ -473,8 +512,12 @@ export function AITab() {
           </FieldSet>
 
           <ApiKeysSection />
+        </>
+      ) : null}
 
-          <FieldSet title="Language">
+      {showAIOptions ? (
+        <>
+          <FieldSet title="Language" id="settings-search-language" tabIndex={-1}>
             <Field
               label="Reply language"
               description="Briefings, summaries, suggested tasks, reply drafts, Quick Capture and the Assistant write in this language, whatever language your email is in."

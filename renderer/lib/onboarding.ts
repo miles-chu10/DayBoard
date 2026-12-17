@@ -1,4 +1,4 @@
-import type { ProviderStatus } from "../../main/shared-types";
+import type { CliProviderId, ProviderStatus } from "../../main/shared-types";
 import type { LicenseStatus } from "../../shared/license";
 
 /** The first-run welcome's steps, in order. */
@@ -40,4 +40,17 @@ export function providerIndicator(status: ProviderStatus | undefined): ProviderI
   if (status.reason === "not-logged-in") return { variant: "warning", text: "Not signed in" };
   if (status.reason === "missing") return { variant: "error", text: "Not installed" };
   return { variant: "error", text: "Unavailable" };
+}
+
+export function providerReady(
+  provider: CliProviderId | undefined,
+  status: ProviderStatus | undefined,
+) {
+  return status?.ok === true && (provider !== "codex" || status.signedIn === true);
+}
+
+export function canStartCliSignIn(provider: CliProviderId, status: ProviderStatus | undefined) {
+  if (!status) return false;
+  if (provider === "codex") return !status.ok && status.reason === "not-logged-in";
+  return status.ok ? status.signedIn !== true : status.reason !== "missing";
 }

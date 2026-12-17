@@ -12,18 +12,25 @@ function lastSent(day: string | null): string {
   return `Last sent ${date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}.`;
 }
 
-/** Shown only in builds that check in: official releases with the license service. */
-export function UsageCheckInSettings() {
-  const { settings, edit } = useSettingsEditor();
-  const status = useQuery({
+export function useUsageCheckInStatus(enabled = true) {
+  return useQuery({
+    enabled,
     queryKey: ["usage-checkin"],
     queryFn: () => invoke<UsageCheckInStatus>("usage:checkInStatus"),
   });
+}
+
+/** Shown only in builds that check in: official releases with the license service. */
+export function UsageCheckInSettings() {
+  const { settings, edit } = useSettingsEditor();
+  const status = useUsageCheckInStatus();
   if (!settings || !status.data?.available) return null;
   const enabled = settings.privacy.usageCheckIn;
   return (
     <FieldSet
       title="Usage check-in"
+      id="settings-search-usage"
+      tabIndex={-1}
       description="Once a day, DayBoard tells its license service that it's in use, so we know how many people use it. It sends a random ID made only for this, the DayBoard version, and whether you're in the AI trial or have Pro. It never sends your calendar, tasks, reminders, mail, AI chats, Google account or license key."
     >
       <Field

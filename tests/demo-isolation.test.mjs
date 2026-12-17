@@ -542,11 +542,11 @@ test("demo ai:run handler returns a fixture without provider, settings, or CLI a
         ],
         [
           "../services/ai/cli-providers.js",
-          `export const checkCliProvider = async () => { globalThis.__aiCounters.provider += 1; }; export const resolveCli = checkCliProvider; export const listGeminiModels = checkCliProvider; export const isCancelled = () => false; export const runCliCompletion = async () => { globalThis.__aiCounters.cli += 1; }; export const startCliSignIn = async () => { globalThis.__aiCounters.cli += 1; }; export const cancelCliSignIn = () => {};`,
+          `export const checkCliProvider = async () => { globalThis.__aiCounters.provider += 1; }; export const resolveCli = checkCliProvider; export const codexAvailable = checkCliProvider; export const listGeminiModels = checkCliProvider; export const isCancelled = () => false; export const runCliCompletion = async () => { globalThis.__aiCounters.cli += 1; }; export const startCliSignIn = async () => { globalThis.__aiCounters.cli += 1; }; export const cancelCliSignIn = () => {};`,
         ],
         [
           "../services/ai/codex-models.js",
-          `export const listCodexModels = async () => { globalThis.__aiCounters.models += 1; };`,
+          `export const clearCodexModels = () => {}; export const listCodexModels = async () => { globalThis.__aiCounters.models += 1; };`,
         ],
         [
           "../services/ai/model-options.js",
