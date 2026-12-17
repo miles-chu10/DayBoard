@@ -298,7 +298,7 @@ export function HomeView() {
         </header>
 
         <TrialReminder />
-        <FoundViaCard />
+        <FoundViaCard now={now} />
 
         {nothingConnected(accounts.data) ? (
           <Callout

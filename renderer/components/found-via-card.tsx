@@ -6,20 +6,21 @@ import {
   type FoundViaChoice,
   type FoundViaStatus,
 } from "@shared/found-via";
+import { utcDay } from "@shared/usage-checkin";
 
 import { Button, Input, Text, toast } from "../ui";
 import { invoke, openExternal } from "../lib/ipc";
 
 const PRIVACY_URL = "https://getdayboard.com/privacy.html#found-via";
-const queryKey = ["found-via"] as const;
 
 /**
  * Home's one-time "How did you find DayBoard?" question. Shown once, from the day after an
  * official release first runs with it. Nothing is sent unless the person presses Send, and
  * "Not now" ends it for good.
  */
-export function FoundViaCard() {
+export function FoundViaCard({ now }: { now: Date }) {
   const queryClient = useQueryClient();
+  const queryKey = ["found-via", utcDay(now)] as const;
   const status = useQuery({
     queryKey,
     queryFn: () => invoke<FoundViaStatus>("foundVia:status"),

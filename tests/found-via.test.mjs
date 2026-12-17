@@ -146,7 +146,7 @@ test("only release builds ask, the card sits on Home, and checkout offers the sa
   );
   assert.match(register, /foundVia && !isDemoMode\(\) \? foundVia : null/);
   assert.match(index, /registerFoundVia\(\);/);
-  assert.match(home, /<TrialReminder \/>\s*<FoundViaCard \/>/);
+  assert.match(home, /<TrialReminder \/>\s*<FoundViaCard now=\{now\} \/>/);
   assert.match(card, /privacy\.html#found-via/);
   assert.match(privacy, /<li id="found-via">/);
   for (const { value, label } of FOUND_VIA_CHOICES)

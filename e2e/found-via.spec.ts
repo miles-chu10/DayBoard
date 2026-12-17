@@ -2,14 +2,14 @@ import { expect, test, type ElectronApplication } from "@playwright/test";
 import { launchDemo, waitForWindowReady } from "./fixtures";
 
 // The real service is disabled in demo mode. Stand in only for its three IPC handlers.
-function recordAnswers(app: ElectronApplication) {
-  return app.evaluateHandle(({ ipcMain }) => {
-    const state = { dismissed: false, answers: [] as unknown[], statusReads: 0 };
+function recordAnswers(app: ElectronApplication, eligible = true) {
+  return app.evaluateHandle(({ ipcMain }, eligible) => {
+    const state = { eligible, dismissed: false, answers: [] as unknown[], statusReads: 0 };
     for (const channel of ["foundVia:status", "foundVia:submit", "foundVia:dismiss"])
       ipcMain.removeHandler(channel);
     ipcMain.handle("foundVia:status", () => {
       state.statusReads++;
-      return { show: !state.dismissed && state.answers.length === 0 };
+      return { show: state.eligible && !state.dismissed && state.answers.length === 0 };
     });
     ipcMain.handle("foundVia:submit", (_event, answer: unknown) => {
       state.answers.push(answer);
@@ -19,8 +19,29 @@ function recordAnswers(app: ElectronApplication) {
       state.dismissed = true;
     });
     return state;
-  });
+  }, eligible);
 }
+
+test("Home rechecks eligibility across UTC midnight without a restart", async () => {
+  const { app, page, close } = await launchDemo();
+  try {
+    const state = await recordAnswers(app, false);
+    await page.clock.install({ time: new Date("2026-12-16T23:50:00Z") });
+    await page.reload();
+    await waitForWindowReady(page);
+    await expect.poll(async () => (await state.jsonValue()).statusReads).toBeGreaterThan(0);
+    const card = page.getByTestId("found-via-card");
+    await expect(card).toBeHidden();
+    await state.evaluate((record) => {
+      record.eligible = true;
+    });
+    await page.clock.fastForward(11 * 60_000);
+    await expect(card).toBeVisible();
+    expect((await state.jsonValue()).answers).toEqual([]);
+  } finally {
+    await close();
+  }
+});
 
 test("Home keeps Enter in the detail field local and lets you skip without sending", async () => {
   const { app, page, close } = await launchDemo();
