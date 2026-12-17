@@ -473,7 +473,8 @@
           <h1>Privacy, <em>plainly.</em></h1>
           <p>
             DayBoard keeps your calendar, tasks, reminders and mail between your Mac and the
-            services you connect. This page explains what goes where. Last updated December 6, 2026.
+            services you connect. This page explains what goes where. Last updated December 16,
+            2026.
           </p>
         </div>
       </header>
@@ -486,7 +487,9 @@
               <strong>No ads or analytics services.</strong> The app has no advertising and no
               third-party analytics, and DayBoard has no server that receives your calendar, tasks,
               reminders or mail. Its only usage count is the anonymous
-              <a href="#checkin">daily check-in</a>, which you can turn off.
+              <a href="#checkin">daily check-in</a>, which you can turn off. It also asks once
+              <a href="#found-via">how you found DayBoard</a>, and sends an answer only if you give
+              one.
             </li>
             <li>
               <strong>On your Mac:</strong> settings, linked items and Assistant history are stored
@@ -589,6 +592,18 @@
               store your IP address; to limit abuse it briefly keeps a keyed hash of it, not the
               address itself. Turn it off in Settings &gt; Updates. Deleting DayBoard's data makes a
               new ID. Only official releases with licensing send check-ins.
+            </li>
+            <li id="found-via">
+              <strong>"How did you find DayBoard?" (only if you answer):</strong> newer versions ask
+              this once on Home, a day or more after you start using DayBoard. Nothing is sent
+              unless you pick an answer and press Send. "Not now" ends the question for good. An
+              answer sends your choice (such as search, YouTube or a friend), anything you typed in
+              the optional "Which one?" box, the DayBoard version, and the license state: in the AI
+              trial, trial ended, Pro, or a license problem. The service stores those with the date
+              and deletes them after about 13 months. It is not linked to the daily check-in ID, a
+              license key, an email address or anything else about you, and the service doesn't
+              store your IP address; to limit abuse it briefly keeps a keyed hash of it, not the
+              address itself. Please don't type personal details in the box.
             </li>
           </ul>
 
@@ -707,8 +722,9 @@
             <li>
               <strong>How you found DayBoard:</strong> the Stripe checkout page asks one optional
               question, "How did you find DayBoard?", with a short list of answers such as search,
-              YouTube or a friend. Stripe keeps your answer with your purchase in our Stripe
-              account, and we only count the answers. You can skip it.
+              YouTube or a friend, and an optional short text box, "Which one?", for the video,
+              search term or post. Stripe keeps your answers with your purchase in our Stripe
+              account. We use them only to learn where buyers come from. You can skip both.
             </li>
             <li>
               <strong>What DayBoard keeps:</strong> DayBoard's license service stores an order

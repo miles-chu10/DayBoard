@@ -209,11 +209,21 @@ export function summarizeMoney(sessions, refunds) {
       s.custom_fields?.find((f) => f.key === "foundvia")?.dropdown?.value || "no answer";
     foundVia.set(answer, (foundVia.get(answer) ?? 0) + 1);
   }
+  // What buyers typed in the optional "Which one?" box, newest first, with the dropdown answer.
+  const foundViaDetails = paid
+    .map((s) => ({
+      day: s.created ? new Date(s.created * 1000).toISOString().slice(0, 10) : "",
+      answer: s.custom_fields?.find((f) => f.key === "foundvia")?.dropdown?.value || "no answer",
+      detail: s.custom_fields?.find((f) => f.key === "foundviadetail")?.text?.value?.trim() || "",
+    }))
+    .filter((r) => r.detail)
+    .sort((a, b) => b.day.localeCompare(a.day));
   return {
     by_source: [...bySource.values()].sort((a, b) => b.paid - a.paid || b.checkouts - a.checkouts),
     found_via: [...foundVia]
       .map(([answer, paid]) => ({ answer, paid }))
       .sort((a, b) => b.paid - a.paid || a.answer.localeCompare(b.answer)),
+    found_via_details: foundViaDetails,
     checkouts_started: sessions.length,
     paid_sales: paid.length,
     gross_usd: round2(gross),
@@ -392,6 +402,15 @@ export function toMarkdown(k) {
         `| Found DayBoard via | Paid |`,
         `|---|---:|`,
         ...m.found_via.map((r) => `| ${r.answer} | ${r.paid} |`),
+      );
+    if (m.found_via_details.length)
+      out.push(
+        ``,
+        `| Paid on | Via | Which one |`,
+        `|---|---|---|`,
+        ...m.found_via_details.map(
+          (r) => `| ${r.day} | ${r.answer} | ${r.detail.replace(/[|\n\r]+/g, " ")} |`,
+        ),
       );
     if (m.truncated)
       out.push(`- Only the most recent ${STRIPE_PAGE_LIMIT * 100} records were read.`);

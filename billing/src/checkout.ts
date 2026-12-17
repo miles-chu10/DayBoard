@@ -43,6 +43,14 @@ export const FOUND_VIA_FIELD: Stripe.Checkout.SessionCreateParams.CustomField = 
     ],
   },
 };
+// An optional follow-up, so "YouTube" or "search" can say which video, search term or post.
+export const FOUND_VIA_DETAIL_FIELD: Stripe.Checkout.SessionCreateParams.CustomField = {
+  key: "foundviadetail",
+  label: { type: "custom", custom: "Which one? (video, search term or post)" },
+  type: "text",
+  optional: true,
+  text: { maximum_length: 200 },
+};
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const capabilityAge = ORDER_ACCESS_DAYS * 86400;
 function cookieName(orderId: string): string {
@@ -194,7 +202,7 @@ export async function checkout(
             cancel_url: source ? `${cfg.origin}/buy?from=${source}` : `${cfg.origin}/buy`,
             integration_identifier: "dayboard_ynevvaow",
             metadata: source ? { order_id: orderId, source } : { order_id: orderId },
-            custom_fields: [FOUND_VIA_FIELD],
+            custom_fields: [FOUND_VIA_FIELD, FOUND_VIA_DETAIL_FIELD],
             // Stripe is merchant of record: it calculates and remits sales tax/VAT/GST.
             managed_payments: { enabled: true },
           },
