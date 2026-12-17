@@ -1,9 +1,14 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Button, Field, FieldSet, Status, Text, toast } from "@renderer/ui";
 import type { AppSettings } from "@main/shared-types";
-import type { ChatGPTState } from "../../shared/chatgpt";
+import {
+  ChatGPTManageUsage,
+  ChatGPTPlanWelcome,
+  ChatGPTUsageLimit,
+} from "../components/chatgpt-plan";
 import { ProviderMark } from "../components/provider-logo";
-import { chatgptStateKey, useChatGPTModels, useChatGPTState } from "../lib/chatgpt";
+import { useChatGPTAccountChange, useChatGPTModels, useChatGPTState } from "../lib/chatgpt";
+import { isChatGPTUsageLimit, usesChatGPTPlan } from "../lib/chatgpt-usage";
 import { errorMessage, invoke } from "../lib/ipc";
 import { SettingSelect } from "./setting-select";
 
@@ -16,29 +21,21 @@ export function ChatGPTAccountSettings({
   settings: AppSettings;
   edit: (recipe: (draft: AppSettings) => void) => void;
 }) {
-  const client = useQueryClient();
   const stateQuery = useChatGPTState();
   const state = stateQuery.data;
   const models = useChatGPTModels();
-  const change = useMutation({
-    mutationFn: ({ channel, payload }: { channel: string; payload?: unknown }) =>
-      invoke<ChatGPTState>(channel, payload),
-    onSuccess: (next) => {
-      client.setQueryData(chatgptStateKey, next);
-      void client.resetQueries({ queryKey: ["chatgpt-models"] });
-      void client.invalidateQueries({ queryKey: ["ai-availability"] });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  });
+  const change = useChatGPTAccountChange();
   const test = useMutation({
-    mutationFn: () => invoke("chatgpt:test"),
+    mutationFn: (_sessionRevision: number | undefined) => invoke("chatgpt:test"),
     onSuccess: () => toast.success("ChatGPT completed a test response using your plan"),
-    onError: (error) => toast.error(errorMessage(error)),
+    onError: (error) => {
+      if (!isChatGPTUsageLimit("chatgpt", errorMessage(error))) toast.error(errorMessage(error));
+    },
   });
-  const manage = useMutation({
-    mutationFn: () => invoke("chatgpt:manageUsage"),
-    onError: (error) => toast.error(errorMessage(error)),
-  });
+  const usageLimit =
+    test.isError &&
+    test.variables === state?.sessionRevision &&
+    isChatGPTUsageLimit("chatgpt", errorMessage(test.error));
   const connecting = state?.status === "connecting";
   const connected = state?.status === "connected";
   const busy = change.isPending || test.isPending;
@@ -55,9 +52,10 @@ export function ChatGPTAccountSettings({
 
   return (
     <FieldSet
-      title="ChatGPT"
-      description="Connect your ChatGPT account and choose whether DayBoard can use your plan."
+      title="Use your ChatGPT plan"
+      description="Use your ChatGPT plan or credits for eligible AI requests. DayBoard Pro is separate."
     >
+      <ChatGPTPlanWelcome state={state} />
       <Field orientation="vertical" label="ChatGPT account" error={message}>
         <div className="flex flex-wrap items-center gap-2" aria-live="polite">
           <Status
@@ -71,14 +69,20 @@ export function ChatGPTAccountSettings({
                 ? "Signing in…"
                 : connected
                   ? "Connected"
-                  : "Not signed in"}
+                  : state?.status === "reauth-required"
+                    ? "ChatGPT sign-in required"
+                    : "ChatGPT account disconnected"}
           </Status>
           {active?.email ? (
             <Text variant="small" className="break-all">
               {active.email}
             </Text>
           ) : null}
-          {connected && state.sharing ? (
+          {usesChatGPTPlan(
+            settings.ai.provider,
+            settings.ai.enabled && settings.ai.providerChosen,
+            state,
+          ) ? (
             <Text variant="small" color="secondary">
               Using ChatGPT plan
             </Text>
@@ -120,20 +124,21 @@ export function ChatGPTAccountSettings({
                   Add account
                 </Button>
               ) : null}
-              {connected ? (
+              {state?.canDisconnect ? (
                 <Button
                   size="small"
                   disabled={busy}
-                  onClick={() => change.mutate({ channel: "chatgpt:disconnect" })}
+                  onClick={() => {
+                    test.reset();
+                    change.mutate({ channel: "chatgpt:disconnect" });
+                  }}
                 >
                   Sign out
                 </Button>
               ) : null}
             </>
           )}
-          <Button size="small" disabled={manage.isPending} onClick={() => manage.mutate()}>
-            Manage usage
-          </Button>
+          {connected ? <ChatGPTManageUsage /> : null}
         </div>
         {connected && !state.sharing ? (
           <Text variant="small" color="secondary">
@@ -162,6 +167,7 @@ export function ChatGPTAccountSettings({
               })),
             ]}
             onChange={(id) => {
+              test.reset();
               const profile = state.profiles.find((entry) => entry.id === id);
               change.mutate(
                 profile?.pending
@@ -200,9 +206,14 @@ export function ChatGPTAccountSettings({
             label="Test connection"
             description="Sends a small test request using your ChatGPT plan."
           >
-            <Button size="small" disabled={busy || connecting} onClick={() => test.mutate()}>
+            <Button
+              size="small"
+              disabled={busy || connecting}
+              onClick={() => test.mutate(state.sessionRevision)}
+            >
               {test.isPending ? "Testing…" : "Test ChatGPT"}
             </Button>
+            {usageLimit ? <ChatGPTUsageLimit /> : null}
           </Field>
         </>
       ) : null}

@@ -193,6 +193,59 @@ test("model resolution rejects a stale selection and defaults only an empty sele
   assert.ok(fixture.requests.every((request) => request.method === "GET"));
 });
 
+test("a completion uses one catalog for model metadata and inference", async () => {
+  fixture.responses.push(stream([completed()]));
+  const result = await runChatGPTCompletion(
+    options({
+      model: "",
+      prepare: async (validatedModel) => {
+        assert.deepEqual(validatedModel, model);
+        return { ...options(), system: `Model: ${validatedModel.name}` };
+      },
+    }),
+  );
+  assert.equal(result.text, "Done");
+  assert.deepEqual(result.model, model);
+  assert.deepEqual(
+    fixture.requests.map(({ method }) => method),
+    ["GET", "POST"],
+  );
+  assert.equal(fixture.requests.at(-1).body.model, model.id);
+  assert.equal(fixture.requests.at(-1).body.instructions, `Model: ${model.name}`);
+  assert.equal(fixture.access, 1);
+});
+
+test("an account switch during model-dependent setup cancels before inference", async () => {
+  await assert.rejects(
+    runChatGPTCompletion(
+      options({
+        model: model.id,
+        prepare: async () => {
+          fixture.account.abort();
+          return options();
+        },
+      }),
+    ),
+    { name: "AbortError" },
+  );
+  assert.deepEqual(
+    fixture.requests.map(({ method }) => method),
+    ["GET"],
+  );
+  assert.equal(fixture.opened, 0);
+  fixture.account = new globalThis.AbortController();
+  fixture.token = "synthetic-second-account";
+  fixture.catalog = [];
+  await assert.rejects(
+    runChatGPTCompletion(options({ model: model.id })),
+    /unavailable for this account/,
+  );
+  assert.deepEqual(
+    fixture.requests.map(({ method }) => method),
+    ["GET", "GET"],
+  );
+});
+
 test("request contract uses only the explicit ChatGPT bearer and supported Responses fields", async () => {
   fixture.responses.push(stream([delta("Hello"), completed([message("Hello")])]));
   const deltas = [];

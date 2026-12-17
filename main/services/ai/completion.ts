@@ -12,7 +12,7 @@ import { getSettings } from "../settings-store.js";
 import { isApiProvider } from "./api-keys.js";
 import { apiLanguageModel, resolveApiModel } from "./api-providers.js";
 import { captureChatGPTSession } from "./chatgpt-auth.js";
-import { resolveChatGPTModel, runChatGPTCompletion } from "./chatgpt-provider.js";
+import { runChatGPTCompletion } from "./chatgpt-provider.js";
 import { isCancelled, runCliCompletion } from "./cli-providers.js";
 import {
   effortProviderOptions,
@@ -77,6 +77,7 @@ export async function runCompletion({
   prompt,
   expectedProvider,
   signal,
+  chatgptSignal = captureChatGPTSession(signal),
   onChunk,
   mcpServers = [],
 }: {
@@ -84,12 +85,11 @@ export async function runCompletion({
   prompt: string;
   expectedProvider?: string;
   signal: AbortSignal;
+  chatgptSignal?: AbortSignal;
   onChunk?: (chunk: AIStreamChunk) => void;
   /** The user's own MCP servers this run may call. Empty for a plain one-shot answer. */
   mcpServers?: McpServerConfig[];
 }): Promise<{ text: string; usage?: RequestUsage }> {
-  // Taken before the first await, so a ChatGPT account switch during setup cancels this run.
-  const chatgptSignal = captureChatGPTSession(signal);
   const settings = await getSettings();
   if (!settings.ai.enabled || !settings.ai.providerChosen)
     throw new Error("Choose and enable an AI provider in Settings → AI first.");
@@ -102,9 +102,8 @@ export async function runCompletion({
   let session: McpSession | null = null;
   try {
     if (provider === "chatgpt") {
-      const model = await resolveChatGPTModel(settings.ai.chatgptModel, chatgptSignal);
-      const result = await runChatGPTCompletion({
-        model,
+      const { text, usage, model } = await runChatGPTCompletion({
+        model: settings.ai.chatgptModel,
         system,
         messages: [{ role: "user", content: prompt }],
         mcpServers: [],
@@ -113,14 +112,14 @@ export async function runCompletion({
       });
       onChunk?.({
         type: "usage",
-        ...result.usage,
-        inputTokens: result.usage.inputTokens ?? 0,
-        outputTokens: result.usage.outputTokens ?? 0,
-        usage: result.usage,
+        ...usage,
+        inputTokens: usage.inputTokens ?? 0,
+        outputTokens: usage.outputTokens ?? 0,
+        usage,
         contextWindow: model.contextWindow,
       });
-      emitRequestUsage(result.usage);
-      return result;
+      emitRequestUsage(usage);
+      return { text, usage };
     }
     session = configured.length ? await openMcpSession(configured) : null;
     const handles = readOnlyTools(session);

@@ -140,10 +140,9 @@ export function registerBridgeIpc(): void {
       )
         throw new Error("Invalid stream request");
       assertChannelAllowed(trusted, request.channel);
-      return await runAppOperation(async () => {
-        if (requiresLicenseAccess(request.channel)) await licenseAccess();
-        return registry.start(request, event.sender.id, (chunk) => emit({ id, chunk }));
-      });
+      return await runAppOperation(() =>
+        registry.start(request, event.sender.id, (chunk) => emit({ id, chunk })),
+      );
     } finally {
       // The invoke reply can reach the renderer before chunks sent ahead of it, so the preload
       // settles the stream on this marker, which follows the last chunk on the same channel.
@@ -180,25 +179,46 @@ export function registerBridgeIpc(): void {
   });
 }
 
+type InvokeListener = Parameters<typeof electronIpcMain.handle>[1];
+
+function registerInvoke(channel: string, prepare: () => InvokeListener): void {
+  electronIpcMain.handle(channel, async (event, ...args) => {
+    assertChannelAllowed(assertTrustedSender(event), channel);
+    const operation = async () => {
+      const listener = prepare();
+      if (requiresLicenseAccess(channel)) await licenseAccess();
+      return listener(event, ...args);
+    };
+    // Updater control/status must remain callable while the app is frozen for installation.
+    return channel.startsWith("updates:") || channel === "window:closeSettings"
+      ? operation()
+      : runAppOperation(operation);
+  });
+}
+
 export const ipcMain = {
-  handle(channel: string, listener: Parameters<typeof electronIpcMain.handle>[1]): void {
-    electronIpcMain.handle(channel, async (event, ...args) => {
-      assertChannelAllowed(assertTrustedSender(event), channel);
-      const operation = async () => {
-        if (requiresLicenseAccess(channel)) await licenseAccess();
-        return listener(event, ...args);
-      };
-      // Updater control/status must remain callable while the app is frozen for installation.
-      return channel.startsWith("updates:") || channel === "window:closeSettings"
-        ? operation()
-        : runAppOperation(operation);
-    });
+  handle(channel: string, listener: InvokeListener): void {
+    registerInvoke(channel, () => listener);
+  },
+  handleWithSession(
+    channel: string,
+    captureSession: (signal: AbortSignal) => AbortSignal,
+    listener: (session: AbortSignal, event: IpcMainInvokeEvent, ...args: unknown[]) => unknown,
+  ): void {
+    registerInvoke(channel, () =>
+      listener.bind(null, captureSession(new AbortController().signal)),
+    );
   },
   handleStream<TPayload = unknown, TChunk = unknown, TResult = unknown>(
     channel: string,
     handler: StreamHandler<TPayload, TChunk, TResult>,
+    captureSession?: (signal: AbortSignal) => AbortSignal,
   ): void {
-    registry.registerHandler(channel, handler);
+    registry.registerHandler<TPayload, TChunk, TResult>(channel, async (payload, send, context) => {
+      const providerSignal = captureSession?.(context.signal);
+      if (requiresLicenseAccess(channel)) await licenseAccess();
+      return handler(payload, send, { ...context, providerSignal });
+    });
   },
   broadcast(channel: string, params: unknown): void {
     for (const window of BrowserWindow.getAllWindows()) {

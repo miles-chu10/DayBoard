@@ -28,6 +28,10 @@ import type {
 import { isGoogleCalendarEvent } from "@shared/ai-google-data";
 import type { AssistantHistory, AssistantMention } from "../../shared/assistant-history";
 
+import { ChatGPTUsageLimit } from "../components/chatgpt-plan";
+import { chatGPTPreviewAvailable, chatgptStateKey } from "../lib/chatgpt";
+import type { ChatGPTState } from "@shared/chatgpt";
+import { isChatGPTUsageLimit } from "../lib/chatgpt-usage";
 import { AssistantComposer, type ContextUsage } from "../components/assistant-composer";
 import { LicenseGate } from "../components/license-gate";
 import { displayName } from "../components/app-sidebar";
@@ -177,6 +181,8 @@ function AssistantMessageView({
   const { body } = splitActions(message.content);
   const needsSettings = message.blocked === "not-configured";
   const author = message.provider ?? provider;
+  const usageLimit =
+    chatGPTPreviewAvailable() && isChatGPTUsageLimit(message.provider ?? "", message.error);
 
   return (
     <AIChat.Message.Root from="assistant">
@@ -234,7 +240,9 @@ function AssistantMessageView({
             ))}
           </ListCard>
         ) : null}
-        {message.error ? (
+        {usageLimit ? (
+          <ChatGPTUsageLimit />
+        ) : message.error ? (
           <Callout
             color="orange"
             actions={
@@ -506,6 +514,18 @@ function AssistantSession({
   async function send(text: string) {
     const content = text.trim();
     if (!content || cancelRef.current || history.switching || !enabled) return;
+    // A second window can switch accounts while history or an attachment is loading.
+    const account =
+      provider === "chatgpt" ? queryClient.getQueryData<ChatGPTState>(chatgptStateKey) : undefined;
+    if (
+      provider === "chatgpt" &&
+      (account?.status !== "connected" || !account.sharing || account.sessionRevision === undefined)
+    ) {
+      // Keep a Today or command-menu handoff editable until the user verifies the account.
+      setInput((current) => current || text);
+      toast.error("Check your ChatGPT account in Settings → AI before sending.");
+      return;
+    }
 
     // Filter for this provider first, so an ineligible draft chip can't send even its title.
     const resolved = resolveMentions(draftMentions, candidates);
@@ -599,6 +619,7 @@ function AssistantSession({
         "ai:assistant",
         {
           expectedProvider: provider,
+          ...(account ? { expectedChatGPTSession: account.sessionRevision } : {}),
           messages: requestMessages,
           system,
           snapshot,

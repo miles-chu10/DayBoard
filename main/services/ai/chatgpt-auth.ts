@@ -7,7 +7,7 @@ import { createRemoteJWKSet, customFetch, jwtVerify } from "jose";
 import { app, safeStorage, shell } from "../../platform/index.js";
 import { isDemoMode } from "../demo-data.js";
 import { createSerialQueue, readFileIfExists, writeFileAtomic } from "../file-store.js";
-import type { ChatGPTState } from "../../../shared/chatgpt.js";
+import { chatGPTPreviewBuild, type ChatGPTState } from "../../../shared/chatgpt.js";
 
 // Independently implemented from the public Sign in with ChatGPT protocol.
 const ISSUER = "https://auth.openai.com";
@@ -111,7 +111,7 @@ const defaults: Dependencies = {
   openExternal: (url) => shell.openExternal(url),
   fetch: (...args) => fetch(...args),
   now: () => Date.now(),
-  disabled: isDemoMode,
+  disabled: () => !chatGPTPreviewBuild || isDemoMode(),
   attemptTimeoutMs: 10 * 60_000,
   requestTimeoutMs: 20_000,
   revocationBackoffMs: 300,
@@ -198,6 +198,7 @@ export function createChatGPTAuth(overrides: Partial<Dependencies> = {}) {
   let controlEpoch = 0;
   let lastError: string | undefined;
   let sessionController = new AbortController();
+  let sessionRevision = 0;
   let discovery: Promise<{ revocation: string }> | undefined;
   const jwks = createRemoteJWKSet(new URL(JWKS), {
     timeoutDuration: deps.requestTimeoutMs,
@@ -214,6 +215,7 @@ export function createChatGPTAuth(overrides: Partial<Dependencies> = {}) {
     }
   }
   function stopRequests() {
+    sessionRevision++;
     sessionController.abort();
     sessionController = new AbortController();
   }
@@ -266,6 +268,7 @@ export function createChatGPTAuth(overrides: Partial<Dependencies> = {}) {
           : p?.tokens
             ? "connected"
             : "disconnected",
+      ...(p?.tokens ? { canDisconnect: true, sessionRevision } : {}),
       sharing: Boolean(!p?.reauth && !blocked(p) && !quarantined(p) && sharing(p?.tokens)),
       ...(store?.activeProfileId ? { activeProfileId: store.activeProfileId } : {}),
       profiles: (store?.profiles ?? []).map((profile) => ({
@@ -666,6 +669,7 @@ export function createChatGPTAuth(overrides: Partial<Dependencies> = {}) {
     });
   }
   async function cancelChatGPTSignIn() {
+    checkEnabled();
     controlEpoch++;
     cancelInternal();
     return queue(async () => {
@@ -685,6 +689,7 @@ export function createChatGPTAuth(overrides: Partial<Dependencies> = {}) {
       const p = s.profiles.find((entry) => entry.id === id);
       if (!p) throw new AuthError("Choose a saved ChatGPT account.");
       await save({ ...s, activeProfileId: id });
+      stopRequests();
       lastError = undefined;
       notify();
       return state();
@@ -752,7 +757,7 @@ export function createChatGPTAuth(overrides: Partial<Dependencies> = {}) {
             ...s,
             profiles: s.profiles.map((p) =>
               p.id === profile.id
-                ? { ...p, tokens: { ...replacement, verified: true }, reauth: false }
+                ? { ...p, tokens: { ...replacement, verified: true }, reauth: blocked(p) }
                 : p,
             ),
           });
@@ -830,9 +835,21 @@ export function createChatGPTAuth(overrides: Partial<Dependencies> = {}) {
     stopRequests();
     const selected = await queue(async () => {
       checkEnabled();
-      await load();
+      const s = await load();
       const p = current();
-      if (p?.tokens) blockedSessions.add(`${p.id}:${p.tokens.session}`);
+      if (p?.tokens) {
+        const key = `${p.id}:${p.tokens.session}`;
+        blockedSessions.add(key);
+        await save({
+          ...s,
+          profiles: s.profiles.map((entry) =>
+            entry.id === p.id
+              ? { ...entry, reauth: true, tokens: quarantine.get(key) ?? p.tokens }
+              : entry,
+          ),
+        });
+        notify();
+      }
       return p;
     });
     if (!selected) return getChatGPTState();
@@ -883,6 +900,7 @@ export function createChatGPTAuth(overrides: Partial<Dependencies> = {}) {
         ),
       });
       quarantine.delete(`${selected.id}:${selected.tokens?.session}`);
+      blockedSessions.delete(`${selected.id}:${selected.tokens?.session}`);
       lastError = remoteFailed
         ? "Signed out locally. Remote revocation was not confirmed; disconnect DayBoard in ChatGPT Settings."
         : undefined;

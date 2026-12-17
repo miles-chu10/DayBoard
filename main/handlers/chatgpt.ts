@@ -1,5 +1,5 @@
 import { ipcMain, shell } from "../platform/index.js";
-import type { ChatGPTState } from "../../shared/chatgpt.js";
+import { chatGPTPreviewBuild, type ChatGPTState } from "../../shared/chatgpt.js";
 import { assertNotDemo, isDemoMode } from "../services/demo-data.js";
 import { getSettings } from "../services/settings-store.js";
 import {
@@ -11,11 +11,7 @@ import {
   startChatGPTSignIn,
   subscribeChatGPT,
 } from "../services/ai/chatgpt-auth.js";
-import {
-  listChatGPTModels,
-  resolveChatGPTModel,
-  runChatGPTCompletion,
-} from "../services/ai/chatgpt-provider.js";
+import { listChatGPTModels, runChatGPTCompletion } from "../services/ai/chatgpt-provider.js";
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -29,20 +25,27 @@ function profileId(value: unknown): string {
   return value;
 }
 
+function assertChatGPTAvailable(channel: string) {
+  if (!chatGPTPreviewBuild) throw new Error("ChatGPT sign-in is unavailable in this build.");
+  assertNotDemo(channel);
+}
+
 export function registerChatGPTHandlers(): void {
   subscribeChatGPT(() => ipcMain.broadcast("chatgpt:changed", {}));
   ipcMain.handle("chatgpt:state", (): Promise<ChatGPTState> | ChatGPTState =>
-    isDemoMode()
+    !chatGPTPreviewBuild || isDemoMode()
       ? {
           status: "disconnected",
           sharing: false,
           profiles: [],
-          error: "ChatGPT sign-in is unavailable in demo mode.",
+          error: chatGPTPreviewBuild
+            ? "ChatGPT sign-in is unavailable in demo mode."
+            : "ChatGPT sign-in is unavailable in this build.",
         }
       : getChatGPTState(),
   );
   ipcMain.handle("chatgpt:signIn", (_event, payload: unknown) => {
-    assertNotDemo("chatgpt:signIn");
+    assertChatGPTAvailable("chatgpt:signIn");
     const input = object(payload);
     if (input.newAccount !== undefined && typeof input.newAccount !== "boolean")
       throw new Error("Invalid ChatGPT account choice.");
@@ -54,28 +57,30 @@ export function registerChatGPTHandlers(): void {
     });
   });
   ipcMain.handle("chatgpt:cancelSignIn", () => {
-    assertNotDemo("chatgpt:cancelSignIn");
+    assertChatGPTAvailable("chatgpt:cancelSignIn");
     return cancelChatGPTSignIn();
   });
   ipcMain.handle("chatgpt:selectProfile", (_event, payload: unknown) => {
-    assertNotDemo("chatgpt:selectProfile");
+    assertChatGPTAvailable("chatgpt:selectProfile");
     return selectChatGPTProfile(profileId(object(payload).id));
   });
   ipcMain.handle("chatgpt:disconnect", () => {
-    assertNotDemo("chatgpt:disconnect");
+    assertChatGPTAvailable("chatgpt:disconnect");
     return disconnectChatGPT();
   });
-  ipcMain.handle("chatgpt:models", () => (isDemoMode() ? [] : listChatGPTModels()));
+  ipcMain.handle("chatgpt:models", () =>
+    !chatGPTPreviewBuild || isDemoMode() ? [] : listChatGPTModels(),
+  );
   ipcMain.handle("chatgpt:manageUsage", () => {
-    assertNotDemo("chatgpt:manageUsage");
+    assertChatGPTAvailable("chatgpt:manageUsage");
     return shell.openExternal("https://chatgpt.com/settings/usage");
   });
   ipcMain.handle("chatgpt:test", async () => {
-    assertNotDemo("chatgpt:test");
+    assertChatGPTAvailable("chatgpt:test");
     const signal = captureChatGPTSession(AbortSignal.timeout(60_000));
     const settings = await getSettings();
     const result = await runChatGPTCompletion({
-      model: await resolveChatGPTModel(settings.ai.chatgptModel, signal),
+      model: settings.ai.chatgptModel,
       system: "Reply with exactly OK.",
       messages: [{ role: "user", content: "Test connection." }],
       mcpServers: [],

@@ -5,7 +5,7 @@ import { Buffer } from "node:buffer";
 import { build } from "esbuild";
 
 let sequence = 0;
-async function fixture(demo = false) {
+async function fixture(demo = false, preview = true) {
   const handlers = new Map();
   const calls = [];
   const state = { status: "disconnected", sharing: false, profiles: [] };
@@ -33,13 +33,13 @@ async function fixture(demo = false) {
     "chatgpt-auth.js": auth,
     "chatgpt-provider.js": `const f=globalThis.__chatgptHandlers;
       export const listChatGPTModels=async()=>{f.calls.push(['models']);return[{id:'fixture-model',name:'Fixture'}]};
-      export const resolveChatGPTModel=async id=>{f.calls.push(['resolve',id]);return{id,name:id}};
       export const runChatGPTCompletion=async input=>{f.calls.push(['run',input]);return f.result};`,
   };
   const result = await build({
     entryPoints: [
       fileURLToPath(new globalThis.URL("../main/handlers/chatgpt.ts", import.meta.url)),
     ],
+    define: { __DAYBOARD_CHATGPT_PREVIEW__: JSON.stringify(preview) },
     bundle: true,
     platform: "node",
     format: "esm",
@@ -149,8 +149,10 @@ test("ChatGPT manages usage at a fixed trusted destination", async () => {
 test("ChatGPT connection test uses the saved model and bounded tool-free request", async () => {
   const { handlers, calls } = await fixture();
   assert.deepEqual(await handlers.get("chatgpt:test")(), { ok: true });
-  assert.deepEqual(calls[0], ["resolve", "chosen-model"]);
-  const input = calls[1][1];
+  assert.equal(calls.length, 1);
+  const [operation, input] = calls[0];
+  assert.equal(operation, "run");
+  assert.equal(input.model, "chosen-model");
   assert.deepEqual(input.mcpServers, []);
   assert.deepEqual(input.messages, [{ role: "user", content: "Test connection." }]);
   assert.equal(input.signal.aborted, false);
@@ -161,4 +163,24 @@ test("ChatGPT connection test cannot report an empty response as success", async
   const { handlers, internal } = await fixture();
   internal.result = { text: "  ", usage: {} };
   await assert.rejects(() => handlers.get("chatgpt:test")(), /without a text response/);
+});
+
+test("disabled builds reject direct ChatGPT IPC without reaching providers, credentials or external URLs", async () => {
+  const { handlers, calls } = await fixture(false, false);
+  assert.equal((await handlers.get("chatgpt:state")()).sharing, false);
+  assert.deepEqual(await handlers.get("chatgpt:models")(), []);
+  for (const channel of [
+    "signIn",
+    "cancelSignIn",
+    "selectProfile",
+    "disconnect",
+    "manageUsage",
+    "test",
+  ]) {
+    await assert.rejects(
+      async () => handlers.get("chatgpt:" + channel)({}, { id: "fixture" }),
+      /unavailable/,
+    );
+  }
+  assert.deepEqual(calls, []);
 });

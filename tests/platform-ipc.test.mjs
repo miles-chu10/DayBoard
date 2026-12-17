@@ -451,3 +451,52 @@ test("capture:submit skips the channel license guard; its AI parse asks the same
   await assert.rejects(adapter.assertAiAccess(), /License required/);
   assert.equal(guardCalls, 1);
 });
+
+test("a stream captures its provider session before asynchronous license admission", async () => {
+  const { adapter, makeSender, invoke } = await createHarness();
+  const sender = makeSender(11);
+  adapter.registerTrustedWindow(sender, entryUrl);
+  adapter.registerBridgeIpc();
+  const guard = Promise.withResolvers();
+  adapter.setLicenseAccessGuard(() => guard.promise);
+  let account = new AbortController();
+  adapter.ipcMain.handleStream(
+    "ai:assistant",
+    async (_args, _emit, context) => {
+      assert.equal(context.providerSignal?.aborted, true);
+      assert.equal(context.signal.aborted, false);
+    },
+    (signal) => AbortSignal.any([signal, account.signal]),
+  );
+  const pending = invoke("dayboard:stream:start", sender, {
+    id: "switch",
+    channel: "ai:assistant",
+    args: {},
+  });
+  account.abort();
+  account = new AbortController();
+  guard.resolve();
+  await pending;
+});
+
+test("memory learning captures the trusted session before license admission and ignores spoofed arguments", async () => {
+  const { adapter, makeSender, invoke } = await createHarness();
+  const sender = makeSender(12);
+  adapter.registerTrustedWindow(sender, entryUrl);
+  const gate = Promise.withResolvers();
+  let account = new AbortController();
+  adapter.setLicenseAccessGuard(() => gate.promise);
+  adapter.ipcMain.handleWithSession(
+    "memory:learn",
+    () => account.signal,
+    async (session, _event, payload) => {
+      assert.equal(payload, "fixture");
+      assert.equal(session.aborted, true);
+    },
+  );
+  const pending = invoke("memory:learn", sender, "fixture", { aborted: false });
+  account.abort();
+  account = new AbortController();
+  gate.resolve();
+  await pending;
+});

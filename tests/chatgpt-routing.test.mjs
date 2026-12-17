@@ -7,7 +7,7 @@ import { build } from "esbuild";
 const root = fileURLToPath(new globalThis.URL("../", import.meta.url));
 let sequence = 0;
 
-async function fixture() {
+async function fixture({ allowInference = false } = {}) {
   let releaseAttachments;
   let reachedAttachments;
   const waiting = new Promise((resolve) => {
@@ -58,9 +58,17 @@ async function fixture() {
       return "\nSynthetic account-A attachment";
     },
     requests,
+    cliRun: () => {
+      throw new Error("CLI forbidden");
+    },
     ipc: {
       handle: (channel, fn) => handlers.set(channel, fn),
-      handleStream: (channel, fn) => streams.set(channel, fn),
+      handleStream: (channel, fn, capture) =>
+        streams.set(channel, async (payload, send, context) => {
+          const providerSignal = capture?.(context.signal);
+          await globalThis.__chatgptRouting.admission?.();
+          return fn(payload, send, { ...context, providerSignal });
+        }),
       broadcast() {},
     },
   };
@@ -73,7 +81,13 @@ async function fixture() {
           models: [{ slug: "shared-model", display_name: "Shared", visibility: "list" }],
         }),
       );
-    throw new Error("Inference must never run after the account changes");
+    if (!allowInference) throw new Error("Inference must never run after the account changes");
+    assert.equal(url, "https://api.openai.com/v1/responses");
+    assert.equal(JSON.parse(options.body).model, "shared-model");
+    return new globalThis.Response(
+      'data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"OK"}]}]}}\n\n',
+      { headers: { "content-type": "text/event-stream" } },
+    );
   };
   const stubs = {
     backend: `export const app={getPath:()=>'/nonexistent-chatgpt-fixture'};export const ipcMain=globalThis.__chatgptRouting.ipc;export const shell={openExternal:async()=>{throw Error('Browser must not open')}};export const safeStorage={decryptString:async b=>b.toString(),encryptString:async s=>Buffer.from(s)};export const logger={error(){},warn(){}};export const clipboard={};`,
@@ -83,7 +97,7 @@ async function fixture() {
     "attachments.js": `export const attachmentContext=()=>globalThis.__chatgptRouting.attachment();export const pickAttachments=async()=>[];`,
     "api-keys.js": `export const API_PROVIDERS=[];export const isApiProvider=()=>false;export const getApiKeyStatuses=async()=>({});export const clearApiKey=async()=>{};export const saveApiKey=async()=>{};`,
     "api-providers.js": `export const API_LABEL={};export const apiLanguageModel=()=>{throw Error('Fallback forbidden')};export const resolveApiModel=apiLanguageModel;export const listApiModels=apiLanguageModel;`,
-    "cli-providers.js": `export const runCliCompletion=()=>{throw Error('CLI forbidden')};export const checkCliProvider=async()=>({});export const isCancelled=()=>false;export const listGeminiModels=()=>[];export const resolveCli=async()=>null;export const cancelCliSignIn=()=>{};export const startCliSignIn=async()=>({});`,
+    "cli-providers.js": `export const runCliCompletion=input=>globalThis.__chatgptRouting.cliRun(input);export const checkCliProvider=async()=>({});export const isCancelled=()=>false;export const listGeminiModels=()=>[];export const resolveCli=async()=>null;export const cancelCliSignIn=()=>{};export const startCliSignIn=async()=>({});`,
     "codex-models.js": `export const listCodexModels=async()=>[];`,
     "provider-resolution.js": `export const resolveConfiguredProvider=async p=>p;`,
     "assistant-mcp.js": `export const resolveAssistantMcpServers=()=>[];`,
@@ -98,6 +112,7 @@ async function fixture() {
       contents: `export {runAssistant} from './main/services/ai/assistant.ts';export {selectChatGPTProfile,disposeChatGPT,captureChatGPTSession} from './main/services/ai/chatgpt-auth.ts';export {registerAIHandlers} from './main/handlers/ai.ts';export {registerChatGPTHandlers} from './main/handlers/chatgpt.ts';`,
       resolveDir: root,
     },
+    define: { __DAYBOARD_CHATGPT_PREVIEW__: "true" },
     bundle: true,
     platform: "node",
     format: "esm",
@@ -167,7 +182,33 @@ test("an Assistant account switch during attachment preparation cancels before i
   }
 });
 
-for (const route of ["ai:run", "chatgpt:test"]) {
+for (const route of ["ai:run", "ai:assistant", "chatgpt:test"]) {
+  test(`${route} fetches one catalog before inference`, async () => {
+    const f = await fixture({ allowInference: true });
+    try {
+      if (route.startsWith("ai:")) {
+        const result = await f.streams.get(route)(
+          {
+            system: "Synthetic policy",
+            prompt: "Synthetic prompt",
+            messages: [{ role: "user", content: "Synthetic prompt" }],
+          },
+          () => {},
+          { signal: new globalThis.AbortController().signal },
+        );
+        assert.equal(result.text, "OK");
+      } else {
+        assert.deepEqual(await f.handlers.get(route)(), { ok: true });
+      }
+      assert.deepEqual(f.requests, [
+        { url: "https://api.openai.com/v1/models", bearer: "Bearer synthetic-A" },
+        { url: "https://api.openai.com/v1/responses", bearer: "Bearer synthetic-A" },
+      ]);
+    } finally {
+      f.close();
+    }
+  });
+
   test(`${route} pins the account before settings and model preparation`, async () => {
     const f = await fixture();
     try {
@@ -186,14 +227,17 @@ for (const route of ["ai:run", "chatgpt:test"]) {
           return held.then(() => settings);
         },
       });
-      const pending =
-        route === "ai:run"
-          ? f.streams.get(route)(
-              { system: "Synthetic policy", prompt: "Synthetic A prompt" },
-              () => {},
-              { signal: new globalThis.AbortController().signal },
-            )
-          : f.handlers.get(route)();
+      const pending = route.startsWith("ai:")
+        ? f.streams.get(route)(
+            {
+              system: "Synthetic policy",
+              prompt: "Synthetic A prompt",
+              messages: [{ role: "user", content: "Synthetic A prompt" }],
+            },
+            () => {},
+            { signal: new globalThis.AbortController().signal },
+          )
+        : f.handlers.get(route)();
       await reached;
       await f.module.selectChatGPTProfile("B");
       release();
@@ -204,3 +248,71 @@ for (const route of ["ai:run", "chatgpt:test"]) {
     }
   });
 }
+
+for (const route of ["ai:run", "ai:assistant"]) {
+  for (const provider of ["chatgpt", "gemini"]) {
+    test(`${route} keeps ${provider} requests scoped during delayed stream admission`, async () => {
+      const f = await fixture();
+      try {
+        f.internal.settings.ai.provider = provider;
+        const held = Promise.withResolvers();
+        f.internal.admission = () => held.promise;
+        f.internal.cliRun = async ({ signal }) => {
+          assert.equal(signal.aborted, false);
+          return "Synthetic CLI answer";
+        };
+        const pending = f.streams.get(route)(
+          {
+            system: "Synthetic policy",
+            prompt: "Synthetic A prompt",
+            messages: [{ role: "user", content: "Synthetic A prompt" }],
+            attachments: provider === "chatgpt" ? ["synthetic-A"] : [],
+          },
+          () => {},
+          { signal: new globalThis.AbortController().signal },
+        );
+        await f.module.selectChatGPTProfile("B");
+        held.resolve();
+        if (provider === "chatgpt") {
+          f.releaseAttachments();
+          await assert.rejects(pending, /cancelled|changed/);
+        } else {
+          assert.equal((await pending).text, "Synthetic CLI answer");
+        }
+        assert.deepEqual(f.requests, []);
+      } finally {
+        f.close();
+      }
+    });
+  }
+}
+
+test("Assistant rejects a message prepared before an account change in another window", async () => {
+  const f = await fixture({ allowInference: true });
+  try {
+    const previous = await f.handlers.get("chatgpt:state")();
+    await f.module.selectChatGPTProfile("B");
+    f.releaseAttachments();
+    await assert.rejects(
+      f.streams.get("ai:assistant")(
+        {
+          expectedProvider: "chatgpt",
+          expectedChatGPTSession: previous.sessionRevision,
+          messages: [{ role: "user", content: "Synthetic A prompt" }],
+          system: "Synthetic policy",
+          attachments: ["synthetic-A"],
+        },
+        () => {},
+        { signal: new globalThis.AbortController().signal },
+      ),
+      /account changed/i,
+    );
+    assert.deepEqual(f.requests, []);
+    assert.notEqual(
+      (await f.handlers.get("chatgpt:state")()).sessionRevision,
+      previous.sessionRevision,
+    );
+  } finally {
+    f.close();
+  }
+});

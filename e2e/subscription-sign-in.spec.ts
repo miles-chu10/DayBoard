@@ -69,7 +69,8 @@ test("Settings › AI lists subscription accounts once, with browser sign-in", a
 
     await expect(ai.getByText("Signed in as you@example.com", { exact: false })).toBeVisible();
     await expect(ai.getByText("Signed in", { exact: true })).toBeVisible();
-    await expect(ai.getByText("Not signed in", { exact: true })).toBeVisible();
+    const subscriptions = ai.getByRole("group", { name: "Subscription accounts" });
+    await expect(subscriptions.getByText("Not signed in", { exact: true })).toBeVisible();
     await expect(ai.getByText("Not installed", { exact: true })).toBeVisible();
     await expect(ai.getByText("Grok Build CLI isn't installed.")).toBeVisible();
 

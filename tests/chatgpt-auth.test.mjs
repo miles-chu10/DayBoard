@@ -264,8 +264,10 @@ test("new registration uses loopback/PKCE, encrypted persistence and safe restar
   assert.equal(raw.includes("example.test"), false);
   assert.equal(JSON.stringify(state).includes("access-"), false);
   const host = (await f.persisted()).hostId;
+  assert.equal(state.sessionRevision, 1);
+  assert.equal("sessionRevision" in (await f.persisted()), false);
   f.restart();
-  assert.deepEqual(await f.auth.getChatGPTState(), state);
+  assert.deepEqual(await f.auth.getChatGPTState(), { ...state, sessionRevision: 0 });
   const returning = await f.begin();
   assert.equal(returning.searchParams.get("ext_agent_host_id"), host);
   assert.match(returning.searchParams.get("client_id"), /^oaiapp_/);
@@ -580,6 +582,14 @@ test("disconnect blocks requests immediately and revokes the latest in-flight ro
     f.auth.withChatGPTAccess(async () => assert.fail()),
     /Sign in/,
   );
+  f.restart();
+  const recovered = await f.auth.getChatGPTState();
+  assert.equal(recovered.sharing, false);
+  assert.equal(recovered.canDisconnect, true);
+  await assert.rejects(
+    f.auth.withChatGPTAccess(async () => assert.fail()),
+    /Sign in/,
+  );
   revoked.resolve();
   await disconnect;
   assert.equal(sentToken, "new-refresh");
@@ -831,4 +841,29 @@ test("a completed new login survives an older pending sign-out", async (t) => {
   await signout;
   assert.equal((await f.auth.getChatGPTState()).sharing, true);
   assert.equal((await f.persisted()).profiles[0].tokens.session, newSession);
+});
+
+test("a build without the preview flag refuses every direct credential operation before storage", async () => {
+  const calls = [];
+  const forbidden = () => {
+    calls.push("boundary");
+    throw Error("Forbidden boundary");
+  };
+  const auth = createChatGPTAuth({
+    path: forbidden,
+    read: forbidden,
+    fetch: forbidden,
+    openExternal: forbidden,
+  });
+  assert.equal((await auth.getChatGPTState()).sharing, false);
+  for (const operation of [
+    () => auth.startChatGPTSignIn(),
+    () => auth.cancelChatGPTSignIn(),
+    () => auth.selectChatGPTProfile("fixture"),
+    () => auth.disconnectChatGPT(),
+    () => auth.withChatGPTAccess(forbidden),
+  ]) {
+    await assert.rejects(operation, /unavailable/);
+  }
+  assert.deepEqual(calls, []);
 });

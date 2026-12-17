@@ -257,15 +257,21 @@ export async function resolveChatGPTModel(
   return chooseModel(await listChatGPTModels(signal), chosen);
 }
 
-interface CompletionOptions {
-  model: ApiModelInfo;
+interface CompletionInput {
   system: string;
   messages: AssistantMessageInput[];
   mcpServers: McpServerConfig[];
+}
+
+type CompletionOptions = {
+  model: string | ApiModelInfo;
   signal: AbortSignal;
   onDelta: (text: string) => void;
   onTool?: (event: { id: string; name?: string; status: ToolCallStatus }) => void;
-}
+} & (
+  | CompletionInput
+  | { prepare: (model: ApiModelInfo, signal: AbortSignal) => Promise<CompletionInput> }
+);
 
 async function readStream(
   response: Response,
@@ -357,15 +363,25 @@ function toolArguments(value: unknown): RecordValue {
 
 export async function runChatGPTCompletion(
   options: CompletionOptions,
-): Promise<{ text: string; usage: RequestUsage }> {
+): Promise<{ text: string; usage: RequestUsage; model: ApiModelInfo }> {
   const startedAt = Date.now();
   const signal = AbortSignal.any([options.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
   return withChatGPTAccess(async (token, accessSignal) => {
     let session: McpSession | null = null;
     try {
-      const model = chooseModel(await modelsForAccount(token, accessSignal), options.model.id);
-      if (options.mcpServers.length) {
-        const opening = openMcpSession(options.mcpServers).catch(() => {
+      const chosen = typeof options.model === "string" ? options.model : options.model.id;
+      const catalogSignal = AbortSignal.any([accessSignal, AbortSignal.timeout(20_000)]);
+      const model = chooseModel(await modelsForAccount(token, catalogSignal), chosen);
+      cancelled(accessSignal);
+      const setupStartedAt = Date.now();
+      const { system, messages, mcpServers } =
+        "prepare" in options
+          ? await interruptible(options.prepare({ ...model }, accessSignal), accessSignal)
+          : options;
+      const setupDurationMs = Date.now() - setupStartedAt;
+      cancelled(accessSignal);
+      if (mcpServers.length) {
+        const opening = openMcpSession(mcpServers).catch(() => {
           throw new Error(
             "MCP tools could not connect. Check the MCP servers in Settings → AI and try again.",
           );
@@ -400,7 +416,7 @@ export async function runChatGPTCompletion(
             },
           ]
         : undefined;
-      const input: RecordValue[] = options.messages.map((message) => ({
+      const input: RecordValue[] = messages.map((message) => ({
         role: message.role,
         content: message.content,
       }));
@@ -419,7 +435,7 @@ export async function runChatGPTCompletion(
       for (let round = 0; round < 8; round++) {
         const response = await request("/responses", token, accessSignal, {
           model: model.id,
-          instructions: options.system,
+          instructions: system,
           input,
           store: false,
           stream: true,
@@ -468,12 +484,13 @@ export async function runChatGPTCompletion(
         if (!calls.length)
           return {
             text,
+            model,
             usage: {
               ...aggregateStepUsage(steps),
               route: "chatgpt",
-              requestedModelId: options.model.id,
+              requestedModelId: model.id,
               modelId: typeof completed.model === "string" ? completed.model : null,
-              durationMs: Date.now() - startedAt,
+              durationMs: Date.now() - startedAt - setupDurationMs,
             },
           };
         if (round === 7)

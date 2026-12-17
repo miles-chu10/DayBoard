@@ -418,8 +418,7 @@ export function registerAIHandlers(): void {
         if (!context.signal.aborted) sendChunk({ type: "delta", text });
         return { text };
       }
-      // Taken before the first await, so a ChatGPT account switch during setup cancels this run.
-      const signal = captureChatGPTSession(context.signal);
+      const chatgptSignal = context.providerSignal ?? captureChatGPTSession(context.signal);
       const settings = await getSettings();
       // Meeting prep and the daily briefing may read the user's own servers (e.g. Google Drive).
       const mcpServers =
@@ -434,17 +433,31 @@ export function registerAIHandlers(): void {
           input.expectedProvider === undefined
             ? undefined
             : requireString(input, "expectedProvider", channel, 64),
-        signal,
+        signal: context.signal,
+        chatgptSignal,
         onChunk: sendChunk,
       });
     },
+    captureChatGPTSession,
   );
 
   ipcMain.handleStream<unknown, AIStreamChunk, unknown>(
     "ai:assistant",
     async (payload, sendChunk, context) => {
+      const chatgptSignal = context.providerSignal ?? captureChatGPTSession(context.signal);
       const channel = "ai:assistant";
       const input = asObject(payload, channel);
+      if (input.expectedProvider === "chatgpt") {
+        const state = await getChatGPTState();
+        if (
+          state.sessionRevision === undefined ||
+          input.expectedChatGPTSession !== state.sessionRevision ||
+          chatgptSignal.aborted
+        )
+          throw new Error(
+            "The ChatGPT account changed. Check the selected account before sending again.",
+          );
+      }
       return runAssistant(
         {
           expectedProvider:
@@ -461,8 +474,10 @@ export function registerAIHandlers(): void {
         },
         sendChunk,
         context.signal,
+        chatgptSignal,
       );
     },
+    captureChatGPTSession,
   );
 }
 

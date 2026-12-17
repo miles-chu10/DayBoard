@@ -58,9 +58,9 @@ function harness(options = {}) {
       await options.duringLicense?.(state);
       await options.assertAiAccess?.();
     },
-    complete: async () => {
+    complete: async (_system, _prompt, chatgptSignal) => {
       calls.complete += 1;
-      if (options.complete) return options.complete();
+      if (options.complete) return options.complete(chatgptSignal);
       await options.duringComplete?.(state);
       if (options.completeError) throw new Error(options.completeError);
       return output;
@@ -772,3 +772,21 @@ test("capture targets are validated at the IPC edge", () => {
   for (const bad of [{ kind: "event", listId: "a" }, { kind: "task", listId: "" }, "task", []])
     assert.throws(() => parseCaptureTarget(bad), /target needs a task or reminder list/);
 });
+
+for (const pause of ["duringScope", "duringLicense", "duringSettings"]) {
+  test(`Quick Capture carries its submitted ChatGPT session through ${pause}`, async () => {
+    const account = new AbortController();
+    const { service, calls } = harness({
+      [pause]: () => account.abort(new Error("account changed")),
+      complete: async (chatgptSignal) => {
+        assert.equal(chatgptSignal, account.signal);
+        chatgptSignal.throwIfAborted();
+        throw Error("Unexpected inference");
+      },
+    });
+    const result = await service.submit({ text: "Synthetic account A text" }, account.signal);
+    assert.equal(result.state, "failed");
+    assert.equal(result.error, "account changed");
+    assert.equal(calls.create.length, 0);
+  });
+}
