@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createTestProfile, launchDemo } from "./fixtures";
@@ -112,6 +112,22 @@ test("responsive details preserve the mounted editor and keyboard pane preferenc
   }
 });
 
+async function expectBelowCalendarControls(target: Locator) {
+  await expect
+    .poll(() =>
+      target.evaluate((element) => {
+        const viewport = element.closest("[data-radix-scroll-area-viewport]")!;
+        const bounds = viewport.getBoundingClientRect();
+        const item = element.getBoundingClientRect();
+        const controls = viewport
+          .querySelector("[data-calendar-controls]")!
+          .getBoundingClientRect();
+        return item.top >= controls.bottom - 1 && item.bottom <= bounds.bottom + 1;
+      }),
+    )
+    .toBe(true);
+}
+
 test("Calendar compact rows retain titles and restore focus after the selected-day list returns", async () => {
   const profile = await createTestProfile();
   await writeFile(
@@ -176,27 +192,28 @@ test("Calendar compact rows retain titles and restore focus after the selected-d
     await expect(demo.page.locator("[data-inspector]").getByRole("region")).toBeFocused();
     await demo.page.keyboard.press("Escape");
     await expect(chip).toBeFocused();
+    // While focus is in the grid, resizing follows the focused item on a different day.
     await demo.app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0].setContentSize(800, 600),
+      BrowserWindow.getAllWindows()[0].setContentSize(800, 640),
     );
     await expect(demo.page.locator("[data-details-layout]")).toHaveAttribute(
       "data-details-stacked",
       "true",
     );
+    await expect(chip).toBeFocused();
+    await expectBelowCalendarControls(chip);
+
+    // Once focus leaves the grid, the next resize should reveal the selected date.
+    const month = demo.page.getByRole("radio", { name: "Month", exact: true });
+    await month.focus();
+    await expect(month).toBeFocused();
+    await demo.app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(800, 600),
+    );
     await expect(demo.page.getByRole("radio", { name: "Week", exact: true })).toBeInViewport();
-    await expect
-      .poll(() =>
-        demo.page.locator('[role="gridcell"][aria-selected="true"]').evaluate((cell) => {
-          const viewport = cell.closest("[data-radix-scroll-area-viewport]")!;
-          const bounds = viewport.getBoundingClientRect();
-          const day = cell.firstElementChild!.getBoundingClientRect();
-          const controls = viewport
-            .querySelector("[data-calendar-controls]")!
-            .getBoundingClientRect();
-          return day.top >= controls.bottom - 1 && day.bottom <= bounds.bottom + 1;
-        }),
-      )
-      .toBe(true);
+    await expectBelowCalendarControls(
+      demo.page.locator('[role="gridcell"][aria-selected="true"] > :first-child'),
+    );
     expect(demo.errors).toEqual([]);
   } finally {
     await demo.close();
