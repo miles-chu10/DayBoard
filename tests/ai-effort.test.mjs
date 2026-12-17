@@ -13,6 +13,8 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 // Offline stand-ins keyed by import file name, as in prompt-cache.test.mjs. Nothing here reads
 // real settings, keys, CLIs or MCP servers; provider fetches are intercepted per test.
 const stubs = {
+  "chatgpt-auth.js": `export const captureChatGPTSession=signal=>signal; export const getChatGPTState=async()=>({status:"disconnected",sharing:false,profiles:[]});`,
+  "chatgpt-provider.js": `export const resolveChatGPTModel=async()=>{throw Error("ChatGPT must not run in this fixture")}; export const runChatGPTCompletion=resolveChatGPTModel;`,
   "api-keys.js": `export const API_PROVIDERS=['openai','anthropic','google','xai']; export const isApiProvider=p=>API_PROVIDERS.includes(p); export const getApiKey=async()=>'synthetic-key';`,
   "settings-store.js": `export const getSettings=async()=>globalThis.__effortFixture.settings; export const getMcpServers=async()=>[];`,
   "demo-data.js": `export const isDemoMode=()=>false; export const demoAssistantReply=()=>'';`,

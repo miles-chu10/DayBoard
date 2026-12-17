@@ -18,6 +18,7 @@ import type { AIProvider, CliProviderId, SourceId } from "@main/shared-types";
 import appIcon from "../../app-icon.png";
 import { acceleratorKeys } from "@shared/accelerator";
 import { FEEDBACK_EMAIL } from "@shared/feedback";
+import { chatGPTPreviewAvailable } from "../lib/chatgpt";
 import { isRendererDemoMode } from "../lib/demo";
 import { sendFeedback } from "../lib/feedback";
 import { invoke, openSettings } from "../lib/ipc";
@@ -37,6 +38,7 @@ import {
 } from "../lib/settings";
 import { shortcutKeys, SHORTCUTS } from "../lib/shortcuts";
 import { useStartAtLogin } from "../lib/use-start-at-login";
+import { ChatGPTOnboarding } from "./chatgpt-plan";
 import { AIConsentDialog } from "./ai-consent-dialog";
 import { GmailConnect } from "./gmail-connect";
 import { GoogleConnect } from "./google-sign-in";
@@ -407,13 +409,16 @@ function AiStep({
   const plan = aiPlanCopy(useLicenseStatus().data?.status);
   const selected = isSubscriptionProvider(choice) ? choice : undefined;
   const selectedStatus = useProviderStatus(selected).data;
+  const chatgptPreview = chatGPTPreviewAvailable();
 
   return (
     <>
       <StepHeading title="Set up AI (optional)">
-        {SUBSCRIPTION_PROVIDERS.length > 0
-          ? "DayBoard’s AI runs on a subscription you already have, through its command-line tool on this Mac. No API keys needed."
-          : "Choose an AI provider and add its API key in Settings → AI."}
+        {chatgptPreview
+          ? "Choose an AI account to connect. You can also set it up later in Settings."
+          : SUBSCRIPTION_PROVIDERS.length > 0
+            ? "DayBoard’s AI runs on a subscription you already have, through its command-line tool on this Mac. No API keys needed."
+            : "Choose an AI provider and add its API key in Settings → AI."}
       </StepHeading>
       {SUBSCRIPTION_PROVIDERS.length > 0 ? (
         <RadioGroupPrimitive.Root
@@ -447,6 +452,7 @@ function AiStep({
           </Button>
         </div>
       </div>
+      {chatgptPreview ? <ChatGPTOnboarding /> : null}
       {plan ? (
         <Callout color="secondary" icon={<Sparkles />} className="mt-2">
           {plan}

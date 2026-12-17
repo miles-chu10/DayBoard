@@ -89,7 +89,8 @@ export function autoTriageOn(settings: AppSettings | undefined): boolean {
 export const PROVIDER_LABEL: Record<AssistantProvider, string> = {
   glaze: "Glaze AI",
   claude: "Claude",
-  codex: "ChatGPT",
+  chatgpt: "ChatGPT",
+  codex: "ChatGPT · Codex",
   gemini: "Gemini",
   grok: "Grok",
   // Retired: labels Assistant replies sent through Meta's Muse Code before it was removed.
@@ -131,7 +132,8 @@ export function providerUsesMcp(provider: AIProvider): boolean {
 
 export const PROVIDER_DETAIL: Record<AIProvider, string> = {
   claude: "Uses your Claude subscription through Claude Code.",
-  codex: "Uses your ChatGPT subscription through the Codex CLI.",
+  chatgpt: "Sign in with ChatGPT to use your plan. No API key or command-line tool needed.",
+  codex: "Uses your existing ChatGPT sign-in through the Codex CLI.",
   gemini: "Uses your Google AI subscription through the Antigravity CLI (agy).",
   grok: "Uses your SuperGrok or X subscription through xAI's Grok Build CLI.",
   openai: "Pay per use with your OpenAI API key.",

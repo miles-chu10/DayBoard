@@ -17,6 +17,7 @@ import {
   putNote,
   recordUsage,
 } from "../services/agent-stores.js";
+import { captureChatGPTSession } from "../services/ai/chatgpt-auth.js";
 import { runCompletion } from "../services/ai/completion.js";
 import { onRequestUsage } from "../services/ai/usage-events.js";
 import { demoCompletion, isDemoMode } from "../services/demo-data.js";
@@ -45,17 +46,23 @@ function text(input: Record<string, unknown>, key: string, channel: string, max:
  * Asks the AI what lasting preference, if any, the user's edits to a reply draft show. Nothing is
  * saved here: the draft can carry text from an email, so the user confirms before it's stored.
  */
-async function learnFromEdit(draft: string, sent: string): Promise<string | null> {
+async function learnFromEdit(
+  draft: string,
+  sent: string,
+  session: AbortSignal,
+): Promise<string | null> {
   const settings = await getSettings();
   if (!settings.ai.enabled || !settings.ai.memory || !worthLearning(draft, sent)) return null;
   const prompt = learnPrompt(draft, sent);
   let output: string;
   if (isDemoMode()) output = demoCompletion(LEARN_SYSTEM, prompt);
   else {
+    const signal = AbortSignal.timeout(60_000);
     const result = await runCompletion({
       system: LEARN_SYSTEM,
       prompt,
-      signal: AbortSignal.timeout(60_000),
+      signal,
+      chatgptSignal: AbortSignal.any([session, signal]),
     });
     output = result.text;
   }
@@ -75,16 +82,21 @@ export function registerAgentHandlers(): void {
   ipcMain.handle("memory:delete", (_event, value: unknown) =>
     deleteMemoryEntry(id(value, "memory:delete")),
   );
-  ipcMain.handle("memory:learn", async (_event, value: unknown) => {
-    const channel = "memory:learn";
-    const input = payload(value, channel);
-    return {
-      learned: await learnFromEdit(
-        text(input, "draft", channel, 8_000),
-        text(input, "sent", channel, 8_000),
-      ),
-    };
-  });
+  ipcMain.handleWithSession(
+    "memory:learn",
+    captureChatGPTSession,
+    async (session, _event, value: unknown) => {
+      const channel = "memory:learn";
+      const input = payload(value, channel);
+      return {
+        learned: await learnFromEdit(
+          text(input, "draft", channel, 8_000),
+          text(input, "sent", channel, 8_000),
+          session,
+        ),
+      };
+    },
+  );
 
   ipcMain.handle("usage:days", () => listUsage());
 

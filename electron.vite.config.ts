@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
+import { enableChatGPTPreview } from "./shared/chatgpt-build.js";
 import { createBetaBuildProofPlugin } from "./shared/beta-build.js";
 import { createGoogleOAuthClientPlugin } from "./shared/google-oauth-build.js";
 import { createMasBuildProofPlugin } from "./shared/mas-build.js";
@@ -86,6 +87,7 @@ export default defineConfig({
       __DAYBOARD_TEST_BUILD__: JSON.stringify(process.env.DAYBOARD_TEST === "1"),
       __DAYBOARD_QA_BUILD__: JSON.stringify(qaBuild),
       __DAYBOARD_MAS_BUILD__: JSON.stringify(masBuild),
+      __DAYBOARD_CHATGPT_PREVIEW__: JSON.stringify(enableChatGPTPreview(process.env)),
     },
     plugins: [
       createGoogleOAuthClientPlugin({
@@ -130,6 +132,7 @@ export default defineConfig({
     define: {
       __APP_DISPLAY_NAME__: JSON.stringify(qaBuild ? "DayBoard QA" : "DayBoard"),
       __DAYBOARD_MAS_BUILD__: JSON.stringify(masBuild),
+      __DAYBOARD_CHATGPT_PREVIEW__: JSON.stringify(enableChatGPTPreview(process.env)),
     },
     plugins: [react({ babel: { plugins: ["babel-plugin-react-compiler"] } }), tailwindcss()],
     build: {

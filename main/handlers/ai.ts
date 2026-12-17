@@ -28,6 +28,7 @@ import {
   resolveCli,
   startCliSignIn,
 } from "../services/ai/cli-providers.js";
+import { captureChatGPTSession, getChatGPTState } from "../services/ai/chatgpt-auth.js";
 import { listCodexModels } from "../services/ai/codex-models.js";
 import { pickAttachments } from "../services/ai/attachments.js";
 import { transcribe } from "../services/ai/dictation.js";
@@ -334,6 +335,7 @@ export function registerAIHandlers(): void {
       return {
         claude: false,
         codex: false,
+        chatgpt: false,
         gemini: false,
         grok: false,
         ...(Object.fromEntries(API_PROVIDERS.map((provider) => [provider, false])) as Record<
@@ -351,6 +353,7 @@ export function registerAIHandlers(): void {
     return {
       claude: Boolean(claude),
       codex: Boolean(codex),
+      chatgpt: (await getChatGPTState()).sharing,
       gemini: Boolean(gemini),
       grok: Boolean(grok),
       ...(Object.fromEntries(
@@ -415,6 +418,7 @@ export function registerAIHandlers(): void {
         if (!context.signal.aborted) sendChunk({ type: "delta", text });
         return { text };
       }
+      const chatgptSignal = context.providerSignal ?? captureChatGPTSession(context.signal);
       const settings = await getSettings();
       // Meeting prep and the daily briefing may read the user's own servers (e.g. Google Drive).
       const mcpServers =
@@ -430,16 +434,30 @@ export function registerAIHandlers(): void {
             ? undefined
             : requireString(input, "expectedProvider", channel, 64),
         signal: context.signal,
+        chatgptSignal,
         onChunk: sendChunk,
       });
     },
+    captureChatGPTSession,
   );
 
   ipcMain.handleStream<unknown, AIStreamChunk, unknown>(
     "ai:assistant",
     async (payload, sendChunk, context) => {
+      const chatgptSignal = context.providerSignal ?? captureChatGPTSession(context.signal);
       const channel = "ai:assistant";
       const input = asObject(payload, channel);
+      if (input.expectedProvider === "chatgpt") {
+        const state = await getChatGPTState();
+        if (
+          state.sessionRevision === undefined ||
+          input.expectedChatGPTSession !== state.sessionRevision ||
+          chatgptSignal.aborted
+        )
+          throw new Error(
+            "The ChatGPT account changed. Check the selected account before sending again.",
+          );
+      }
       return runAssistant(
         {
           expectedProvider:
@@ -456,8 +474,10 @@ export function registerAIHandlers(): void {
         },
         sendChunk,
         context.signal,
+        chatgptSignal,
       );
     },
+    captureChatGPTSession,
   );
 }
 

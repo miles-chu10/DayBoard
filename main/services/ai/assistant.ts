@@ -12,6 +12,7 @@ import { logger } from "../../platform/index.js";
 
 import type {
   AIStreamChunk,
+  ApiModelInfo,
   AssistantMessageInput,
   AssistantModelInfo,
   AssistantResult,
@@ -23,6 +24,8 @@ import { isApiProvider } from "./api-keys.js";
 import { apiLanguageModel, resolveApiModel } from "./api-providers.js";
 import { attachmentContext } from "./attachments.js";
 import { runCliCompletion, type CliUsage } from "./cli-providers.js";
+import { captureChatGPTSession } from "./chatgpt-auth.js";
+import { runChatGPTCompletion } from "./chatgpt-provider.js";
 import { listCodexModels } from "./codex-models.js";
 import {
   claudeDisplayName,
@@ -79,6 +82,7 @@ export async function runAssistant(
   },
   send: (chunk: AIStreamChunk) => void,
   signal: AbortSignal,
+  chatgptSignal = captureChatGPTSession(signal),
 ): Promise<AssistantResult> {
   if (isDemoMode()) {
     const text = demoAssistantReply(params.messages[params.messages.length - 1]?.content ?? "");
@@ -93,40 +97,80 @@ export async function runAssistant(
   const provider = await resolveConfiguredProvider(selectedProvider);
   if (!provider) return { blocked: "not-configured" };
   const codexModels = provider === "codex" ? await listCodexModels().catch(() => []) : [];
+  const describe = (apiModel?: ApiModelInfo) => {
+    // The composer's effort is checked against the model that will run.
+    const effort = resolveAssistantEffort(settings.ai, provider, codexModels, apiModel?.id);
+    const described = describeModel(
+      withAssistantEffort(settings.ai, provider, effort),
+      codexModels,
+      provider,
+      apiModel,
+    );
+    // The CLI model note carries the level sent. API notes omit it to keep the cached prefix.
+    const model = {
+      ...described,
+      effortLabel: assistantEffortLabel(
+        settings.ai,
+        provider,
+        codexModels,
+        apiModel?.id,
+        isApiProvider(provider) ? effort : (described.effort ?? ""),
+      ),
+    };
+    return { model, effort };
+  };
+  const preparePrompt = async (model: AssistantModelInfo) => {
+    send({ type: "meta", model });
+    const attached = params.attachments?.length ? await attachmentContext(params.attachments) : "";
+    if (attached) {
+      const last = params.messages[params.messages.length - 1];
+      params = {
+        ...params,
+        messages: [...params.messages.slice(0, -1), { ...last, content: last.content + attached }],
+      };
+    }
+    return {
+      system: params.system + modelSystemNote(model),
+      messages: withCurrentSnapshot(params.messages, params.snapshot),
+    };
+  };
+  // Antigravity and Grok answer from the snapshot alone.
+  const loadServers = async () =>
+    provider === "gemini" || provider === "grok"
+      ? []
+      : resolveAssistantMcpServers(
+          settings.ai.useMcpInAssistant,
+          settings.ai.useMcpInAssistant ? await getMcpServers() : [],
+        );
+
+  if (provider === "chatgpt") {
+    const { text, usage, model } = await runChatGPTCompletion({
+      model: settings.ai.chatgptModel,
+      signal: chatgptSignal,
+      onDelta: (text) => send({ type: "delta", text }),
+      onTool: (event) => send({ type: "tool", ...event }),
+      prepare: async (apiModel, signal) => {
+        const prompt = await preparePrompt(describe(apiModel).model);
+        signal.throwIfAborted();
+        return { ...prompt, mcpServers: await loadServers() };
+      },
+    });
+    send({
+      type: "usage",
+      ...usage,
+      inputTokens: usage.inputTokens ?? 0,
+      outputTokens: usage.outputTokens ?? 0,
+      usage,
+      contextWindow: model.contextWindow,
+    });
+    return { text, usage };
+  }
+
   const apiModel = isApiProvider(provider)
     ? await resolveApiModel(provider, settings.ai)
     : undefined;
-  // The composer's effort, checked against the model that will run; "" is the model default.
-  const effort = resolveAssistantEffort(settings.ai, provider, codexModels, apiModel?.id);
-  const described = describeModel(
-    withAssistantEffort(settings.ai, provider, effort),
-    codexModels,
-    provider,
-    apiModel,
-  );
-  // API routes leave effort out of the model note to keep the cached prefix, so their level
-  // comes from `effort`; the CLI routes' note carries the level they send.
-  const model = {
-    ...described,
-    effortLabel: assistantEffortLabel(
-      settings.ai,
-      provider,
-      codexModels,
-      apiModel?.id,
-      isApiProvider(provider) ? effort : (described.effort ?? ""),
-    ),
-  };
-  send({ type: "meta", model });
-  const attached = params.attachments?.length ? await attachmentContext(params.attachments) : "";
-  if (attached) {
-    const last = params.messages[params.messages.length - 1];
-    params = {
-      ...params,
-      messages: [...params.messages.slice(0, -1), { ...last, content: last.content + attached }],
-    };
-  }
-  const system = params.system + modelSystemNote(model);
-  const messages = withCurrentSnapshot(params.messages, params.snapshot);
+  const { model, effort } = describe(apiModel);
+  const { system, messages } = await preparePrompt(model);
   let requestUsage: RequestUsage | undefined;
   let resolvedModelId: string | null = null;
   let replyModel: AssistantModelInfo = model;
@@ -148,14 +192,7 @@ export async function runAssistant(
       contextWindow: model.contextWindow,
     });
   };
-  // Antigravity and Grok get no per-run MCP configuration, so they answer from the snapshot alone.
-  const servers =
-    provider === "gemini" || provider === "grok"
-      ? []
-      : resolveAssistantMcpServers(
-          settings.ai.useMcpInAssistant,
-          settings.ai.useMcpInAssistant ? await getMcpServers() : [],
-        );
+  const servers = await loadServers();
 
   if (
     provider === "claude" ||

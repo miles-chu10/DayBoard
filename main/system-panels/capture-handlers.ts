@@ -13,6 +13,7 @@ import {
 } from "../handlers/productivity.js";
 import { ipcMain, logger } from "../platform/index.js";
 import { assertAiAccess, runGuardedCommand } from "../platform/ipc.js";
+import { captureChatGPTSession } from "../services/ai/chatgpt-auth.js";
 import { runCompletion } from "../services/ai/completion.js";
 import { createReminder, deleteReminder } from "../services/apple-reminders.js";
 import { deleteAppleEvent, isAppleCalendarId } from "../services/apple-calendar.js";
@@ -52,9 +53,16 @@ const service = createCaptureService({
   getSettings,
   getAccounts: getAccountsStatus,
   assertAiAccess,
-  complete: async (system, prompt) => {
+  complete: async (system, prompt, session) => {
     const withLanguage = system + languagePrompt((await getSettings()).ai.replyLanguage);
-    return completeCapture((signal) => runCompletion({ system: withLanguage, prompt, signal }));
+    return completeCapture((signal) =>
+      runCompletion({
+        system: withLanguage,
+        prompt,
+        signal,
+        chatgptSignal: AbortSignal.any([session, signal]),
+      }),
+    );
   },
   create: {
     task: (draft, listId) =>
@@ -152,7 +160,11 @@ export function registerCaptureHandlers(): void {
     for (const notification of liveNotifications) notification.close();
     liveNotifications.clear();
   });
-  ipcMain.handle("capture:submit", (_event, value: unknown) => service.submit(submitInput(value)));
+  ipcMain.handleWithSession(
+    "capture:submit",
+    captureChatGPTSession,
+    (session, _event, value: unknown) => service.submit(submitInput(value), session),
+  );
   ipcMain.handle("capture:undo", (_event, value: unknown) => {
     const id = (value as { id?: unknown } | null)?.id;
     if (typeof id !== "string" || !id) throw new Error("capture:undo: id is required");

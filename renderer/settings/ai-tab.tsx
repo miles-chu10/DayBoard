@@ -55,6 +55,8 @@ import {
   useApiModels,
 } from "./provider-accounts";
 import { EffortField } from "./effort-field";
+import { chatGPTPreviewAvailable } from "../lib/chatgpt";
+import { ChatGPTAccountSettings } from "./chatgpt-account";
 import { SettingSelect } from "./setting-select";
 import { MemorySettings, UsageSettings } from "./agent-settings";
 
@@ -113,6 +115,8 @@ const PROVIDER_GROUPS: {
   description?: string;
   providers: readonly AIProvider[];
 }[] = [
+  // Signs in through the browser, so it needs none of the command-line tools below.
+  { title: "ChatGPT plan", providers: ["chatgpt"] as const },
   {
     title: "Subscription accounts",
     description:
@@ -386,12 +390,15 @@ export function AITab() {
   const { settings, edit } = useSettingsEditor();
   if (!settings) return <Status variant="loading">Loading settings…</Status>;
   const { ai } = settings;
+  const chatgptPreview = chatGPTPreviewAvailable();
 
   return (
     <>
       <FieldSet title="AI Features">
         <EnableAIField ai={ai} edit={edit} />
       </FieldSet>
+
+      {chatgptPreview ? <ChatGPTAccountSettings settings={settings} edit={edit} /> : null}
 
       {!ai.providerChosen ? (
         <Text color="secondary">Choose an AI provider below to finish setup.</Text>
@@ -413,8 +420,15 @@ export function AITab() {
                   })
                 }
               >
-                {PROVIDER_GROUPS.map((group) => (
-                  <div key={group.title} className="flex flex-col gap-2">
+                {PROVIDER_GROUPS.filter(
+                  (group) => chatgptPreview || !group.providers.includes("chatgpt"),
+                ).map((group) => (
+                  <div
+                    key={group.title}
+                    role="group"
+                    aria-label={group.title}
+                    className="flex flex-col gap-2"
+                  >
                     <span className="flex flex-col pt-1">
                       <Text variant="small-strong" color="secondary">
                         {group.title}

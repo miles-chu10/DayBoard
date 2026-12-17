@@ -8,6 +8,7 @@ import type {
 } from "@main/shared-types";
 
 import type { EffortPart } from "../../shared/ai-effort";
+import { useChatGPTUpdates } from "./chatgpt";
 import { invoke } from "./ipc";
 import {
   DEFAULT_MODEL_LABEL,
@@ -39,6 +40,7 @@ export function useClaudeModels() {
 }
 
 export function useProviderAvailability() {
+  useChatGPTUpdates();
   return useQuery({
     queryKey: ["ai-availability"],
     queryFn: () => invoke<ProviderAvailability>("ai:availability"),
@@ -130,6 +132,17 @@ function modelOnly(
     };
   if (provider === "grok")
     return { label: DEFAULT_MODEL_LABEL[provider], fast: false, contextWindow: null, id: "" };
+  if (provider === "chatgpt") {
+    const model =
+      apiModels?.find((entry) => entry.id === ai.chatgptModel) ??
+      (!ai.chatgptModel ? apiModels?.[0] : undefined);
+    return {
+      label: model?.name ?? (ai.chatgptModel || "ChatGPT recommended"),
+      fast: false,
+      contextWindow: model?.contextWindow ?? null,
+      id: model?.id ?? ai.chatgptModel,
+    };
+  }
   if (isApiKeyProvider(provider)) {
     const chosen = ai.apiModels[provider];
     const model =
