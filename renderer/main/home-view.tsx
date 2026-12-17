@@ -21,6 +21,7 @@ import { MeetingCard } from "../components/meeting-card";
 import { useOpenItem } from "../components/open-item";
 import { OverdueSummary } from "../components/overdue-summary";
 import { usePublishViewContext } from "../components/shell";
+import { FoundViaCard } from "../components/found-via-card";
 import { TrialReminder } from "../components/trial-reminder";
 import { ViewActions } from "../components/view-actions";
 import { buildAgenda, type AgendaEntry } from "../lib/agenda";
@@ -297,6 +298,7 @@ export function HomeView() {
         </header>
 
         <TrialReminder />
+        <FoundViaCard now={now} />
 
         {nothingConnected(accounts.data) ? (
           <Callout

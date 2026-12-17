@@ -304,8 +304,14 @@ test("checkout keeps where the buyer clicked Get DayBoard Pro, and only a clean 
   // One optional "How did you find DayBoard?" dropdown, with Stripe-safe keys and values.
   const fields = f.createParams[0]
     .custom_fields as Stripe.Checkout.SessionCreateParams.CustomField[];
-  assert.equal(fields.length, 1);
-  const [field] = fields;
+  assert.equal(fields.length, 2);
+  const [field, detail] = fields;
+  // And one optional short text box for which video, search term or post.
+  assert.equal(detail.key, "foundviadetail");
+  assert.equal(detail.optional, true);
+  assert.equal(detail.type, "text");
+  assert.equal(detail.text!.maximum_length, 200);
+  assert.ok(detail.label.custom.length <= 50);
   assert.equal(field.key, "foundvia");
   assert.equal(field.optional, true);
   assert.equal(field.type, "dropdown");

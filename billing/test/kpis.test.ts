@@ -74,8 +74,10 @@ function fakeFetch(db: LocalDb, calls: string[]) {
               payment_status: "paid",
               amount_total: 500,
               metadata: { order_id: "o1", source: "download-page" },
+              created: 1796148757,
               custom_fields: [
                 { key: "foundvia", type: "dropdown", dropdown: { value: "youtube" } },
+                { key: "foundviadetail", type: "text", text: { value: " a video about widgets " } },
               ],
             },
             { id: "cs_2", payment_status: "unpaid", amount_total: 500, metadata: {} },
@@ -145,6 +147,18 @@ test("collects every section with read-only calls", async () => {
     ]);
     // Only paid checkouts count, so the unpaid session's missing answer is left out.
     assert.deepEqual(k.money.found_via, [{ answer: "youtube", paid: 1 }]);
+    assert.deepEqual(k.money.found_via_details, []);
+    assert.doesNotMatch(JSON.stringify(k), /a video about widgets/);
+    assert.doesNotMatch(toMarkdown(k), /a video about widgets/);
+    const detailed = await collectKpis({
+      env,
+      fetch: fakeFetch(db, []),
+      includeCheckoutDetails: true,
+    });
+    assert.deepEqual(detailed.money.found_via_details, [
+      { day: "2026-12-01", answer: "youtube", detail: "a video about widgets" },
+    ]);
+    assert.match(toMarkdown(detailed), /\x60a video about widgets\x60/);
     assert.deepEqual(k.downloads.releases[0], {
       release: "1.3.2",
       published: "2026-11-12T21:17:34Z",
