@@ -14,6 +14,9 @@ test("reads the top-level Codex credential store", () => {
   );
   assert.equal(authStoreFromConfig('  cli_auth_credentials_store="file" # saved\n'), "file");
   assert.equal(authStoreFromConfig('model = "x"\ncli_auth_credentials_store = "auto"'), "auto");
+  assert.equal(authStoreFromConfig("cli_auth_credentials_store = 'keyring'"), "keyring");
+  assert.equal(authStoreFromConfig("'cli_auth_credentials_store' = 'file'"), "file");
+  assert.equal(authStoreFromConfig('cli_auth_credentials_store = "ephemeral"'), "ephemeral");
 });
 
 test("ignores a missing, unknown or table-scoped credential store", () => {
@@ -30,7 +33,11 @@ test("ignores a missing, unknown or table-scoped credential store", () => {
 test("passes the user's credential store to a run that ignores the user config", async (t) => {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "codex-home-"));
   t.after(() => fs.rm(home, { recursive: true, force: true }));
-  assert.deepEqual(await codexAuthArgs({ CODEX_HOME: home }), [], "no config, no override");
+  assert.deepEqual(
+    await codexAuthArgs({ CODEX_HOME: home }),
+    ["-c", 'cli_auth_credentials_store="file"'],
+    "pin the same file default for status and exec",
+  );
   await fs.writeFile(path.join(home, "config.toml"), 'cli_auth_credentials_store = "keyring"\n');
   assert.deepEqual(await codexAuthArgs({ CODEX_HOME: home }), [
     "-c",

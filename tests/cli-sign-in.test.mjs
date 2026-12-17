@@ -85,11 +85,12 @@ test("reads Claude Code's sign-in status without exposing other login kinds", ()
   assert.equal(parseClaudeAuthStatus(JSON.stringify({ email: "x" })), null);
 });
 
-test("reads Codex's ChatGPT sign-in and treats other logins as unknown", () => {
+test("reads Codex's ChatGPT sign-in and separates API-key logins", () => {
   assert.deepEqual(parseCodexLoginStatus(0, "Logged in using ChatGPT\n"), { signedIn: true });
   assert.deepEqual(parseCodexLoginStatus(1, "Not logged in\n"), { signedIn: false });
   assert.deepEqual(parseCodexLoginStatus(0, "Logged in using an API key - sk-…\n"), {
     signedIn: null,
+    otherLogin: true,
   });
   assert.deepEqual(parseCodexLoginStatus(1, "env: node: No such file or directory"), {
     signedIn: null,
@@ -131,11 +132,14 @@ test("the CLI's own folder comes first on PATH, so its Node script finds node", 
 test("returns the sign-in link and keeps the CLI waiting for the browser", async () => {
   globalThis.__cliSignInFixture.bin = await fakeCli(
     "codex-waits",
-    'echo "Open https://auth.example.com/login?state=abc to sign in"\nread _line\nexit 0',
+    'if [ "$2" = status ]; then echo "Not logged in" >&2; exit 1; fi\necho "Help https://example.org/guide"\necho "Open https://auth.openai.com/oauth/authorize?state=abc to sign in"\nread _line\nexit 0',
   );
   const hook = hooks();
   const start = await startCliSignIn("codex", hook);
-  assert.deepEqual(start, { kind: "browser", url: "https://auth.example.com/login?state=abc" });
+  assert.deepEqual(start, {
+    kind: "browser",
+    url: "https://auth.openai.com/oauth/authorize?state=abc",
+  });
   assert.deepEqual(hook.finished, [], "still waiting on the browser");
   cancelCliSignIn("codex");
   await new Promise((resolve) => setTimeout(resolve, 100));
@@ -161,7 +165,10 @@ test("a CLI that is already signed in finishes without a link", async () => {
 });
 
 test("a failed sign-in rejects and says so", async () => {
-  globalThis.__cliSignInFixture.bin = await fakeCli("codex-fails", 'echo "boom" >&2\nexit 3');
+  globalThis.__cliSignInFixture.bin = await fakeCli(
+    "codex-fails",
+    'if [ "$2" = status ]; then echo "Not logged in" >&2; exit 1; fi\necho "boom" >&2\nexit 3',
+  );
   const hook = hooks();
   await assert.rejects(startCliSignIn("codex", hook), /Sign-in didn't finish/);
   assert.deepEqual(hook.finished, [{ provider: "codex", ok: false }]);
@@ -190,3 +197,66 @@ test("Antigravity signs in from a Terminal window it opens", async () => {
 });
 
 process.on("exit", () => delete globalThis.__cliSignInFixture);
+
+test("only a positive and unambiguous Codex result confirms the ChatGPT plan", () => {
+  for (const text of [
+    "Not logged in using ChatGPT",
+    "Logged in using ChatGPT access token",
+    "Logged in using ChatGPT\nAPI key configured - fixture",
+    "Old login: Logged in using ChatGPT",
+  ])
+    assert.equal(parseCodexLoginStatus(0, text).signedIn, null);
+  assert.equal(parseCodexLoginStatus(null, "Not logged in").signedIn, null);
+  assert.equal(parseCodexLoginStatus(0, "\x1b[32mLogged in using ChatGPT\x1b[0m\n").signedIn, true);
+});
+
+test("a successful Codex process must confirm the subscription after browser login", async () => {
+  for (const [text, ok] of [
+    ["Logged in using ChatGPT", true],
+    ["API key configured - fixture", false],
+    ["unknown", false],
+  ]) {
+    globalThis.__cliSignInFixture.bin = await fakeCli(
+      "codex-browser-" + text.split(" ")[0],
+      `if [ "$2" = status ]; then
+  if [ -e "$0.finished" ]; then echo "${text}" >&2; exit 0; fi
+  echo "Not logged in" >&2; exit 1
+fi
+echo "https://auth.openai.com/oauth/authorize?fixture=1"
+touch "$0.finished"`,
+    );
+    const hook = hooks();
+    assert.equal((await startCliSignIn("codex", hook)).kind, "browser");
+    await hook.done;
+    assert.deepEqual(hook.finished, [{ provider: "codex", ok }]);
+  }
+});
+
+test("Codex sign-in never replaces an existing API-key login", async () => {
+  globalThis.__cliSignInFixture.bin = await fakeCli(
+    "codex-existing-key",
+    'if [ "$2" = status ]; then echo "API key configured - fixture-private" >&2; exit 0; fi\necho "unexpected login" >&2',
+  );
+  const hook = hooks();
+  await assert.rejects(startCliSignIn("codex", hook), /ChatGPT/);
+  assert.deepEqual(hook.finished, []);
+});
+
+test("two windows share one pending Codex browser sign-in", async () => {
+  const bin = await fakeCli(
+    "codex-once",
+    'if [ "$2" = status ]; then echo "Not logged in" >&2; exit 1; fi\necho login >> "$0.log"\necho "https://auth.openai.com/oauth/authorize?fixture=1"\nsleep 0.3\nexit 1',
+  );
+  globalThis.__cliSignInFixture.bin = bin;
+  const hook = hooks();
+  try {
+    const [first, second] = await Promise.all([
+      startCliSignIn("codex", hook),
+      startCliSignIn("codex", hook),
+    ]);
+    assert.deepEqual(first, second);
+    assert.equal(await fs.readFile(bin + ".log", "utf8"), "login\n");
+  } finally {
+    cancelCliSignIn("codex");
+  }
+});

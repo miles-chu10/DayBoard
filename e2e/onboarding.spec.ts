@@ -164,6 +164,9 @@ for (const theme of ["light", "dark"] as const) {
       await providers.getByRole("radio", { name: /ChatGPT/ }).click();
       await expect(dialog.getByRole("button", { name: "Turn on AI" })).toBeDisabled();
       await expect(dialog).toContainText("This tool isn’t installed on this Mac.");
+      await expect(dialog.getByRole("button", { name: "Codex setup guide" })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Check again" })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Sign in with ChatGPT" })).toHaveCount(0);
       await providers.getByRole("radio", { name: /Claude/ }).click();
       await expect(dialog.getByRole("button", { name: "Turn on AI" })).toBeEnabled();
       await expect(preview).toContainText("Want a draft reply?");
@@ -327,5 +330,66 @@ test("demo mode opens on the dashboard; Help → Welcome to DayBoard… shows th
     expect(demo.errors).toEqual([]);
   } finally {
     await demo.close();
+  }
+});
+
+test("ChatGPT onboarding waits for a confirmed local sign-in and explicit AI consent", async () => {
+  const profile = await createNewInstallProfile();
+  const first = await launchEmptyProfile(profile);
+  try {
+    await standInFreshMac(first.app, first.page);
+    await first.app.evaluate(({ ipcMain }) => {
+      const state = { signedIn: false };
+      (globalThis as unknown as { codexOnboarding: typeof state }).codexOnboarding = state;
+      ipcMain.removeHandler("ai:providerStatus");
+      ipcMain.handle(
+        "ai:providerStatus",
+        (_event, input: { provider: string; verify?: boolean }) => {
+          if (input.verify) throw new Error("Onboarding requested an inference test");
+          if (input.provider !== "codex") return { ok: false, reason: "missing", message: "" };
+          return state.signedIn
+            ? { ok: true, version: "codex-cli 0.172.0", signedIn: true }
+            : { ok: false, reason: "not-logged-in", message: "Sign in with ChatGPT." };
+        },
+      );
+      ipcMain.removeHandler("ai:cliSignIn");
+      ipcMain.handle("ai:cliSignIn", () => ({
+        kind: "browser",
+        url: "https://auth.example.com/sign-in",
+      }));
+    });
+
+    const dialog = first.page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Get started" }).click();
+    await dialog.getByRole("button", { name: "Continue" }).click();
+    await dialog.getByRole("radio", { name: /ChatGPT via Codex/ }).click();
+    const enable = dialog.getByRole("button", { name: "Turn on AI" });
+    await expect(enable).toBeDisabled();
+    await dialog.getByRole("button", { name: "Sign in with ChatGPT" }).click();
+    await expect(dialog.getByText("Finish in your browser…")).toBeVisible();
+    await expect(enable).toBeDisabled();
+    await first.app.evaluate(({ BrowserWindow }) => {
+      (
+        globalThis as unknown as { codexOnboarding: { signedIn: boolean } }
+      ).codexOnboarding.signedIn = true;
+      for (const window of BrowserWindow.getAllWindows())
+        window.webContents.send("dayboard:notification", {
+          channel: "ai:cliSignInFinished",
+          params: { provider: "codex", ok: true },
+        });
+    });
+    await expect(enable).toBeEnabled();
+    await enable.click();
+    await expect(first.page.getByTestId("ai-disclosure")).toBeVisible();
+    expect(
+      await first.page.evaluate(() =>
+        (globalThis as AppGlobal).dayboard.ipc.invoke<{
+          ai: { enabled: boolean; providerChosen: boolean };
+        }>("settings:get"),
+      ),
+    ).toMatchObject({ ai: { enabled: false, providerChosen: false } });
+    expect(first.errors).toEqual([]);
+  } finally {
+    await first.close();
   }
 });

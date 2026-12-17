@@ -3,10 +3,17 @@ import { execFile } from "node:child_process";
 import type { CodexModelInfo } from "../../shared-types.js";
 import { getCliEnv } from "../shell-env.js";
 import { CLI_ENV_STRIP, resolveCli } from "./cli-binaries.js";
+import { cliLoginState, codexLoginIssue } from "./cli-sign-in.js";
 
 const CACHE_MS = 10 * 60_000;
 
-let cache: { at: number; models: CodexModelInfo[] } | null = null;
+let cache: { bin: string; at: number; models: CodexModelInfo[] } | null = null;
+let generation = 0;
+
+export function clearCodexModels(): void {
+  generation++;
+  cache = null;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -73,15 +80,25 @@ export function parseCodexCatalog(raw: string): CodexModelInfo[] {
 }
 
 /** Models the installed Codex CLI offers for this account, from `codex debug models`. */
-export async function listCodexModels(refresh = false): Promise<CodexModelInfo[]> {
-  if (cache && !refresh && Date.now() - cache.at < CACHE_MS) return cache.models;
-  const bin = await resolveCli("codex");
+export async function listCodexModels(
+  refresh = false,
+  executable?: string,
+): Promise<CodexModelInfo[]> {
+  if (refresh) clearCodexModels();
+  const bin = executable ?? (await resolveCli("codex"));
   if (!bin) throw new Error("Codex CLI isn't installed, so its model list isn't available.");
-  const models = parseCodexCatalog(
-    await runCatalog(bin, await getCliEnv(bin, CLI_ENV_STRIP.codex)),
-  );
+  const current = generation;
+  const env = await getCliEnv(bin, CLI_ENV_STRIP.codex);
+  const issue = codexLoginIssue(await cliLoginState("codex", bin, env));
+  if (issue) {
+    clearCodexModels();
+    throw new Error(issue.message);
+  }
+  if (cache?.bin === bin && Date.now() - cache.at < CACHE_MS) return cache.models;
+  const models = parseCodexCatalog(await runCatalog(bin, env));
   if (!models.length)
     throw new Error("Codex didn't report any models. Try updating the Codex CLI.");
-  cache = { at: Date.now(), models };
+  if (current !== generation) throw new Error("Codex changed. Refresh the model list.");
+  cache = { bin, at: Date.now(), models };
   return models;
 }

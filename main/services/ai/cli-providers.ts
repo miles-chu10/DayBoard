@@ -17,11 +17,11 @@ import { getSettings } from "../settings-store.js";
 import { getCliEnv, toStringEnv } from "../shell-env.js";
 
 import { CLI_ENV_STRIP, resolveCli } from "./cli-binaries.js";
-import { cliLoginState, type CliLoginState } from "./cli-sign-in.js";
+import { cliLoginState, codexLoginIssue, type CliLoginState } from "./cli-sign-in.js";
 
 export { cancelCliSignIn, startCliSignIn } from "./cli-sign-in.js";
 import { codexAuthArgs } from "./codex-auth.js";
-import { listCodexModels } from "./codex-models.js";
+import { clearCodexModels, listCodexModels } from "./codex-models.js";
 import { claudeModelArgs, codexModelArgs } from "./model-options.js";
 import { withAssistantEffort } from "./assistant-effort.js";
 
@@ -615,7 +615,7 @@ async function runCodex(options: CliRunOptions): Promise<string> {
     "codex",
     options.effort,
   );
-  args.push(...codexModelArgs(ai, ai.codexModel ? await listCodexModels() : []));
+  args.push(...codexModelArgs(ai, ai.codexModel ? await listCodexModels(false, bin) : []));
   for (const server of options.mcpServers) {
     const key = `mcp_servers.${serverKey(server)}`;
     if (server.transport === "stdio") {
@@ -631,7 +631,14 @@ async function runCodex(options: CliRunOptions): Promise<string> {
     if (tools) args.push("-c", `${key}.enabled_tools=${JSON.stringify(tools)}`);
   }
   const env = await getCliEnv(bin, CLI_ENV_STRIP.codex);
-  args.push(...(await codexAuthArgs(env)), "-");
+  const authArgs = await codexAuthArgs(env);
+  args.push(...authArgs, "-");
+  // Recheck immediately before launch, even if Settings or the model picker saw a valid login.
+  const issue = codexLoginIssue(await cliLoginState("codex", bin, env, authArgs));
+  if (issue) {
+    clearCodexModels();
+    throw new Error(issue.message);
+  }
 
   const state = createState();
   try {
@@ -874,6 +881,18 @@ function versionError(stderr: unknown, error: Error): string {
   return redact(text || error.message).slice(0, 600);
 }
 
+export async function codexAvailable(): Promise<boolean> {
+  const bin = await resolveCli("codex");
+  const signedIn =
+    bin &&
+    (await cliLoginState("codex", bin).then(
+      (state) => state.signedIn,
+      () => null,
+    ));
+  if (!signedIn) clearCodexModels();
+  return signedIn === true;
+}
+
 export async function checkCliProvider(
   provider: CliProvider,
   verifyLogin: boolean,
@@ -893,6 +912,11 @@ export async function checkCliProvider(
   const login = await cliLoginState(provider, bin).catch(
     () => ({ signedIn: null }) as CliLoginState,
   );
+  if (provider === "codex") {
+    const issue = codexLoginIssue(login);
+    if (issue) clearCodexModels();
+    return issue ?? { ok: true, version, signedIn: true };
+  }
   if (login.signedIn === false)
     return { ok: false, reason: "not-logged-in", message: LOGIN_MESSAGE[provider] };
   const signedIn = { version, signedIn: login.signedIn, account: login.account };
