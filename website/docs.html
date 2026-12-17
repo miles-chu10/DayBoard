@@ -664,6 +664,18 @@
             version.
           </p>
           <p>
+            Coming in DayBoard 1.3.25 (merged on <code>main</code>, not yet in the 1.3.24 download):
+            first-run setup and <strong>Settings → AI</strong> offer
+            <strong>ChatGPT via Codex</strong> with the
+            <a href="https://learn.chatgpt.com/docs/codex/cli">Codex installation guide</a>, browser
+            sign-in, and <strong>Check again</strong>, refreshing available models and account state
+            across windows. DayBoard verifies a ChatGPT sign-in locally through the installed Codex
+            CLI without sending a prompt, and checks again with the same executable and credential
+            store before sending a request. If Codex reports an API key or DayBoard can't verify the
+            login, the request stops; choose <strong>OpenAI API</strong> separately in
+            <strong>Settings → AI</strong> for API billing.
+          </p>
+          <p>
             To include Google Calendar and Google Tasks in AI features, use an OpenAI, Anthropic,
             xAI, Groq or OpenRouter API key. With Claude Code, Codex and other providers, those
             Google items stay out of AI; your Mac calendars, Apple Reminders and mail remain
@@ -772,6 +784,17 @@
               reply, <kbd class="kbd">S</kbd> — snooze.
             </li>
             <li><kbd class="kbd">C</kbd> — new email.</li>
+          </ul>
+          <h3>Settings</h3>
+          <p>
+            Coming in DayBoard 1.3.25 (merged on <code>main</code>, not yet in the 1.3.24 download):
+            type a setting or keyword in the Settings sidebar search box to find it across tabs.
+          </p>
+          <ul>
+            <li><kbd class="kbd">Return</kbd> — open the first matching setting.</li>
+            <li>
+              <kbd class="kbd">Escape</kbd> — clear the query and return focus to the search box.
+            </li>
           </ul>
 
           <h2 id="mcp">Connect your own AI tools (optional)</h2>
