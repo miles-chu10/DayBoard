@@ -55,8 +55,9 @@ MCP servers, such as Google Drive.
 ## Web services and releases
 
 The product website links to Stripe Checkout through the billing worker and to downloads on
-GitHub Releases. The desktop license client calls the billing worker; the updater fetches
-release metadata and packages from GitHub. Support mail has its own worker.
+GitHub Releases. The desktop app calls the billing worker for license activation and validation,
+optional daily usage check-ins, and the optional one-time "How did you find DayBoard?" answer; the
+updater fetches release metadata and packages from GitHub. Support mail has its own worker.
 
 ![DayBoard web services: website, billing, and support workers alongside Stripe, D1, Resend, and the GitHub release pipeline](architecture/dayboard-architecture-cloud.png)
 

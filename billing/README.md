@@ -1,6 +1,6 @@
 # DayBoard billing service
 
-This is a separate TypeScript Cloudflare Worker with D1 storage. It issues one-time DayBoard licenses after verified Stripe Checkout payments, and complimentary licenses the owner issues through an admin route ([below](#complimentary-licenses)). It shares only the version 1 license request/response contract in `../shared/license-contract.ts` with the desktop app. The service runs no analytics. It sends two kinds of email, both optional: the license key email to buyers ([below](#license-key-email)) and the release email to people who signed up for it ([below](#update-newsletter)).
+This is a separate TypeScript Cloudflare Worker with D1 storage. It issues one-time DayBoard licenses after verified Stripe Checkout payments, and complimentary licenses the owner issues through an admin route ([below](#complimentary-licenses)). It shares only the request/response contracts in `../shared/license-contract.ts`, `../shared/usage-checkin.ts`, and `../shared/found-via.ts` with the desktop app. The service runs no analytics. It sends two kinds of email, both optional: the license key email to buyers ([below](#license-key-email)) and the release email to people who signed up for it ([below](#update-newsletter)).
 
 ## Local verification
 
@@ -103,7 +103,7 @@ The Worker never accepts a Checkout Session ID as claim authorization. Each `GET
 
 **Source tags.** A buy link may name where the buyer clicked, as `/buy?from=<tag>` with 1 to 32 lowercase letters, digits or hyphens (the website and app use tags such as `download-page`, `pricing`, `app-trial-reminder`). The page carries a valid tag in `data-source`, the buy script sends it as `source` beside `orderId`, and the Worker copies it into the Checkout Session's `metadata.source` and the cancel URL. Any other value is dropped from the page and rejected in the body. Nothing else stores it; the KPI report counts checkouts and paid sales per tag.
 
-**How did you find DayBoard?** Every Checkout Session carries one optional Stripe `custom_fields` dropdown, key `foundvia`, with the values `search`, `youtube`, `reddit`, `producthunt`, `friend` and `other`. Stripe keeps the answer on the Checkout Session; the Worker never reads or stores it, and the KPI report counts paid checkouts per answer.
+**How did you find DayBoard?** Every Checkout Session carries two optional Stripe `custom_fields`: a dropdown, key `foundvia`, with the values `search`, `youtube`, `reddit`, `producthunt`, `friend` and `other`, and a free-text box, key `foundviadetail` ("Which one? (video, search term or post)", up to 200 characters). Stripe keeps both answers on the Checkout Session; the Worker never reads or stores them, and the KPI report counts paid checkouts per dropdown answer (and includes typed details only with `--include-checkout-details`; see [below](#how-did-you-find-dayboard-answers)).
 
 Exact checkout HTTP shapes:
 
@@ -258,7 +258,7 @@ Setup, from Miles's Mac (not performed here): back up D1, apply `migrations/0007
 
 Two optional questions tell the owner where people come from. Neither is required to buy or use the app.
 
-At checkout, Stripe shows a dropdown (`foundvia`) and a free-text box (`foundviadetail`, "Which one?", up to 200 characters). Both live only on the Stripe Checkout Session, never in D1. The KPI report counts the dropdown answers and lists the typed details of paid sales.
+At checkout, Stripe shows a dropdown (`foundvia`) and a free-text box (`foundviadetail`, "Which one?", up to 200 characters). Both live only on the Stripe Checkout Session, never in D1. The KPI report counts the dropdown answers and includes the typed details of paid sales only with `--include-checkout-details`.
 
 In the app, official releases show one card on Home, from the day after the first run of a version that has it, until the person sends an answer or picks "Not now". Sending posts to `POST /v1/feedback/found-via`. The body is exactly `{ choice, detail?, appVersion, licenseState }`: one of `search`, `youtube`, `reddit`, `producthunt`, `friend` or `other`, an optional single line of up to 200 characters, the app version and the same license states as the check-in. Anything else, including extra fields such as an install ID or an email, gets `400 invalid_answer` and stores nothing. The answer carries no install ID, license key or email, so it can't be joined to a check-in, a license or a purchase. The day comes from the Worker's clock (UTC). A success is `204`. Each client address gets 5 answers a minute; the rate limit keeps only a keyed hash of the address. Nothing logs the body.
 
