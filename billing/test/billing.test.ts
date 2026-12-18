@@ -46,6 +46,7 @@ function setup() {
     throwStripe: false,
     chargeCurrency: "usd",
     paymentCurrency: "",
+    linePriceId: "price_TEST",
   };
   const session = {
     id: "cs_test_disposable",
@@ -67,10 +68,10 @@ function setup() {
   const fake = {
     webhooks: realStripe.webhooks,
     prices: {
-      async retrieve() {
+      async retrieve(priceId: string) {
         if (state.throwStripe) throw new Error("transient Stripe error");
         return {
-          id: "price_TEST",
+          id: priceId,
           active: state.priceOk,
           type: "one_time",
           currency: "usd",
@@ -117,7 +118,7 @@ function setup() {
               {
                 quantity: 1,
                 price: {
-                  id: "price_TEST",
+                  id: state.linePriceId,
                   product: state.productOk ? "prod_TEST" : "prod_OTHER",
                   currency: "usd",
                   livemode: false,
@@ -295,6 +296,73 @@ test("checkout uses Managed Payments and accepts a buyer paying in a local curre
   f.state.chargeCurrency = "eur";
   assert.equal((await f.signed("checkout.session.completed", "evt_local")).status, 200);
   assert.equal(f.db.sql.prepare("SELECT COUNT(*) n FROM licenses").get()!.n, 1);
+});
+
+test("the regular price takes over at 11:59 PM PST on December 31 without breaking launch-price sessions", async (t) => {
+  const end = Date.UTC(2027, 0, 1, 7, 59);
+  const lineItems = (f: ReturnType<typeof setup>) =>
+    f.createParams.map((params) => (params.line_items as { price: string }[])[0].price);
+  // Without a regular price configured, nothing switches.
+  t.mock.method(Date, "now", () => end + 60_000);
+  const unset = setup();
+  await unset.order();
+  assert.deepEqual(lineItems(unset), ["price_TEST"]);
+  assert.match(await (await unset.call("/buy")).text(), /\$5 once \(launch price\)/);
+
+  const f = setup();
+  f.env.REGULAR_PRICE_ID = "price_REGULAR";
+  // One minute before: launch price, launch copy.
+  t.mock.method(Date, "now", () => end - 60_000);
+  const early = await f.newOrder();
+  assert.match(await (await f.call("/buy")).text(), /\$5 once \(launch price\)/);
+  // From 11:59 PM PST: regular price and copy for new sessions.
+  t.mock.method(Date, "now", () => end);
+  const buy = await (await f.call("/buy")).text();
+  assert.match(buy, /\$9 once\. No subscription\./);
+  assert.match(buy, /<b>\$9<\/b>/);
+  assert.doesNotMatch(buy, /\$5 once|launch price ends/);
+  await f.newOrder();
+  assert.deepEqual(lineItems(f), ["price_TEST", "price_REGULAR"]);
+  // The session opened at $5 before the switch, paid after it, still mints its key.
+  f.state.linePriceId = "price_TEST";
+  assert.equal((await f.signed("checkout.session.completed", "evt_launch_late")).status, 200);
+  const claim = await f.call("/v1/checkout/claim", "POST", early.cookie, undefined, {
+    Origin: origin,
+  });
+  assert.equal(claim.status, 200);
+  // Reopening that order reuses its $5 session instead of making a new one.
+  assert.equal(
+    (await f.call("/v1/checkout", "POST", early.cookie, { orderId: early.orderId })).status,
+    200,
+  );
+  assert.equal(f.creates, 2);
+  // A replayed event mints no second key.
+  assert.equal((await f.signed("checkout.session.completed", "evt_launch_late")).status, 200);
+  assert.equal(f.db.sql.prepare("SELECT COUNT(*) n FROM licenses").get()!.n, 1);
+  // The regular-price session mints its own key.
+  f.state.linePriceId = "price_REGULAR";
+  assert.equal(
+    (await f.signed("checkout.session.completed", "evt_regular", "cs_test_disposable_2")).status,
+    200,
+  );
+  assert.equal(f.db.sql.prepare("SELECT COUNT(*) n FROM licenses").get()!.n, 2);
+});
+
+test("a paid session carrying any other price mints no key", async () => {
+  const f = setup();
+  f.env.REGULAR_PRICE_ID = "price_REGULAR";
+  await f.order();
+  f.state.linePriceId = "price_OTHER";
+  assert.equal((await f.signed("checkout.session.completed", "evt_other_price")).status, 503);
+  assert.equal(f.db.sql.prepare("SELECT COUNT(*) n FROM licenses").get()!.n, 0);
+});
+
+test("a malformed or duplicate regular price ID is a configuration error", async () => {
+  for (const value of ["nope", "price_TEST"]) {
+    const f = setup();
+    f.env.REGULAR_PRICE_ID = value;
+    assert.notEqual((await f.call("/buy")).status, 200, value);
+  }
 });
 
 test("checkout keeps where the buyer clicked Get DayBoard Pro, and only a clean tag", async () => {

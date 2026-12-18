@@ -1,5 +1,12 @@
 import type Stripe from "stripe";
-import { ORDER_ACCESS_DAYS, siteOrigin, type Config, type Env } from "./config.ts";
+import {
+  ORDER_ACCESS_DAYS,
+  regularPriceOn,
+  salePriceId,
+  siteOrigin,
+  type Config,
+  type Env,
+} from "./config.ts";
 import { decrypt, hash, randomToken } from "./crypto.ts";
 import { assets } from "./assets.ts";
 import { error, json, limit, readJson, sameOrigin, securityHeaders } from "./http.ts";
@@ -126,6 +133,7 @@ function pageContext(env: Env, cfg: Config): PageContext {
     site: siteOrigin(env) ?? DEFAULT_SITE_ORIGIN,
     activationLimit: cfg.activationLimit,
     emailsKey: mailer(env) !== null,
+    regularPrice: regularPriceOn(cfg),
   };
 }
 function receiptUrl(cfg: Config, orderId: string): string {
@@ -181,7 +189,8 @@ export async function checkout(
     if (!order) return error(401, "claim_required");
     if (order.state !== "pending") return json({ url: receiptUrl(cfg, orderId) });
     try {
-      const price = await stripe.prices.retrieve(cfg.priceId);
+      const priceId = salePriceId(cfg);
+      const price = await stripe.prices.retrieve(priceId);
       if (
         !price.active ||
         price.type !== "one_time" ||
@@ -197,7 +206,7 @@ export async function checkout(
           {
             mode: "payment",
             client_reference_id: orderId,
-            line_items: [{ price: cfg.priceId, quantity: 1 }],
+            line_items: [{ price: priceId, quantity: 1 }],
             success_url: receiptUrl(cfg, orderId),
             cancel_url: source ? `${cfg.origin}/buy?from=${source}` : `${cfg.origin}/buy`,
             integration_identifier: "dayboard_ynevvaow",

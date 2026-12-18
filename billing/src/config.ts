@@ -3,6 +3,8 @@ export interface Env {
   SERVICE_ORIGIN: string;
   PRODUCT_ID: string;
   PRICE_ID: string;
+  /** Optional. The price sold from LAUNCH_PRICE_ENDS on. Unset: PRICE_ID stays on sale. */
+  REGULAR_PRICE_ID?: string;
   PRICE_CURRENCY: string;
   ENVIRONMENT: string;
   ACTIVATION_LIMIT: string;
@@ -25,6 +27,7 @@ export interface Config {
   origin: string;
   productId: string;
   priceId: string;
+  regularPriceId: string | null;
   currency: string;
   environment: "test" | "live";
   activationLimit: number;
@@ -41,6 +44,9 @@ export function config(env: Env): Config {
     throw new Error("SERVICE_ORIGIN must be an HTTPS origin");
   if (!/^prod_[A-Za-z0-9]+$/.test(env.PRODUCT_ID) || !/^price_[A-Za-z0-9]+$/.test(env.PRICE_ID))
     throw new Error("product and price IDs required");
+  const regular = env.REGULAR_PRICE_ID?.trim() || null;
+  if (regular !== null && (!/^price_[A-Za-z0-9]+$/.test(regular) || regular === env.PRICE_ID))
+    throw new Error("regular price ID invalid");
   if (!/^[a-z]{3}$/.test(env.PRICE_CURRENCY)) throw new Error("currency required");
   if (env.ENVIRONMENT !== "test" && env.ENVIRONMENT !== "live")
     throw new Error("environment required");
@@ -61,11 +67,29 @@ export function config(env: Env): Config {
     origin: origin.origin,
     productId: env.PRODUCT_ID,
     priceId: env.PRICE_ID,
+    regularPriceId: regular,
     currency: env.PRICE_CURRENCY,
     environment: env.ENVIRONMENT,
     activationLimit: Number(env.ACTIVATION_LIMIT),
   };
 }
+
+// First minute of the regular price: December 31, 2026, 11:59 PM PST. The app's countdown
+// (renderer/lib/license.ts) uses the same instant.
+export const LAUNCH_PRICE_ENDS = Date.UTC(2027, 0, 1, 7, 59);
+
+// True once the regular price is on sale. Without REGULAR_PRICE_ID the launch price stays on.
+export const regularPriceOn = (cfg: Config, now = Date.now()) =>
+  cfg.regularPriceId !== null && now >= LAUNCH_PRICE_ENDS;
+
+// The price a new Checkout Session uses.
+export const salePriceId = (cfg: Config, now = Date.now()) =>
+  regularPriceOn(cfg, now) ? cfg.regularPriceId! : cfg.priceId;
+
+// Prices a paid session may carry. A session opened at the launch price before the switch
+// and paid after it still gets its key; the order row ties every session to this Worker.
+export const paidPriceIds = (cfg: Config) =>
+  cfg.regularPriceId === null ? [cfg.priceId] : [cfg.priceId, cfg.regularPriceId];
 
 // How long a browser keeps access to its checkout order and receipt page.
 export const ORDER_ACCESS_DAYS = 7;
