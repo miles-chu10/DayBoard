@@ -165,8 +165,8 @@ export function buildChangelogPage(options: {
               <button class="button" type="submit" disabled>Email me updates</button>
             </div>
             <p class="signup-note">
-              Get these notes by email when a new version is out. Nothing else, and you can
-              unsubscribe in one click. See the <a href="/privacy#website">privacy page</a>.
+              Get these notes by email when a new version is out. One welcome email first, nothing
+              else, and you can unsubscribe in one click. See the <a href="/privacy#website">privacy page</a>.
             </p>
             <p class="signup-status" role="status" aria-live="polite"></p>
             <noscript

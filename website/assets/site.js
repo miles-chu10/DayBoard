@@ -118,8 +118,8 @@ function markSubscribed(form) {
   done.innerHTML =
     '<span class="check" aria-hidden="true">✓</span>' +
     "<div><strong>You're on the list.</strong>" +
-    "<p>We'll email this address when the next DayBoard version is out. Every email has an" +
-    " unsubscribe link.</p></div>";
+    "<p>If this address is new to the list, a welcome email is on its way. After that, we'll" +
+    " email it when a new DayBoard version is out. Every email has an unsubscribe link.</p></div>";
   form.replaceChildren(done);
   form.removeAttribute("aria-busy");
   return done;
