@@ -118,7 +118,10 @@ test("signs up only on the API's success answer, posting the trimmed address to 
   assert.ok(requests[0].init.signal);
   for (const { form } of view.views) {
     assert.match(form.children[0].innerHTML, /You're on the list\./);
-    assert.match(form.children[0].innerHTML, /If this address is new to the list, a welcome email is on its way/);
+    assert.match(
+      form.children[0].innerHTML,
+      /If this address is new to the list, a welcome email is on its way/,
+    );
     assert.match(form.children[0].innerHTML, /unsubscribe link/);
     assert.equal(form.attributes["aria-busy"], undefined);
   }
