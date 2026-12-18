@@ -492,10 +492,15 @@ test("real Worker and D1 record the desktop app's daily check-in", async (t) => 
   }
 });
 
-test("real Worker and D1 take a signup, send the update email once and honour its unsubscribe link", async () => {
+test("real Worker and D1 take a signup, welcome it, send the update email once and honour its unsubscribe link", async () => {
   const adminToken = randomToken();
   const site = "https://site.runtime.test";
-  const mails: { to: string[]; text: string; headers: Record<string, string> }[] = [];
+  const mails: {
+    to: string[];
+    subject: string;
+    text: string;
+    headers: Record<string, string>;
+  }[] = [];
   const mf = new Miniflare(
     convertV4MiniflareOptions({
       modules: true,
@@ -549,6 +554,17 @@ test("real Worker and D1 take a signup, send the update email once and honour it
       });
     for (const email of ["one@runtime.test", "two@runtime.test", "one@runtime.test"])
       assert.deepEqual(await (await signup(email)).json(), { ok: true });
+    // Each new address gets one welcome email, sent after the reply; the repeat gets none.
+    for (let i = 0; i < 50 && mails.length < 2; i++) await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual(
+      mails.map((mail) => [mail.to[0], mail.subject]).sort(),
+      ["one@runtime.test", "two@runtime.test"].map((to) => [
+        to,
+        "DayBoard updates: You're on the list",
+      ]),
+    );
+    assert.match(mails[0].text, /Unsubscribe: https:\S+\/unsubscribe\?t=[a-f0-9]{32}/);
+    mails.length = 0;
     const list = (await (await admin("subscribers")).json()) as { recipients: number };
     assert.equal(list.recipients, 2);
     const message = { version: "1.3.11", subject: "DayBoard 1.3.11 is out", text: "It's out." };

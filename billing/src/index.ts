@@ -53,7 +53,7 @@ export function createWorker(
         if (path === USAGE_CHECKIN_PATH) return await usageCheckIn(request, env);
         if (path === FOUND_VIA_PATH) return await foundViaAnswer(request, env);
         if (path.startsWith("/v1/admin/")) return await admin(request, env, cfg, send, ctx);
-        if (path === SUBSCRIBE_PATH) return await subscribe(request, env);
+        if (path === SUBSCRIBE_PATH) return await subscribe(request, env, cfg, send, ctx);
         if (path === UNSUBSCRIBE_PATH) return await unsubscribe(request, env);
         if (
           [

@@ -230,6 +230,103 @@ test("the form refuses other origins, bad input and too many tries, and ignores 
   assert.deepEqual(logged, []);
 });
 
+test("a new signup gets one welcome email with its own unsubscribe link", async () => {
+  const { signup, sent, token, rows } = setup();
+  assert.equal((await signup("visitor@example.test")).status, 200);
+  assert.equal(sent.length, 1);
+  const [{ headers, body }] = sent;
+  const link = `${origin}/unsubscribe?t=${token("visitor@example.test")}`;
+  assert.deepEqual(body.to, ["visitor@example.test"]);
+  assert.equal(body.from, sender);
+  assert.equal(body.subject, "DayBoard updates: You're on the list");
+  assert.equal(headers["idempotency-key"], `dayboard-welcome/${token("visitor@example.test")}`);
+  assert.equal(
+    body.headers["List-Unsubscribe"],
+    `<${link}>, <mailto:support@getdayboard.com?subject=Unsubscribe>`,
+  );
+  assert.equal(body.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
+  assert.ok(body.text.includes(`Unsubscribe: ${link}`));
+  assert.ok(body.html.includes(`href="${link}"`));
+  assert.ok(body.text.includes(`Download DayBoard: ${site}/download?utm_source=newsletter`));
+  assert.ok(body.html.includes(">You&#39;re on the list</h1>"));
+  assert.match(body.text, /signed up for DayBoard updates at site\.example\.test/);
+
+  // Signing up again, or after unsubscribing, sends nothing more.
+  assert.equal((await signup("visitor@example.test")).status, 200);
+  rows("UPDATE update_subscribers SET unsubscribed_at=5 RETURNING 1");
+  assert.equal((await signup("visitor@example.test")).status, 200);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(logged, []);
+});
+
+test("the welcome email never blocks or changes a signup", async () => {
+  // A bot, and an address that asked not to be emailed, are not welcomed.
+  const quiet = setup();
+  quiet.db.sql
+    .prepare(
+      "INSERT INTO email_suppressions (email,requested_at,recorded_at,reason,source_ref) VALUES (?,1,1,'unsubscribe','test')",
+    )
+    .run("left@example.test");
+  assert.equal((await quiet.signup("left@example.test")).status, 200);
+  assert.equal((await quiet.signup("bot@example.test", { company: "Acme" })).status, 200);
+  assert.equal(quiet.sent.length, 0);
+
+  // The provider refusing it leaves the person on the list, and the log has no address.
+  const refused = setup();
+  refused.provider.status = 429;
+  assert.equal((await refused.signup("visitor@example.test")).status, 200);
+  assert.equal(refused.rows("SELECT 1 FROM update_subscribers").length, 1);
+  assert.deepEqual(logged, ["Welcome email not sent (429 rate_limit_exceeded)"]);
+
+  // With the email off, signup works as before.
+  const off = setup({ RESEND_API_KEY: undefined });
+  assert.equal((await off.signup("visitor@example.test")).status, 200);
+  assert.equal(off.sent.length, 0);
+
+  // In the Worker the answer doesn't wait for the send.
+  const background = setup();
+  const waiting: Promise<unknown>[] = [];
+  const worker = createWorker(
+    () => assert.fail("Stripe must not be used"),
+    async () => {
+      background.sent.push({} as Sent);
+      return Response.json({ id: "email_1" });
+    },
+  );
+  const answer = await worker.fetch(
+    new Request(`${origin}${subscribePath}`, {
+      method: "POST",
+      headers: {
+        Origin: site,
+        "Content-Type": "application/json",
+        "CF-Connecting-IP": "203.0.113.7",
+      },
+      body: JSON.stringify({ email: "visitor@example.test" }),
+    }),
+    background.env,
+    { waitUntil: (promise) => void waiting.push(promise) },
+  );
+  assert.equal(answer.status, 200);
+  assert.equal(waiting.length, 1);
+  await Promise.all(waiting);
+  assert.equal(background.sent.length, 1);
+});
+
+test("a flood of signups stops getting welcome emails", async () => {
+  const { signup, sent, db, rows } = setup();
+  const insert = db.sql.prepare(
+    "INSERT INTO update_subscribers (email,token,source,subscribed_at) VALUES (?,lower(hex(randomblob(16))),'site',?)",
+  );
+  for (let i = 0; i < 39; i++) insert.run(`recent${i}@example.test`, Date.now());
+  // An old signup doesn't count toward the day.
+  insert.run("old@example.test", 1);
+  assert.equal((await signup("in@example.test")).status, 200);
+  assert.equal(sent.length, 1);
+  assert.equal((await signup("over@example.test")).status, 200);
+  assert.equal(sent.length, 1);
+  assert.equal(rows("SELECT 1 FROM update_subscribers").length, 42);
+});
+
 test("signup is off without a configured website origin", async () => {
   const { signup } = setup({ SITE_ORIGIN: undefined });
   assert.equal((await signup("visitor@example.test")).status, 503);
