@@ -542,7 +542,9 @@
               Groq or OpenRouter API key, whose API terms say they don't train on your data by
               default. OpenRouter requests require providers that don't collect data. With other
               providers, including Claude Code and Codex, AI works without those Google items.
-              <strong>Settings → AI</strong> shows what's shared.
+              Starting in version 1.3.25, DayBoard verifies ChatGPT sign-in locally through the
+              installed Codex CLI without sending a prompt and stops if Codex reports an API key or
+              cannot verify the login. <strong>Settings → AI</strong> shows what's shared.
             </li>
             <li>
               <strong>MCP server (optional):</strong> off by default. When you turn it on, it runs
