@@ -78,13 +78,13 @@ export function config(env: Env): Config {
 // (renderer/lib/license.ts) uses the same instant.
 export const LAUNCH_PRICE_ENDS = Date.UTC(2027, 0, 1, 7, 59);
 
-// True once the regular price is on sale. Without REGULAR_PRICE_ID the launch price stays on.
-export const regularPriceOn = (cfg: Config, now = Date.now()) =>
-  cfg.regularPriceId !== null && now >= LAUNCH_PRICE_ENDS;
-
-// The price a new Checkout Session uses.
-export const salePriceId = (cfg: Config, now = Date.now()) =>
-  regularPriceOn(cfg, now) ? cfg.regularPriceId! : cfg.priceId;
+// The page, quote check and Stripe lookup must all agree on the same base price in cents.
+export const LAUNCH_AMOUNT = 500;
+export const REGULAR_AMOUNT = 900;
+export const salePrice = (cfg: Config, now = Date.now()) =>
+  cfg.regularPriceId !== null && now >= LAUNCH_PRICE_ENDS
+    ? { priceId: cfg.regularPriceId, amount: REGULAR_AMOUNT }
+    : { priceId: cfg.priceId, amount: LAUNCH_AMOUNT };
 
 // Prices a paid session may carry. A session opened at the launch price before the switch
 // and paid after it still gets its key; the order row ties every session to this Worker.

@@ -1,12 +1,5 @@
 import type Stripe from "stripe";
-import {
-  ORDER_ACCESS_DAYS,
-  regularPriceOn,
-  salePriceId,
-  siteOrigin,
-  type Config,
-  type Env,
-} from "./config.ts";
+import { ORDER_ACCESS_DAYS, salePrice, siteOrigin, type Config, type Env } from "./config.ts";
 import { decrypt, hash, randomToken } from "./crypto.ts";
 import { assets } from "./assets.ts";
 import { error, json, limit, readJson, sameOrigin, securityHeaders } from "./http.ts";
@@ -15,6 +8,7 @@ import { mailer } from "./mail.ts";
 import {
   DEFAULT_SITE_ORIGIN,
   busyPage,
+  buyOffer,
   buyPage,
   receiptPage,
   buyScript,
@@ -120,20 +114,28 @@ function asset({ type, body }: (typeof assets)[string]): Response {
 function sourceParam(value: string | null): string | undefined {
   return value !== null && sourcePattern.test(value) ? value : undefined;
 }
-function checkoutFromBody(value: unknown): { orderId: string; source?: string } | null {
+function checkoutFromBody(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const { orderId, source, ...rest } = value as Record<string, unknown>;
+  const { orderId, source, quotedAmount, ...rest } = value as Record<string, unknown>;
   if (Object.keys(rest).length || typeof orderId !== "string" || !orderIdPattern.test(orderId))
     return null;
-  if (source === undefined) return { orderId };
-  return typeof source === "string" && sourcePattern.test(source) ? { orderId, source } : null;
+  if (source !== undefined && (typeof source !== "string" || !sourcePattern.test(source)))
+    return null;
+  if (
+    quotedAmount !== undefined &&
+    (typeof quotedAmount !== "number" || !Number.isSafeInteger(quotedAmount))
+  )
+    return null;
+  return { orderId, source, quotedAmount };
+}
+function priceChanged(amount: number): Response {
+  return json({ error: "price_changed", offer: buyOffer(amount) }, 409);
 }
 function pageContext(env: Env, cfg: Config): PageContext {
   return {
     site: siteOrigin(env) ?? DEFAULT_SITE_ORIGIN,
     activationLimit: cfg.activationLimit,
     emailsKey: mailer(env) !== null,
-    regularPrice: regularPriceOn(cfg),
   };
 }
 function receiptUrl(cfg: Config, orderId: string): string {
@@ -153,7 +155,12 @@ export async function checkout(
     const orderId = randomToken(24);
     const token = randomToken();
     return html(
-      buyPage(orderId, pageContext(env, cfg), sourceParam(url.searchParams.get("from"))),
+      buyPage(
+        orderId,
+        pageContext(env, cfg),
+        salePrice(cfg).amount,
+        sourceParam(url.searchParams.get("from")),
+      ),
       {
         "Set-Cookie": setCookie(orderId, token),
       },
@@ -175,33 +182,42 @@ export async function checkout(
     }
     const parsed = checkoutFromBody(body);
     if (!parsed) return error(400, "invalid_body");
-    const { orderId, source } = parsed;
+    const { orderId, source, quotedAmount } = parsed;
     const token = cookie(request, orderId);
     if (!token) return error(401, "claim_required");
-    const capHash = await hash(token, env.HASH_SECRET);
     const now = Date.now();
-    await env.DB.prepare(
-      "INSERT OR IGNORE INTO orders (id,capability_hash,capability_expires_at,created_at) VALUES (?,?,?,?)",
-    )
-      .bind(orderId, capHash, now + capabilityAge * 1000, now)
-      .run();
-    const order = await currentOrder(request, env, orderId);
-    if (!order) return error(401, "claim_required");
-    if (order.state !== "pending") return json({ url: receiptUrl(cfg, orderId) });
-    try {
-      const priceId = salePriceId(cfg);
-      const price = await stripe.prices.retrieve(priceId);
-      if (
-        !price.active ||
-        price.type !== "one_time" ||
-        price.currency !== cfg.currency ||
-        price.product !== cfg.productId ||
-        price.livemode !== (cfg.environment === "live")
+    const { priceId, amount } = salePrice(cfg, now);
+    // A stale or pre-deploy page may resume its existing session but cannot start a new one.
+    if (quotedAmount === amount) {
+      const capHash = await hash(token, env.HASH_SECRET);
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO orders (id,capability_hash,capability_expires_at,created_at) VALUES (?,?,?,?)",
       )
-        return error(503, "price_configuration_invalid");
+        .bind(orderId, capHash, now + capabilityAge * 1000, now)
+        .run();
+    }
+    const order = await currentOrder(request, env, orderId);
+    if (order && order.state !== "pending") return json({ url: receiptUrl(cfg, orderId) });
+    if (!order?.session_id && quotedAmount !== amount) return priceChanged(amount);
+    if (!order) return error(401, "claim_required");
+    try {
       let session: Stripe.Checkout.Session;
       if (order.session_id) session = await stripe.checkout.sessions.retrieve(order.session_id);
       else {
+        const price = await stripe.prices.retrieve(priceId);
+        if (
+          price.id !== priceId ||
+          !price.active ||
+          price.type !== "one_time" ||
+          price.unit_amount !== amount ||
+          price.currency !== cfg.currency ||
+          price.product !== cfg.productId ||
+          price.livemode !== (cfg.environment === "live")
+        )
+          return error(503, "price_configuration_invalid");
+        // The price lookup itself can straddle the cutoff.
+        const current = salePrice(cfg);
+        if (current.amount !== amount) return priceChanged(current.amount);
         session = await stripe.checkout.sessions.create(
           {
             mode: "payment",
@@ -250,7 +266,8 @@ export async function checkout(
       return error(400, "invalid_body");
     }
     const parsed = checkoutFromBody(body);
-    if (!parsed || parsed.source !== undefined) return error(400, "invalid_body");
+    if (!parsed || parsed.source !== undefined || parsed.quotedAmount !== undefined)
+      return error(400, "invalid_body");
     const { orderId } = parsed;
     const order = await currentOrder(request, env, orderId);
     if (!order) return error(401, "claim_required");
