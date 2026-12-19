@@ -46,6 +46,7 @@ function setup() {
     productOk: true,
     refund: 0,
     throwStripe: false,
+    loseCreateResponse: false,
     chargeCurrency: "usd",
     paymentCurrency: "",
     linePriceId: "price_TEST",
@@ -67,6 +68,7 @@ function setup() {
   let lastOrderId = "";
   let creates = 0;
   const createParams: Record<string, unknown>[] = [];
+  const createKeys: string[] = [];
   const fake = {
     webhooks: realStripe.webhooks,
     prices: {
@@ -87,8 +89,9 @@ function setup() {
     },
     checkout: {
       sessions: {
-        async create(params: { client_reference_id: string }) {
+        async create(params: { client_reference_id: string }, options: { idempotencyKey: string }) {
           if (state.throwStripe) throw new Error("transient Stripe error");
+          createKeys.push(options.idempotencyKey);
           creates++;
           createParams.push(params);
           const created =
@@ -102,6 +105,7 @@ function setup() {
                 };
           created.client_reference_id = params.client_reference_id;
           sessions.set(created.id, created);
+          if (state.loseCreateResponse) throw new Error("lost Stripe response");
           return created;
         },
         async retrieve(sessionId: string) {
@@ -240,6 +244,7 @@ function setup() {
     newOrder,
     signed,
     createParams,
+    createKeys,
     get creates() {
       return creates;
     },
@@ -469,6 +474,46 @@ test("the cutoff during a Stripe price lookup requires a new quote", async (t) =
   const res = await f.call("/v1/checkout", "POST", cookie, { orderId, quotedAmount });
   assert.equal(res.status, 409);
   assert.equal(f.creates, 0);
+});
+
+test("a lost Stripe create response cannot strand the next quote on the old key", async (t) => {
+  const f = setup();
+  f.env.REGULAR_PRICE_ID = "price_REGULAR";
+  const cutoff = Date.UTC(2027, 0, 1, 7, 59);
+  let now = cutoff - 1;
+  t.mock.method(Date, "now", () => now);
+  const { cookie, orderId } = await f.quote("/buy?from=pricing");
+  const source = "pricing";
+  const submit = (quotedAmount: number) =>
+    f.call("/v1/checkout", "POST", cookie, { orderId, source, quotedAmount });
+  f.state.loseCreateResponse = true;
+  assert.equal((await submit(500)).status, 503);
+  f.state.loseCreateResponse = false;
+  now = cutoff;
+
+  const change = await submit(500);
+  assert.equal(change.status, 409);
+  const body = (await change.json()) as { replacementOrderId: string };
+  const nextId = body.replacementOrderId;
+  assert.match(nextId, /^[A-Za-z0-9_-]{32}$/);
+  assert.notEqual(nextId, orderId);
+  const nextCookie = change.headers.get("Set-Cookie")!.split(";")[0];
+  assert.ok(nextCookie.startsWith(`__Host-dayboard-order-${nextId}=`));
+  const retry = await submit(900);
+  assert.equal(retry.status, 409);
+  assert.deepEqual(await retry.json(), body);
+  assert.equal(retry.headers.get("Set-Cookie"), change.headers.get("Set-Cookie"));
+  assert.equal(f.creates, 1);
+
+  const payload = { orderId: nextId, source, quotedAmount: 900 };
+  assert.equal((await f.call("/v1/checkout", "POST", cookie, payload)).status, 401);
+  const confirm = () => f.call("/v1/checkout", "POST", nextCookie, payload);
+  const result = await confirm();
+  assert.equal(result.status, 200);
+  assert.deepEqual(await (await confirm()).json(), await result.json());
+  assert.deepEqual(f.createKeys, [`dayboard-checkout-${orderId}`, `dayboard-checkout-${nextId}`]);
+  assert.deepEqual(f.createParams[1].line_items, [{ price: "price_REGULAR", quantity: 1 }]);
+  assert.deepEqual(f.createParams[1].metadata, { order_id: nextId, source });
 });
 
 test("each configured price must have the advertised Stripe unit amount", async (t) => {

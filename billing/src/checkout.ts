@@ -21,6 +21,7 @@ interface Order {
   session_id: string | null;
   state: "pending" | "ready" | "failed" | "revoked";
   capability_expires_at: number;
+  created_at: number;
 }
 const orderIdPattern = /^[A-Za-z0-9_-]{32}$/;
 // Where a buyer clicked "Get DayBoard Pro" (`/buy?from=download-page`). Kept on the Checkout
@@ -73,7 +74,7 @@ async function currentOrder(request: Request, env: Env, orderId: string): Promis
   const token = cookie(request, orderId);
   if (!token) return null;
   return env.DB.prepare(
-    "SELECT id,session_id,state,capability_expires_at FROM orders WHERE id=? AND capability_hash=? AND capability_expires_at>?",
+    "SELECT id,session_id,state,capability_expires_at,created_at FROM orders WHERE id=? AND capability_hash=? AND capability_expires_at>?",
   )
     .bind(orderId, await hash(token, env.HASH_SECRET), Date.now())
     .first<Order>();
@@ -128,8 +129,18 @@ function checkoutFromBody(value: unknown) {
     return null;
   return { orderId, source, quotedAmount };
 }
-function priceChanged(amount: number): Response {
-  return json({ error: "price_changed", offer: buyOffer(amount) }, 409);
+async function priceChanged(amount: number, env: Env, order: Order | null): Promise<Response> {
+  const change = { error: "price_changed", offer: buyOffer(amount) };
+  if (!order) return json(change, 409);
+
+  // Stripe may have accepted the old price before we could store the session ID.
+  // Keep the replacement stable across retries without reusing the old Stripe key.
+  const scope = `requote:${order.id}:${amount}`;
+  const replacementOrderId = (await hash(`${scope}:id`, env.HASH_SECRET)).slice(0, 32);
+  const token = await hash(`${scope}:cookie`, env.HASH_SECRET);
+  const response = json({ ...change, replacementOrderId }, 409);
+  response.headers.set("Set-Cookie", setCookie(replacementOrderId, token));
+  return response;
 }
 function pageContext(env: Env, cfg: Config): PageContext {
   return {
@@ -198,7 +209,10 @@ export async function checkout(
     }
     const order = await currentOrder(request, env, orderId);
     if (order && order.state !== "pending") return json({ url: receiptUrl(cfg, orderId) });
-    if (!order?.session_id && quotedAmount !== amount) return priceChanged(amount);
+    if (!order?.session_id) {
+      const crossedCutoff = order && salePrice(cfg, order.created_at).amount !== amount;
+      if (quotedAmount !== amount || crossedCutoff) return priceChanged(amount, env, order);
+    }
     if (!order) return error(401, "claim_required");
     try {
       let session: Stripe.Checkout.Session;
@@ -217,7 +231,7 @@ export async function checkout(
           return error(503, "price_configuration_invalid");
         // The price lookup itself can straddle the cutoff.
         const current = salePrice(cfg);
-        if (current.amount !== amount) return priceChanged(current.amount);
+        if (current.amount !== amount) return priceChanged(current.amount, env, order);
         session = await stripe.checkout.sessions.create(
           {
             mode: "payment",

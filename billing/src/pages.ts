@@ -190,12 +190,12 @@ export const busyPage = ({ site }: Pick<PageContext, "site">) => {
 };
 export const buyScript = `const button = document.getElementById('buy');
 const message = document.getElementById('message');
-const { orderId, source } = button.dataset;
 button.onkeydown = event => {
   if (event.key === 'Enter' && event.repeat) event.preventDefault();
 };
 button.onclick = async event => {
   if (button.disabled || event?.detail > 1) return;
+  const { orderId, source } = button.dataset;
   button.disabled = true;
   message.textContent = 'Opening checkout…';
   try {
@@ -209,6 +209,7 @@ button.onclick = async event => {
       document.querySelector('.price').textContent = headline;
       document.querySelector('.lede').textContent = detail;
       document.querySelector('.total b').textContent = total;
+      if (data.replacementOrderId) button.dataset.orderId = data.replacementOrderId;
       button.dataset.quotedAmount = String(amount);
       button.textContent = 'Confirm ' + total + ' and continue';
       message.textContent = 'The price changed to ' + total + '. Confirm the new total to open checkout.';
