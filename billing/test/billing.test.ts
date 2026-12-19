@@ -380,7 +380,9 @@ test("an open $5 tab needs a second click at $9, keeping the same order and sour
     dataset: { orderId, source: "pricing", quotedAmount: String(quotedAmount) },
     disabled: false,
     textContent: "",
-    onclick: async () => assert.fail("buy script did not attach"),
+    onclick: async (event: { detail: number }) => {
+      assert.fail(`buy script did not attach for click ${event.detail}`);
+    },
   };
   const message = { textContent: "" };
   const fields: Record<string, { textContent: string }> = {
@@ -403,7 +405,8 @@ test("an open $5 tab needs a second click at $9, keeping the same order and sour
     { assign: (url: string) => redirects.push(url) },
   );
   now = cutoff;
-  await button.onclick();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await button.onclick({ detail: 1 });
   assert.deepEqual(statuses, [409]);
   assert.deepEqual(redirects, []);
   assert.equal(f.creates, 0);
@@ -413,8 +416,17 @@ test("an open $5 tab needs a second click at $9, keeping the same order and sour
   assert.equal(fields[".total b"].textContent, "$9");
   assert.match(message.textContent, /price changed to \$9/);
   assert.match(button.textContent, /Confirm \$9/);
+  // Touch taps can both report detail 1. A mouse double-click reports 2 on the second click.
+  assert.equal(button.disabled, true);
+  t.mock.timers.tick(200);
+  await button.onclick({ detail: 1 });
+  t.mock.timers.tick(400);
   assert.equal(button.disabled, false);
-  await Promise.all([button.onclick(), button.onclick()]);
+  await button.onclick({ detail: 2 });
+  assert.deepEqual(statuses, [409]);
+  assert.equal(f.creates, 0);
+  const click = () => button.onclick({ detail: 1 });
+  await Promise.all([click(), click()]);
   assert.deepEqual(statuses, [409, 200]);
   assert.deepEqual(redirects, [f.session.url]);
   assert.equal(f.creates, 1);

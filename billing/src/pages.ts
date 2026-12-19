@@ -191,8 +191,11 @@ export const busyPage = ({ site }: Pick<PageContext, "site">) => {
 export const buyScript = `const button = document.getElementById('buy');
 const message = document.getElementById('message');
 const { orderId, source } = button.dataset;
-button.onclick = async () => {
-  if (button.disabled) return;
+button.onkeydown = event => {
+  if (event.key === 'Enter' && event.repeat) event.preventDefault();
+};
+button.onclick = async event => {
+  if (button.disabled || event?.detail > 1) return;
   button.disabled = true;
   message.textContent = 'Opening checkout…';
   try {
@@ -209,7 +212,11 @@ button.onclick = async () => {
       button.dataset.quotedAmount = String(amount);
       button.textContent = 'Confirm ' + total + ' and continue';
       message.textContent = 'The price changed to ' + total + '. Confirm the new total to open checkout.';
-      button.disabled = false;
+      // A fast response can land between the two taps of a single gesture.
+      setTimeout(() => {
+        button.disabled = false;
+        if (event?.detail === 0 && document.activeElement === document.body) button.focus();
+      }, 600);
       return;
     }
     if (!response.ok || !data.url) throw new Error();
