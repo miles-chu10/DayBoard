@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import type { WaitUntil } from "./beta.ts";
-import type { Config, Env } from "./config.ts";
+import { paidPriceIds, type Config, type Env } from "./config.ts";
 import { mintLicense } from "./crypto.ts";
 import { error, json, readBoundedText } from "./http.ts";
 import { deliverLicenseEmail, queueLicenseEmail } from "./license-email.ts";
@@ -57,7 +57,8 @@ async function paid(
     items.has_more ||
     items.data.length !== 1 ||
     item.quantity !== 1 ||
-    item.price?.id !== cfg.priceId ||
+    !item.price ||
+    !paidPriceIds(cfg).includes(item.price.id) ||
     id(item.price.product) !== cfg.productId ||
     item.price.currency !== cfg.currency ||
     item.price.livemode !== (cfg.environment === "live")

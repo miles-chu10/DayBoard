@@ -78,6 +78,7 @@ function setup(overrides: Partial<Env> = {}) {
         id: "price_TEST",
         active: true,
         type: "one_time",
+        unit_amount: 500,
         currency: "usd",
         product: "prod_TEST",
         livemode: false,
@@ -172,7 +173,8 @@ function setup(overrides: Partial<Env> = {}) {
     const page = await buy.text();
     const orderId = page.match(/data-order-id="([A-Za-z0-9_-]{32})"/)![1];
     const cookie = buy.headers.get("Set-Cookie")!.split(";")[0];
-    assert.equal((await call("/v1/checkout", cookie, { orderId })).status, 200);
+    const checkout = await call("/v1/checkout", cookie, { orderId, quotedAmount: 500 });
+    assert.equal(checkout.status, 200);
     const sessionId = `cs_test_disposable_${sessions.size}`;
     const claim = async () => {
       const response = await call("/v1/checkout/claim", cookie, { orderId });
@@ -239,6 +241,21 @@ function setup(overrides: Partial<Env> = {}) {
     },
   };
 }
+
+test("a $5 session paid after cutover still issues one key and one email on replay", async (t) => {
+  const f = setup({ REGULAR_PRICE_ID: "price_REGULAR" });
+  const cutoff = Date.UTC(2027, 0, 1, 7, 59);
+  let now = cutoff - 1;
+  t.mock.method(Date, "now", () => now);
+  const { sessionId, claim } = await f.order();
+  now = cutoff + 1;
+  for (const id of ["evt_late", "evt_late", "evt_repeat"])
+    assert.equal((await f.signed("checkout.session.completed", id, sessionId)).status, 200);
+  await f.cron();
+  assert.equal((await claim()).status, 200);
+  assert.equal(f.db.sql.prepare("SELECT COUNT(*) n FROM licenses").get()!.n, 1);
+  assert.equal(f.attempts.length, 1);
+});
 
 test("a paid order emails the buyer their key once, however often Stripe repeats the event", async () => {
   const f = setup({ SITE_ORIGIN: "https://site.example.test" });

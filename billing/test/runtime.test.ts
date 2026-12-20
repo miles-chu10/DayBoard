@@ -123,6 +123,7 @@ test("real Worker, D1 and Stripe SDK complete delivery, desktop activation and r
             object: "price",
             active: true,
             type: "one_time",
+            unit_amount: 500,
             currency: "usd",
             product: "prod_RUNTIME",
             livemode: false,
@@ -229,7 +230,10 @@ test("real Worker, D1 and Stripe SDK complete delivery, desktop activation and r
     );
     const cookies = orders.map((o) => o.cookie).join("; ");
     for (const order of orders) {
-      const response = await request("/v1/checkout", "POST", cookies, { orderId: order.orderId });
+      const response = await request("/v1/checkout", "POST", cookies, {
+        orderId: order.orderId,
+        quotedAmount: 500,
+      });
       assert.equal(response.status, 200);
       assert.match(
         ((await response.json()) as { url: string }).url,
