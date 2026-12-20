@@ -65,7 +65,8 @@ Copy `wrangler.example.jsonc` to `wrangler.jsonc` (git-ignored) in the intended 
 | ------------------ | ------------------------------------------------------------------------------------------------------------ |
 | `SERVICE_ORIGIN`   | Exact HTTPS origin of this Worker, with no path, query, or trailing slash                                    |
 | `PRODUCT_ID`       | Single allowlisted Stripe product ID (`prod_…`)                                                              |
-| `PRICE_ID`         | Single active, one-time Stripe price ID (`price_…`)                                                          |
+| `PRICE_ID`         | Single active, one-time Stripe price ID (`price_…`): the launch price                                        |
+| `REGULAR_PRICE_ID` | Optional. The price sold from Dec 31, 2026, 11:59 PM PST (see below)                                         |
 | `PRICE_CURRENCY`   | Lowercase three-letter currency of that price                                                                |
 | `ENVIRONMENT`      | `test` or `live`; must match the Stripe secret and all Stripe objects                                        |
 | `ACTIVATION_LIMIT` | Merchant-chosen decimal device cap, 1–99                                                                     |
@@ -73,6 +74,12 @@ Copy `wrangler.example.jsonc` to `wrangler.jsonc` (git-ignored) in the intended 
 | `MAIL_FROM`        | Optional. Sender of the [license key](#license-key-email) and [update newsletter](#update-newsletter) emails |
 
 The buy and receipt pages link to `/pricing` and `/refund` on `SITE_ORIGIN` (on `https://getdayboard.com` when it isn't set) and show `ACTIVATION_LIMIT` as the Mac cap. The price and refund copy ($5 once, 14 days) and the support address `support@getdayboard.com` are fixed text in `src/pages.ts`; change them there if the policy changes.
+
+### Launch price cutover
+
+The launch price (`PRICE_ID`, $5) ends December 31, 2026 at 11:59 PM PST (`LAUNCH_PRICE_ENDS` in `src/config.ts`, the same instant as the app's countdown). To switch to $9 without a deploy at midnight, create the $9 one-time price on the same product in Stripe ahead of time, set `REGULAR_PRICE_ID` to it, and deploy. Until the cutoff nothing changes. From the cutoff, new Checkout Sessions use `REGULAR_PRICE_ID` and the buy page shows $9. A session opened at $5 before the cutoff and paid after it still gets its key, because fulfillment accepts either configured price (plus the product, currency, mode and order checks). Any other price is refused. Without `REGULAR_PRICE_ID`, the launch price stays on sale and the buy page keeps its launch copy.
+
+The buy page sends the displayed base price in cents as `quotedAmount`. For a new session, a missing or stale quote returns `409 price_changed` with the current offer and no redirect. The page updates the total and asks the buyer to confirm it. Tabs running an older script must reload. The Worker selects the price ID and checks Stripe's `unit_amount` (500 for launch, 900 for regular) before creating a session. A mismatch returns `503 price_configuration_invalid`. A retry with a saved session ID resumes that session. If an order already exists without a saved session ID when the price changes, the 409 supplies a stable replacement order ID and cookie. This keeps the new price off the original Stripe idempotency key. An untouched tab keeps its original order ID. Payment verification still allows local currency and tax differences.
 
 These are **server secrets**, never public Worker variables, build constants, repository files, or `.env` files:
 
@@ -110,7 +117,7 @@ Exact checkout HTTP shapes:
 | Request                                   | Body/query                                                       | Authorization and result                                                                                                                                                             |
 | ----------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET /buy`                                | none                                                             | Sets the per-order cookie and returns the purchase page; no Stripe Session yet                                                                                                       |
-| `POST /v1/checkout`                       | JSON `{ "orderId": "<32 base64url chars>", "source"?: "<tag>" }` | Exact Origin plus matching per-order cookie; creates/reuses that order and Stripe Session. Retrying after a lost response returns the same Session URL.                              |
+| `POST /v1/checkout`                       | `{ "orderId": "<id>", "quotedAmount": 500, "source"?: "<tag>" }` | Exact Origin plus matching per-order cookie; creates/reuses that order and Stripe Session. Retrying after a lost response returns the same Session URL.                              |
 | `GET /v1/checkout/status?order=<orderId>` | query                                                            | Matching per-order cookie; returns `{ "state": "pending"                                                                                                                             | "ready" | "failed" | "revoked" }` |
 | `POST /v1/checkout/claim`                 | JSON `{ "orderId": "<32 base64url chars>" }`                     | Exact Origin plus matching per-order cookie; only a paid, unrevoked order returns `{ "licenseKey": "DAYB_..." }`, plus `"email": "pending"` or `"sent"` when the key is also emailed |
 

@@ -1,5 +1,5 @@
 import { FONT_PATH, ICON_PATH } from "./assets.ts";
-import { ORDER_ACCESS_DAYS } from "./config.ts";
+import { LAUNCH_AMOUNT, ORDER_ACCESS_DAYS, REGULAR_AMOUNT } from "./config.ts";
 
 // The one support address every buyer-facing page links to.
 export const SUPPORT_EMAIL = "support@getdayboard.com";
@@ -126,14 +126,33 @@ interface Layout {
 const layout = (body: string, { title, site, nav, page, script }: Layout) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#fbfbfa" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#111110" media="(prefers-color-scheme: dark)"><title>${title}</title><link rel="icon" href="${ICON_PATH}">${styles}${script ? `<script src="${script}" defer></script>` : ""}</head><body><header class="top"><a class="brand" href="${site}/"><img src="${ICON_PATH}" alt="" width="34" height="34">DayBoard</a><nav aria-label="DayBoard website">${nav}</nav></header><main class="${page}">${body}</main></body></html>`;
 
+const launch = `$${LAUNCH_AMOUNT / 100}`;
+const regular = `$${REGULAR_AMOUNT / 100}`;
+
+export function buyOffer(amount: number) {
+  const isLaunch = amount === LAUNCH_AMOUNT;
+  const total = isLaunch ? launch : regular;
+  return {
+    amount,
+    total,
+    headline: `${total} once${isLaunch ? " (launch price)" : ""}. No subscription.`,
+    detail: isLaunch
+      ? `The launch price ends December 31, 2026 at 11:59 PM PST. After that, DayBoard Pro is ${regular}. If you buy at ${launch}, you keep your license and all future updates.`
+      : `The ${launch} launch price ended December 31, 2026. Earlier buyers keep their license and all future updates.`,
+  };
+}
+
 export const buyPage = (
   orderId: string,
   { site, activationLimit, emailsKey }: PageContext,
+  amount: number,
   source?: string,
 ) => {
   const origin = escapeHtml(site);
+  const { total, headline, detail } = buyOffer(amount);
+  const offer = `<p class="price">${headline}</p><p class="lede">${detail}</p>`;
   return layout(
-    `<div class="rise"><h1>DayBoard Pro</h1><p class="price">$5 once (launch price). No subscription.</p><p class="lede">The launch price ends December 31, 2026 at 11:59 PM PST. After that, DayBoard Pro is $9. If you buy at $5, you keep your license and all future updates.</p><ul class="facts"><li><strong>Unlocks DayBoard's AI features.</strong> Everything else in DayBoard stays free. You bring your own AI provider; Pro doesn't include AI usage.</li><li><strong>Use on up to ${macs(activationLimit)}</strong> with one license key.</li><li><strong>For Macs with Apple silicon</strong> on macOS 14 Sonoma or later.</li><li><strong>${REFUND_DAYS}-day refunds.</strong> Ask within ${REFUND_DAYS} days of buying for a full refund.</li></ul><p class="links">See <a href="${origin}/pricing">pricing</a> and the <a href="${origin}/refund">refund policy</a>. Questions? Email ${supportLink}.</p></div><div class="card rise late"><div class="ticket" aria-hidden="true"><div class="ticket-head"><b>DayBoard Pro</b><span>License key</span></div><span class="key ghost">DAYB_ •••• •••• ••••</span><p class="ticket-foot">${emailsKey ? "Shown right after you pay, and emailed to you." : "Shown right after you pay."}</p></div><p class="total"><span>One-time payment</span><b>$5</b></p><button id="buy" type="button" data-order-id="${escapeHtml(orderId)}"${source ? ` data-source="${escapeHtml(source)}"` : ""}>Continue to checkout</button><p id="message" role="status" aria-live="polite"></p><small>Checkout opens securely with Stripe. Link, Stripe's checkout service, is the seller of record and emails your receipt. After you pay, your license key appears on the receipt page in this browser.${emailsKey ? " We also email the key to the address you use at checkout." : ""}</small></div>`,
+    `<div class="rise"><h1>DayBoard Pro</h1>${offer}<ul class="facts"><li><strong>Unlocks DayBoard's AI features.</strong> Everything else in DayBoard stays free. You bring your own AI provider; Pro doesn't include AI usage.</li><li><strong>Use on up to ${macs(activationLimit)}</strong> with one license key.</li><li><strong>For Macs with Apple silicon</strong> on macOS 14 Sonoma or later.</li><li><strong>${REFUND_DAYS}-day refunds.</strong> Ask within ${REFUND_DAYS} days of buying for a full refund.</li></ul><p class="links">See <a href="${origin}/pricing">pricing</a> and the <a href="${origin}/refund">refund policy</a>. Questions? Email ${supportLink}.</p></div><div class="card rise late"><div class="ticket" aria-hidden="true"><div class="ticket-head"><b>DayBoard Pro</b><span>License key</span></div><span class="key ghost">DAYB_ •••• •••• ••••</span><p class="ticket-foot">${emailsKey ? "Shown right after you pay, and emailed to you." : "Shown right after you pay."}</p></div><p class="total"><span>One-time payment</span><b>${total}</b></p><button id="buy" type="button" data-order-id="${escapeHtml(orderId)}" data-quoted-amount="${amount}"${source ? ` data-source="${escapeHtml(source)}"` : ""}>Continue to checkout</button><p id="message" role="status" aria-live="polite"></p><small>Checkout opens securely with Stripe. Link, Stripe's checkout service, is the seller of record and emails your receipt. After you pay, your license key appears on the receipt page in this browser.${emailsKey ? " We also email the key to the address you use at checkout." : ""}</small></div>`,
     {
       title: "Get DayBoard Pro",
       site: origin,
@@ -169,7 +188,45 @@ export const busyPage = ({ site }: Pick<PageContext, "site">) => {
     },
   );
 };
-export const buyScript = `const button=document.getElementById('buy'),message=document.getElementById('message'),orderId=button.dataset.orderId,source=button.dataset.source;button.onclick=async()=>{button.disabled=true;message.textContent='Opening checkout…';try{const response=await fetch('/v1/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(source?{orderId,source}:{orderId})});const data=await response.json();if(!response.ok||!data.url)throw new Error();location.assign(data.url)}catch{message.textContent='Checkout could not open. Reload this page and try again, or email support.';button.disabled=false}};`;
+export const buyScript = `const button = document.getElementById('buy');
+const message = document.getElementById('message');
+button.onkeydown = event => {
+  if (event.key === 'Enter' && event.repeat) event.preventDefault();
+};
+button.onclick = async event => {
+  if (button.disabled || event?.detail > 1) return;
+  const { orderId, source } = button.dataset;
+  button.disabled = true;
+  message.textContent = 'Opening checkout…';
+  try {
+    const response = await fetch('/v1/checkout', {
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId, source, quotedAmount: Number(button.dataset.quotedAmount) })
+    });
+    const data = await response.json();
+    if (response.status === 409 && data.error === 'price_changed') {
+      const { amount, total, headline, detail } = data.offer;
+      document.querySelector('.price').textContent = headline;
+      document.querySelector('.lede').textContent = detail;
+      document.querySelector('.total b').textContent = total;
+      if (data.replacementOrderId) button.dataset.orderId = data.replacementOrderId;
+      button.dataset.quotedAmount = String(amount);
+      button.textContent = 'Confirm ' + total + ' and continue';
+      message.textContent = 'The price changed to ' + total + '. Confirm the new total to open checkout.';
+      // A fast response can land between the two taps of a single gesture.
+      setTimeout(() => {
+        button.disabled = false;
+        if (event?.detail === 0 && document.activeElement === document.body) button.focus();
+      }, 600);
+      return;
+    }
+    if (!response.ok || !data.url) throw new Error();
+    location.assign(data.url);
+  } catch {
+    message.textContent = 'Checkout could not open. Reload this page and try again, or email support.';
+    button.disabled = false;
+  }
+};`;
 // show() ends the wait; checking() keeps the three dots moving and polls again. Copy feedback goes
 // to #copied beside the buttons, never to the page's status line above the key.
 export const receiptScript =
