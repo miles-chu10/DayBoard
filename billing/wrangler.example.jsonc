@@ -29,11 +29,11 @@
     "ENVIRONMENT": "REPLACE_WITH_test_OR_live",
     "ACTIVATION_LIMIT": "3",
     "SITE_ORIGIN": "REPLACE_WITH_WEBSITE_HTTPS_ORIGIN",
-    // Optional. With the RESEND_API_KEY secret, emails each buyer their license key. Leave it
-    // out to keep the email off. See "License key email" in README.md.
+    // Optional. With the RESEND_API_KEY secret, enables license key emails and update newsletter
+    // (welcome and release) emails. Leave it out to keep email off. See README.md.
     // "MAIL_FROM": "REPLACE_WITH_SENDER_NAME <REPLACE_WITH_ADDRESS_ON_A_RESEND_VERIFIED_DOMAIN>",
-    // Optional. A postal address line for the footer of release emails. See "Update newsletter"
-    // in README.md.
+    // Optional. A postal address line for the footer of update newsletter emails (welcome and
+    // release). See "Update newsletter" in README.md.
     // "UPDATES_POSTAL_ADDRESS": "REPLACE_WITH_POSTAL_ADDRESS",
   },
   // Retries license key emails and sends queued release emails. It does nothing while email is off.
