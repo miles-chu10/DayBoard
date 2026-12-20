@@ -18,8 +18,8 @@ const stubs = {
   "settings-store.js": `export const getSettings=async()=>{const f=globalThis.__cacheFixture; if(f.settingsDelay) await new Promise(r=>setTimeout(r,f.settingsDelay)); return f.settings}; export const getMcpServers=async()=>globalThis.__cacheFixture.mcpServers??[]; export const deleteMcpServer=()=>{}; export const normalizeMcpServer=x=>x; export const saveMcpServer=()=>{}; export const saveSettings=()=>{}; export const settingsAffectData=()=>false;`,
   "demo-data.js": `export const isDemoMode=()=>false; export const assertNotDemo=()=>{}; export const demoAssistantReply=()=>''; export const demoCompletion=()=>'';`,
   "attachments.js": `export const attachmentContext=async()=>''; export const pickAttachments=async()=>[];`,
-  "codex-models.js": `export const listCodexModels=async()=>globalThis.__cacheFixture.codexModels??[];`,
-  "cli-providers.js": `export const runCliCompletion=async(options)=>{const run=globalThis.__cacheFixture.cli; if(!run) throw Error('CLI must not run'); return run(options)}; export const checkCliProvider=()=>{}; export const isCancelled=()=>false; export const listGeminiModels=()=>[]; export const resolveCli=async()=>null; export const startCliSignIn=async()=>{throw Error('sign-in must not run')}; export const cancelCliSignIn=()=>{};`,
+  "codex-models.js": `export const clearCodexModels=()=>{}; export const listCodexModels=async()=>globalThis.__cacheFixture.codexModels??[];`,
+  "cli-providers.js": `export const runCliCompletion=async(options)=>{const run=globalThis.__cacheFixture.cli; if(!run) throw Error('CLI must not run'); return run(options)}; export const codexAvailable=async()=>false; export const checkCliProvider=()=>{}; export const isCancelled=()=>false; export const listGeminiModels=()=>[]; export const resolveCli=async()=>null; export const startCliSignIn=async()=>{throw Error('sign-in must not run')}; export const cancelCliSignIn=()=>{};`,
   "assistant-mcp.js": `export const resolveAssistantMcpServers=()=>{const f=globalThis.__cacheFixture; return f.tools.length||f.mcpErrors?.length ? [{}] : []};`,
   "mcp-client.js": `export const testMcpServer=async()=>({}); export const openMcpSession=async(servers, transportForServer)=>{const f=globalThis.__cacheFixture; if(f.testMcpTransport) await f.testMcpTransport(servers,transportForServer); if(f.mcpDelay) await new Promise(r=>setTimeout(r,f.mcpDelay)); return {tools:f.tools,errors:f.mcpErrors??[],close:async()=>{f.closed++}}};`,
   "provider-resolution.js": `export const resolveConfiguredProvider=async p=>p;`,
@@ -153,7 +153,7 @@ async function load(
             (args) => ({ path: args.path, namespace: "cli-fixture" }),
           );
           api.onLoad({ filter: /.*/, namespace: "cli-fixture" }, () => ({
-            contents: `export const getToolEnv=async()=>({}); export const getCliEnv=async()=>({}); export const CLI_ENV_STRIP={claude:[],codex:[],gemini:[],grok:[]}; export const toStringEnv=x=>x; export const resolveCli=async()=>null; export const getSettings=async()=>({}); export const listCodexModels=async()=>[]; export const claudeModelArgs=()=>[]; export const codexModelArgs=()=>[];`,
+            contents: `export const getToolEnv=async()=>({}); export const getCliEnv=async()=>({}); export const CLI_ENV_STRIP={claude:[],codex:[],gemini:[],grok:[]}; export const toStringEnv=x=>x; export const resolveCli=async()=>null; export const getSettings=async()=>({}); export const clearCodexModels=()=>{}; export const listCodexModels=async()=>[]; export const claudeModelArgs=()=>[]; export const codexModelArgs=()=>[];`,
             loader: "js",
           }));
         }

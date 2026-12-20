@@ -358,7 +358,7 @@ export type ProviderStatus =
     }
   | {
       ok: false;
-      reason: "missing" | "not-logged-in" | "failed";
+      reason: "missing" | "not-logged-in" | "other-login" | "failed";
       message: string;
     };
 

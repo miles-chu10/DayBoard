@@ -20,6 +20,7 @@ import {
 import { isApiKeyProvider } from "./settings";
 
 export const codexModelsKey = ["codex-models"] as const;
+export const aiAvailabilityKey = ["ai-availability"] as const;
 
 export function useCodexModels(enabled: boolean) {
   return useQuery({
@@ -42,7 +43,7 @@ export function useClaudeModels() {
 export function useProviderAvailability() {
   useChatGPTUpdates();
   return useQuery({
-    queryKey: ["ai-availability"],
+    queryKey: aiAvailabilityKey,
     queryFn: () => invoke<ProviderAvailability>("ai:availability"),
     staleTime: 60_000,
   });

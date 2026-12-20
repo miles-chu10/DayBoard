@@ -27,9 +27,9 @@ const BINARY_CANDIDATES: Record<CliProvider, string[]> = {
     ".bun/bin/claude",
   ],
   codex: [
+    ".local/bin/codex",
     "/opt/homebrew/bin/codex",
     "/usr/local/bin/codex",
-    ".local/bin/codex",
     ".npm-global/bin/codex",
     ".bun/bin/codex",
   ],
@@ -54,7 +54,7 @@ export const CLI_ENV_STRIP: Record<CliProvider, string[]> = {
     "AWS_SECRET_ACCESS_KEY",
     "GOOGLE_APPLICATION_CREDENTIALS",
   ],
-  codex: ["OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY"],
+  codex: ["OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN"],
   gemini: ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS"],
   grok: ["XAI_API_KEY", "GROK_MODELS_BASE_URL"],
 };
@@ -92,5 +92,6 @@ export async function resolveCli(provider: CliProvider, refresh = false): Promis
     resolvedBinaries.set(provider, found);
     return found;
   }
+  resolvedBinaries.delete(provider);
   return null;
 }

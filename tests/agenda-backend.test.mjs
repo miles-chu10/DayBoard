@@ -81,13 +81,11 @@ export async function findAgendaEvent(requestId) {
 }
 export async function listTasksWithCoverage() { return { items: [], coverage: { complete: true, loaded: 0 } }; }
 export async function listTaskLists() { return []; }
-export async function listEventsWithCoverage() { return { items: [], coverage: { complete: true, loaded: 0 } }; }
 export async function createEvent() {}
 export async function createTask() {}
 export async function listCalendars() { return { calendars: [], limited: false }; }
 export function clearCalendarListCache() {}
 export async function listCompletedTasks() { return fixture().completedTasks ?? []; }
-export async function listEventsBetween() { return []; }
 export async function setTaskCompleted() {}
 `;
 

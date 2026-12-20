@@ -36,11 +36,11 @@ interface TrustedWindow {
 }
 
 const trustedWindows = new Map<number, TrustedWindow>();
-let licenseAccess: () => Promise<void> = async () => {
+let licenseAccess: (channel?: string) => Promise<void> = async () => {
   throw new Error("License status is not ready. Try again shortly.");
 };
 
-export function setLicenseAccessGuard(guard: () => Promise<void>): void {
+export function setLicenseAccessGuard(guard: (channel?: string) => Promise<void>): void {
   licenseAccess = guard;
 }
 
@@ -50,7 +50,7 @@ export function setLicenseAccessGuard(guard: () => Promise<void>): void {
  */
 export function runGuardedCommand<T>(channel: string, run: () => Promise<T>): Promise<T> {
   return runAppOperation(async () => {
-    if (requiresLicenseAccess(channel)) await licenseAccess();
+    if (requiresLicenseAccess(channel)) await licenseAccess(channel);
     return run();
   });
 }
@@ -186,7 +186,7 @@ function registerInvoke(channel: string, prepare: () => InvokeListener): void {
     assertChannelAllowed(assertTrustedSender(event), channel);
     const operation = async () => {
       const listener = prepare();
-      if (requiresLicenseAccess(channel)) await licenseAccess();
+      if (requiresLicenseAccess(channel)) await licenseAccess(channel);
       return listener(event, ...args);
     };
     // Updater control/status must remain callable while the app is frozen for installation.
@@ -216,7 +216,7 @@ export const ipcMain = {
   ): void {
     registry.registerHandler<TPayload, TChunk, TResult>(channel, async (payload, send, context) => {
       const providerSignal = captureSession?.(context.signal);
-      if (requiresLicenseAccess(channel)) await licenseAccess();
+      if (requiresLicenseAccess(channel)) await licenseAccess(channel);
       return handler(payload, send, { ...context, providerSignal });
     });
   },

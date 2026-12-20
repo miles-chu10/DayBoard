@@ -24,12 +24,13 @@ import { runCompletion } from "../services/ai/completion.js";
 import {
   cancelCliSignIn,
   checkCliProvider,
+  codexAvailable,
   listGeminiModels,
   resolveCli,
   startCliSignIn,
 } from "../services/ai/cli-providers.js";
 import { captureChatGPTSession, getChatGPTState } from "../services/ai/chatgpt-auth.js";
-import { listCodexModels } from "../services/ai/codex-models.js";
+import { clearCodexModels, listCodexModels } from "../services/ai/codex-models.js";
 import { pickAttachments } from "../services/ai/attachments.js";
 import { transcribe } from "../services/ai/dictation.js";
 import {
@@ -256,7 +257,12 @@ export function registerAIHandlers(): void {
         message: "Subscription accounts aren't available in the App Store edition.",
       };
     }
-    return checkCliProvider(input.provider, input.verify === true);
+    const status = await checkCliProvider(input.provider, input.verify === true);
+    if (input.provider === "codex" && input.recheck === true) {
+      clearCodexModels();
+      ipcMain.broadcast("ai:codexStatusChecked", status);
+    }
+    return status;
   });
 
   // Each subscription CLI's own browser sign-in; DayBoard never sees the account's tokens.
@@ -271,13 +277,21 @@ export function registerAIHandlers(): void {
         const error = await shell.openPath(file);
         if (error) throw new Error(`Couldn't open Terminal: ${error}`);
       },
-      onFinished: (provider, ok) => ipcMain.broadcast("ai:cliSignInFinished", { provider, ok }),
+      onFinished: (provider, ok) => {
+        if (provider === "codex") clearCodexModels();
+        ipcMain.broadcast("ai:cliSignInFinished", { provider, ok });
+      },
     });
   });
   ipcMain.handle("ai:cliSignInCancel", (_event, payload: unknown) => {
     const input = asObject(payload, "ai:cliSignInCancel");
     assertCliProvider(input.provider, "ai:cliSignInCancel");
     cancelCliSignIn(input.provider);
+    ipcMain.broadcast("ai:cliSignInFinished", {
+      provider: input.provider,
+      ok: false,
+      cancelled: true,
+    });
   });
 
   // The exact model each Claude Code alias ran as, so Settings and the composer can name the default.
@@ -345,14 +359,14 @@ export function registerAIHandlers(): void {
       };
     const [claude, codex, gemini, grok, keys] = await Promise.all([
       resolveCli("claude"),
-      resolveCli("codex"),
+      codexAvailable(),
       resolveCli("gemini"),
       resolveCli("grok"),
       getApiKeyStatuses(),
     ]);
     return {
       claude: Boolean(claude),
-      codex: Boolean(codex),
+      codex,
       chatgpt: (await getChatGPTState()).sharing,
       gemini: Boolean(gemini),
       grok: Boolean(grok),

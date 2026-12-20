@@ -105,6 +105,11 @@ export const PROVIDER_LABEL: Record<AssistantProvider, string> = {
   openrouter: "OpenRouter",
 };
 
+/** Name the CLI explicitly when choosing a subscription during setup. */
+export function providerSetupLabel(provider: AIProvider): string {
+  return provider === "codex" ? "ChatGPT via Codex" : PROVIDER_LABEL[provider];
+}
+
 /** Subscription accounts vs. pay-per-use API keys, for grouping in pickers. */
 /** Empty in the App Store edition, whose sandbox can't run the subscription CLIs. */
 export const SUBSCRIPTION_PROVIDERS: readonly CliProviderId[] = isAppStoreBuild
@@ -133,7 +138,7 @@ export function providerUsesMcp(provider: AIProvider): boolean {
 export const PROVIDER_DETAIL: Record<AIProvider, string> = {
   claude: "Uses your Claude subscription through Claude Code.",
   chatgpt: "Sign in with ChatGPT to use your plan. No API key or command-line tool needed.",
-  codex: "Uses your existing ChatGPT sign-in through the Codex CLI.",
+  codex: "Uses your ChatGPT subscription through the Codex CLI on this Mac. No API key needed.",
   gemini: "Uses your Google AI subscription through the Antigravity CLI (agy).",
   grok: "Uses your SuperGrok or X subscription through xAI's Grok Build CLI.",
   openai: "Pay per use with your OpenAI API key.",

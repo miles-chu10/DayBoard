@@ -27,12 +27,13 @@ import {
   aiPlanCopy,
   ONBOARDING_STEPS,
   providerIndicator,
+  providerReady,
   type OnboardingStep,
 } from "../lib/onboarding";
 import { useAccounts, useRequestCalendarAccess, useRequestRemindersAccess } from "../lib/queries";
 import {
   PROVIDER_DETAIL,
-  PROVIDER_LABEL,
+  providerSetupLabel,
   SUBSCRIPTION_PROVIDERS,
   useSettingsEditor,
 } from "../lib/settings";
@@ -67,10 +68,10 @@ export function OnboardingDialog({ onDone }: { onDone: () => void }) {
   const [confirmingAi, setConfirmingAi] = React.useState(false);
   const index = ONBOARDING_STEPS.indexOf(step);
   const current = settings?.ai.enabled && settings.ai.providerChosen ? settings.ai.provider : "";
-  // AI turns on only with a tool that's installed: an AI feature that runs (such as sorting new
-  // mail) starts the trial, so a missing tool would spend trial days on errors.
-  const ready =
-    useProviderStatus(isSubscriptionProvider(choice) ? choice : undefined).data?.ok === true;
+  // A background AI feature can start the trial, so wait for the selected tool to be ready.
+  const provider = isSubscriptionProvider(choice) ? choice : undefined;
+  const status = useProviderStatus(provider);
+  const ready = !status.isFetching && providerReady(provider, status.data);
 
   function goTo(target: OnboardingStep) {
     // The AI step starts on the provider already in use, if any.
@@ -432,7 +433,7 @@ function AiStep({
           ))}
         </RadioGroupPrimitive.Root>
       ) : null}
-      <div className="mt-2 flex min-h-8 items-center justify-between gap-3">
+      <div className="mt-2 flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <Text variant="small" color="secondary" className="min-w-0">
           {selected
             ? selectedStatus && !selectedStatus.ok && selectedStatus.reason !== "not-logged-in"
@@ -440,7 +441,7 @@ function AiStep({
               : PROVIDER_DETAIL[selected]
             : null}
         </Text>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {selected ? <CliAccountControls provider={selected} hideStatus /> : null}
           <Button
             size="small"
@@ -469,7 +470,7 @@ function ProviderChoice({ provider }: { provider: CliProviderId }) {
     <RadioGroupPrimitive.Item
       value={provider}
       className={cn(
-        "flex items-center gap-2.5 rounded-xl border border-separator bg-background px-3 py-2.5 text-left",
+        "flex min-w-0 items-center gap-1.5 rounded-xl border border-separator bg-background px-2 py-2.5 text-left",
         "transition-[border-color,background-color,box-shadow] duration-150",
         "hover:bg-list-hover",
         "data-[state=checked]:border-accent data-[state=checked]:bg-accent-5 data-[state=checked]:shadow-[inset_0_0_0_1px_var(--color-accent)]",
@@ -480,9 +481,7 @@ function ProviderChoice({ provider }: { provider: CliProviderId }) {
         <ProviderMark provider={provider} className="size-4" />
       </IconTile>
       <span className="flex min-w-0 flex-col gap-0.5">
-        <Text variant="strong" truncate>
-          {PROVIDER_LABEL[provider]}
-        </Text>
+        <Text variant="strong">{providerSetupLabel(provider)}</Text>
         <Status variant={indicator.variant}>{indicator.text}</Status>
       </span>
     </RadioGroupPrimitive.Item>

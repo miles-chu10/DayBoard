@@ -27,7 +27,7 @@ import { clearAttachmentPicks } from "./services/ai/attachments.js";
 import { clearReminderIdentities } from "./services/apple-reminders.js";
 import { drainNativeThemeWrites, loadNativeTheme } from "./platform/native-theme.js";
 import { registerUpdateHandlers } from "./handlers/updates.js";
-import { registerUsageCheckIn } from "./handlers/usage.js";
+import { registerFoundVia, registerUsageCheckIn } from "./handlers/usage.js";
 import { pauseAndDrainAppOperations, resumeAppOperations } from "./services/runtime-activity.js";
 
 let updates: ReturnType<typeof registerUpdateHandlers> | undefined;
@@ -179,6 +179,7 @@ if (acquireSingleInstanceLock()) {
         resumeAfterInstallFailure: resumeAppOperations,
       });
       const usageCheckIn = registerUsageCheckIn();
+      registerFoundVia();
       setupApplicationMenu({
         checkForUpdates: () => updates!.checkNow(),
         openQuickCapture: () => void showPanel("capture"),

@@ -1,21 +1,32 @@
-import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Status, toast } from "@renderer/ui";
 import type { CliProviderId, CliSignInStart, ProviderStatus } from "@main/shared-types";
 
 import { errorMessage, invoke, openExternal } from "../lib/ipc";
-import { providerIndicator } from "../lib/onboarding";
+import { aiAvailabilityKey, codexModelsKey } from "../lib/ai-models";
+import { canStartCliSignIn, providerIndicator } from "../lib/onboarding";
 import { PROVIDER_LABEL } from "../lib/settings";
 
 export const providerStatusKey = (provider: CliProviderId | undefined) =>
   ["provider-status", provider] as const;
+const CODEX_SETUP_URL = "https://learn.chatgpt.com/docs/codex/cli";
+
+function readProviderStatus(provider: CliProviderId | undefined) {
+  return invoke<ProviderStatus>("ai:providerStatus", { provider, verify: false }).catch(
+    (error: unknown): ProviderStatus => {
+      if (provider !== "codex") throw error;
+      return { ok: false, reason: "failed", message: errorMessage(error) };
+    },
+  );
+}
+
 const signInKey = (provider: CliProviderId) => ["cli-sign-in", provider] as const;
 
 /** Whether a provider's command-line tool is installed and signed in, without sending a request. */
 export function useProviderStatus(provider: CliProviderId | undefined) {
   return useQuery({
     queryKey: providerStatusKey(provider),
-    queryFn: () => invoke<ProviderStatus>("ai:providerStatus", { provider, verify: false }),
+    queryFn: () => readProviderStatus(provider),
     enabled: provider !== undefined,
     staleTime: 60_000,
   });
@@ -40,28 +51,24 @@ export function useCliSignIn(provider: CliProviderId) {
     staleTime: Infinity,
   }).data;
 
-  useEffect(() => {
-    if (!waiting) return;
-    return window.dayboard.ipc.onNotification("ai:cliSignInFinished", (params) => {
-      const event = params as { provider?: string; ok?: boolean } | null;
-      if (event?.provider !== provider) return;
-      queryClient.setQueryData(signInKey(provider), null);
-      void queryClient.invalidateQueries({ queryKey: providerStatusKey(provider) });
-      if (event.ok) toast.success(`Signed in to ${PROVIDER_LABEL[provider]}`);
-      else toast.error("Sign-in didn't finish", { description: "Try again from Settings › AI." });
-    });
-  }, [waiting, provider, queryClient]);
-
   const start = useMutation({
     mutationFn: () => invoke<CliSignInStart>("ai:cliSignIn", { provider }),
     onSuccess: (result) => {
-      if (result.kind === "browser") queryClient.setQueryData(key, result);
-      else if (result.kind === "terminal")
+      if (result.kind === "browser") {
+        queryClient.setQueryData(key, result);
+      } else if (result.kind === "terminal") {
         toast(`Finish signing in to ${PROVIDER_LABEL[provider]} in Terminal`, {
-          description: "Then come back and choose Test.",
+          description:
+            provider === "codex"
+              ? "Then come back and choose Check again."
+              : "Then come back and choose Test.",
         });
-      else {
+      } else {
         void queryClient.invalidateQueries({ queryKey: providerStatusKey(provider) });
+        if (provider === "codex") {
+          void queryClient.invalidateQueries({ queryKey: aiAvailabilityKey });
+          void queryClient.invalidateQueries({ queryKey: codexModelsKey });
+        }
         toast.success(`Signed in to ${PROVIDER_LABEL[provider]}`);
       }
     },
@@ -91,8 +98,12 @@ export function CliAccountControls({
   const status = useProviderStatus(provider);
   const { waiting, start, cancel } = useCliSignIn(provider);
   const verify = useMutation({
-    mutationFn: () => invoke<ProviderStatus>("ai:providerStatus", { provider, verify: true }),
+    mutationFn: () =>
+      provider === "codex"
+        ? invoke<ProviderStatus>("ai:providerStatus", { provider, verify: false, recheck: true })
+        : invoke<ProviderStatus>("ai:providerStatus", { provider, verify: true }),
     onSuccess: (result) => {
+      if (provider === "codex") return; // ai:codexStatusChecked updates every window.
       queryClient.setQueryData(providerStatusKey(provider), result);
       if (result.ok) toast.success(`${PROVIDER_LABEL[provider]} is signed in and ready`);
       else toast.error(result.message);
@@ -125,18 +136,32 @@ export function CliAccountControls({
     start.isPending || verify.isPending
       ? {
           variant: "loading" as const,
-          text: start.isPending ? "Opening…" : "Testing…",
+          text: start.isPending ? "Opening…" : provider === "codex" ? "Checking…" : "Testing…",
         }
       : providerIndicator(status.isPending ? undefined : current);
   const missing = current?.ok === false && current.reason === "missing";
-  const showSignIn =
-    !missing && current !== undefined && !(current.ok && current.signedIn === true);
-  const showTest = current?.ok === true || current?.reason === "failed";
-  const busy = start.isPending || verify.isPending || status.isPending;
+  const showSignIn = canStartCliSignIn(provider, current);
+  const showTest = provider !== "codex" && (current?.ok === true || current?.reason === "failed");
+  const busy = start.isPending || verify.isPending || status.isFetching;
 
   return (
-    <div className="flex shrink-0 items-center gap-2">
+    <div
+      className={
+        hideStatus
+          ? "flex flex-wrap items-center gap-2"
+          : "flex max-w-[50%] shrink-0 flex-wrap items-center justify-end gap-2"
+      }
+    >
       {hideStatus ? null : <Status variant={indicator.variant}>{indicator.text}</Status>}
+      {provider === "codex" && missing ? (
+        <Button
+          size="small"
+          variant="transparent"
+          onClick={() => void openExternal(CODEX_SETUP_URL)}
+        >
+          Codex setup guide
+        </Button>
+      ) : null}
       {showSignIn ? (
         <Button
           size="small"
@@ -147,9 +172,9 @@ export function CliAccountControls({
           {signInLabel(provider)}
         </Button>
       ) : null}
-      {showTest ? (
+      {provider === "codex" || showTest ? (
         <Button size="small" onClick={() => verify.mutate()} disabled={busy}>
-          Test
+          {provider === "codex" ? "Check again" : "Test"}
         </Button>
       ) : null}
     </div>

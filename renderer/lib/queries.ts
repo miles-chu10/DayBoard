@@ -7,6 +7,7 @@ import {
   type QueryFunctionContext,
 } from "@tanstack/react-query";
 import { toast } from "@renderer/ui";
+import { aiAvailabilityKey, codexModelsKey } from "./ai-models";
 import type {
   ItemListInfo,
   AccountsStatus,
@@ -16,6 +17,7 @@ import type {
   AgendaScopedState,
   AgendaState,
   AppSettings,
+  CliProviderId,
   CalendarEventItem,
   CalendarListResult,
   DataChangedEvent,
@@ -24,6 +26,7 @@ import type {
   McpServerConfig,
   ReminderItem,
   ReviewData,
+  ProviderStatus,
   SettingsChangedEvent,
   SourceId,
   SourceResult,
@@ -35,7 +38,13 @@ import { debounce } from "../../shared/debounce";
 import { clearAccountScopedQueries, refreshMeetingNotes } from "./account-scoped-queries";
 import { errorMessage, invoke } from "./ipc";
 import { clearLaunchCache } from "./launch-cache";
-import { settingsQueryKey, settingsSaveInFlight, sourceOn, useSettings } from "./settings";
+import {
+  PROVIDER_LABEL,
+  settingsQueryKey,
+  settingsSaveInFlight,
+  sourceOn,
+  useSettings,
+} from "./settings";
 import { buildTodos, linkedKeys, type Todo } from "./todos";
 
 export const queryKeys = {
@@ -73,8 +82,9 @@ const SETTINGS_SETTLE_MS = 600;
 const todoWrites = new Set<string>();
 const todoVersions = new Map<string, number>();
 
-export function useAccounts() {
+export function useAccounts(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.accounts,
     queryFn: () => invoke<AccountsStatus>("accounts:getStatus"),
     staleTime: 30_000,
@@ -252,9 +262,42 @@ export function useBackendSync() {
           void queryClient.invalidateQueries({ queryKey: queryKeys[event.source] });
         void queryClient.invalidateQueries({ queryKey: queryKeys.review });
       }),
-      ipc.onNotification("ai:cliSignInFinished", () => {
-        void queryClient.invalidateQueries({ queryKey: ["provider-status"] });
-        void queryClient.invalidateQueries({ queryKey: ["ai-availability"] });
+      ipc.onNotification("ai:codexStatusChecked", (params) => {
+        const status = params as ProviderStatus;
+        const statusKey = ["provider-status", "codex"] as const;
+        void queryClient.cancelQueries({ queryKey: statusKey });
+        queryClient.setQueryData(statusKey, status);
+        void queryClient.invalidateQueries({ queryKey: aiAvailabilityKey });
+        if (status.ok && status.signedIn === true) {
+          void queryClient.invalidateQueries({ queryKey: codexModelsKey });
+        } else {
+          void queryClient.cancelQueries({ queryKey: codexModelsKey });
+          queryClient.setQueryData(codexModelsKey, []);
+        }
+      }),
+      ipc.onNotification("ai:cliSignInFinished", (params) => {
+        const event = params as {
+          provider?: CliProviderId;
+          ok?: boolean;
+          cancelled?: boolean;
+        } | null;
+        if (event?.provider) {
+          // Browser sign-in may finish while the user is visiting another Settings tab.
+          const key = ["cli-sign-in", event.provider];
+          if (queryClient.getQueryData(key)) {
+            queryClient.setQueryData(key, null);
+            if (event.ok) toast.success(`Signed in to ${PROVIDER_LABEL[event.provider]}`);
+            else if (!event.cancelled)
+              toast.error("Sign-in didn't finish", {
+                description: "Try again from Settings › AI.",
+              });
+          }
+          void queryClient.invalidateQueries({ queryKey: ["provider-status", event.provider] });
+        }
+        void queryClient.invalidateQueries({ queryKey: aiAvailabilityKey });
+        if (event?.provider === "codex" && event.ok === true) {
+          void queryClient.invalidateQueries({ queryKey: codexModelsKey });
+        }
       }),
       ipc.onNotification("ai:claudeModelsChanged", () => {
         void queryClient.invalidateQueries({ queryKey: ["claude-models"] });

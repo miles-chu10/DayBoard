@@ -18,7 +18,8 @@ import { registerMeetingNotesHandlers } from "./meeting-notes.js";
 import { registerAgentHandlers } from "./agent.js";
 import { registerListSyncHandlers } from "./list-sync.js";
 import { registerNoteDraftHandlers } from "./note-drafts.js";
-import { assertLicenseAccess } from "../services/license/index.js";
+import { assertLicenseAccess, setTrialStartCheck } from "../services/license/index.js";
+import { assertCodexLoginBeforeTrial } from "../services/ai/cli-providers.js";
 import { copyFeedbackAddress, openFeedbackEmail } from "../services/feedback.js";
 import { setLicenseAccessGuard } from "../platform/ipc.js";
 import { isSettingsTab } from "../../shared/settings-navigation.js";
@@ -27,6 +28,7 @@ import { getSettingsWindow, openSettingsWindow, setMainTabCount } from "../windo
 import { app, ipcMain, logger } from "../platform/index.js";
 
 export function registerHandlers(): void {
+  setTrialStartCheck(assertCodexLoginBeforeTrial);
   setLicenseAccessGuard(assertLicenseAccess);
   logger.info("handlers", "Registering IPC handlers...");
 

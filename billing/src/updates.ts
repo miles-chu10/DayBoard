@@ -16,8 +16,9 @@ import {
 } from "./pages.ts";
 
 // The update newsletter: people sign up on the website, and each published version is announced
-// to them once, by an email the owner sends through the admin routes. Every email carries the
-// recipient's own unsubscribe link. Nothing here logs an address.
+// to them once, by an email the owner sends through the admin routes. A new signup also gets one
+// welcome email. Every email carries the recipient's own unsubscribe link. Nothing here logs an
+// address.
 
 export const SUBSCRIBE_PATH = "/v1/updates/subscribe";
 export const UNSUBSCRIBE_PATH = "/unsubscribe";
@@ -32,6 +33,11 @@ const GIVE_UP_MS = 23 * 60 * 60 * 1000;
 const EMAILS_PER_RUN = 10;
 // Resend accepts two requests a second, so sends are spaced out. Tests set the gap to zero.
 export const pacing = { gapMs: 550 };
+// Welcome emails share Resend's daily allowance with license key emails. Past this many website
+// signups in a day, new ones still join the list but get no welcome, so a flood of signups can't
+// use up the allowance.
+const WELCOMES_PER_DAY = 40;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const LIST_MAX = 5000;
 const SUBJECT_MAX = 150;
 const BODY_MAX = 8000;
@@ -48,8 +54,71 @@ function newToken(): string {
 const ACTIVE = `s.unsubscribed_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM email_suppressions x WHERE x.email=s.email)`;
 
+const WELCOME_SUBJECT = "DayBoard updates: You're on the list";
+/** The welcome email's text, in the release email's format. */
+export function welcomeText(site: string): string {
+  const link = (path: string) =>
+    `${site}${path}?utm_source=newsletter&utm_medium=email&utm_campaign=welcome`;
+  return [
+    "Thanks for signing up. From here on you'll get one short email when a new DayBoard version is out: what changed and where to get it.",
+    "DayBoard is a Mac app that puts your calendar, tasks and mail in one dashboard, with an AI assistant for things like meeting prep. It works with Google Calendar, Google Tasks, Gmail and Apple Reminders. It's free, and the AI features have a 14-day free trial.",
+    `[Download DayBoard](${link("/download")})`,
+    "## New to DayBoard?",
+    `- **Getting started:** ${site}/docs\n- **What changed lately:** ${site}/changelog`,
+    "Questions or ideas? Reply to this email. I read every message.",
+    "Miles",
+  ].join("\n\n");
+}
+
+// Sent once, when an address first joins the list from the website. It is a courtesy: a failure
+// is logged without the address and never fails the signup, and nothing retries it.
+async function sendWelcome(
+  env: Env,
+  cfg: Config,
+  send: Send,
+  email: string,
+  token: string,
+): Promise<void> {
+  const mail = mailer(env);
+  if (!mail) return;
+  try {
+    const now = Date.now();
+    const state = await env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM update_subscribers WHERE source='site' AND subscribed_at>?)
+        AS recent, EXISTS (SELECT 1 FROM email_suppressions WHERE email=?) AS suppressed`,
+    )
+      .bind(now - DAY_MS, email)
+      .first<{ recent: number; suppressed: number }>();
+    if (!state || state.suppressed || state.recent > WELCOMES_PER_DAY) return;
+    const site = siteOrigin(env) ?? DEFAULT_SITE_ORIGIN;
+    const { message, headers } = messageFor(env, cfg, {
+      token,
+      subject: WELCOME_SUBJECT,
+      body: welcomeText(site),
+    });
+    const failure = await sendMail(
+      mail,
+      send,
+      email,
+      message,
+      `dayboard-welcome/${token}`,
+      headers,
+    );
+    if (failure) console.error(`Welcome email not sent (${failure})`);
+  } catch {
+    // The cause could quote the address, so the log gets only a generic message.
+    console.error("Welcome email failed");
+  }
+}
+
 /** POST from the website's signup form. Only the site's own origin may call it. */
-export async function subscribe(request: Request, env: Env): Promise<Response> {
+export async function subscribe(
+  request: Request,
+  env: Env,
+  cfg: Config,
+  send: Send,
+  ctx?: WaitUntil,
+): Promise<Response> {
   const site = siteOrigin(env);
   const headers = {
     ...securityHeaders,
@@ -86,13 +155,21 @@ export async function subscribe(request: Request, env: Env): Promise<Response> {
     // New, existing and unsubscribed addresses get the same answer, so the form can't reveal who
     // is on the list. An address that unsubscribed stays unsubscribed: only its own link, or a
     // message to support, brings it back, so nobody else can re-add it.
+    const token = newToken();
     const inserted = await env.DB.prepare(
       `INSERT INTO update_subscribers (email,token,source,subscribed_at) VALUES (?,?,'site',?)
       ON CONFLICT(email) DO NOTHING`,
     )
-      .bind(email, newToken(), Date.now())
+      .bind(email, token, Date.now())
       .run();
     if (!inserted.success) throw new Error("not saved");
+    // Only an address that is new to the list is welcomed, and the answer doesn't wait for it,
+    // so neither the reply nor its timing says whether the address was already here.
+    if (inserted.meta.changes > 0) {
+      const welcome = sendWelcome(env, cfg, send, email, token);
+      if (ctx) ctx.waitUntil(welcome);
+      else await welcome;
+    }
     return reply(200, { ok: true });
   } catch {
     // Database errors can quote the address, so the log gets only a generic message.

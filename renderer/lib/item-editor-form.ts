@@ -112,14 +112,6 @@ export function eventTimesAreValid(
   return !start && !end;
 }
 
-export function itemEditorCanSave(
-  kind: "task" | "reminder" | "event",
-  fields: Pick<ItemEditorFields, "allDay" | "start" | "end">,
-  original?: CalendarEventItem | null,
-): boolean {
-  return kind !== "event" || eventTimesAreValid(fields, original);
-}
-
 export function reminderDueChanged(
   original: { dueDate: string | null; dueTime: string | null },
   fields: Pick<ItemEditorFields, "dueDate" | "dueTime">,

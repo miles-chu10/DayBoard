@@ -39,19 +39,9 @@ const event = (overrides = {}) => ({
   ...overrides,
 });
 
-test("task and reminder forms do not require calendar times to save", async () => {
+test("blank event times are invalid", async () => {
   const form = await load();
   assert.equal(form.eventTimesAreValid({ allDay: false, start: "", end: "" }), false);
-  assert.equal(form.itemEditorCanSave("task", { allDay: false, start: "", end: "" }), true);
-  assert.equal(form.itemEditorCanSave("reminder", { allDay: false, start: "", end: "" }), true);
-  assert.equal(form.itemEditorCanSave("event", { allDay: false, start: "", end: "" }), false);
-  assert.equal(
-    form.reminderDueChanged(
-      { dueDate: "2026-09-24", dueTime: "09:30" },
-      { dueDate: "2026-09-24", dueTime: "09:30" },
-    ),
-    false,
-  );
 });
 
 test("all-day form dates stay inclusive while provider payload dates stay exclusive", async () => {
@@ -76,12 +66,9 @@ test("nonexistent spring-forward start and end times cannot be saved", async () 
     });
     const fields = form.eventEditorFields(original);
     const missing = "2027-03-14T02:30";
-    assert.equal(form.itemEditorCanSave("event", { ...fields, start: missing }, original), false);
-    assert.equal(form.itemEditorCanSave("event", { ...fields, end: missing }, original), false);
-    assert.equal(
-      form.itemEditorCanSave("event", { ...fields, start: "2027-03-14T03:30" }, original),
-      true,
-    );
+    assert.equal(form.eventTimesAreValid({ ...fields, start: missing }, original), false);
+    assert.equal(form.eventTimesAreValid({ ...fields, end: missing }, original), false);
+    assert.equal(form.eventTimesAreValid({ ...fields, start: "2027-03-14T03:30" }, original), true);
   } finally {
     if (previousTimezone === undefined) delete process.env.TZ;
     else process.env.TZ = previousTimezone;
@@ -94,6 +81,13 @@ test("unchanged calendar description and reminder deadline are omitted from prov
   const fields = form.eventEditorFields(original);
   assert.equal(fields.notes, "Line one\nLine two");
   assert.equal(form.changedCalendarDescription(original, fields), undefined);
+  assert.equal(
+    form.reminderDueChanged(
+      { dueDate: "2026-09-24", dueTime: "09:30" },
+      { dueDate: "2026-09-24", dueTime: "09:30" },
+    ),
+    false,
+  );
   assert.equal(
     form.reminderDueChanged(
       { dueDate: "2026-09-24", dueTime: null },
@@ -133,17 +127,14 @@ test("an existing zero-length Google event can be retitled without changing its 
   const original = event({ end: "2026-09-22T09:00:00-07:00" });
   const fields = { ...form.eventEditorFields(original), title: "Renamed" };
   assert.equal(form.eventTimesChanged(original, fields), false);
-  assert.equal(form.itemEditorCanSave("event", fields, original), true);
-  assert.equal(form.itemEditorCanSave("event", fields, event()), false);
-  assert.equal(form.itemEditorCanSave("event", fields), false);
-  assert.equal(form.itemEditorCanSave("event", fields, { ...original, provider: "apple" }), false);
+  assert.equal(form.eventTimesAreValid(fields, original), true);
+  assert.equal(form.eventTimesAreValid(fields, event()), false);
+  assert.equal(form.eventTimesAreValid(fields), false);
+  assert.equal(form.eventTimesAreValid(fields, { ...original, provider: "apple" }), false);
 
   const newStart = "2026-09-22T12:00";
   for (const end of ["2026-09-22T11:00", newStart]) {
-    assert.equal(
-      form.itemEditorCanSave("event", { ...fields, start: newStart, end }, original),
-      false,
-    );
+    assert.equal(form.eventTimesAreValid({ ...fields, start: newStart, end }, original), false);
   }
 });
 
