@@ -418,6 +418,8 @@ test("an open $5 tab needs a second click at $9, keeping the same order and sour
   assert.equal(f.db.sql.prepare("SELECT COUNT(*) n FROM orders").get()!.n, 0);
   assert.match(fields[".price"].textContent, /\$9 once/);
   assert.match(fields[".lede"].textContent, /launch price ended/);
+  // After the switch the page shows one price: no $5 figure next to the $9 total.
+  assert.doesNotMatch(fields[".lede"].textContent, /\$5/);
   assert.equal(fields[".total b"].textContent, "$9");
   assert.match(message.textContent, /price changed to \$9/);
   assert.match(button.textContent, /Confirm \$9/);
