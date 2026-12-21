@@ -490,7 +490,11 @@
           <div class="download-started" data-download-started role="status" hidden>
             <p>
               <strong>Your download has started.</strong> Open the .dmg and drag DayBoard into
-              Applications. AI is free for 14 days, and Pro is $5 once at the launch price.
+              Applications. AI is free for 14 days, and Pro is <span data-price>$5</span> once<span
+                data-launch-note
+              >
+                at the launch price</span
+              >.
             </p>
             <a
               class="button"
@@ -515,8 +519,10 @@
           >
           <p class="fine"><a href="/changelog">Release notes</a> · Free, with a 14-day AI trial.</p>
           <section class="pro-offer" aria-labelledby="pro-offer-title">
-            <span class="eyebrow">DayBoard Pro · Launch price</span>
-            <h3 id="pro-offer-title">$5 once <span>for AI, for good.</span></h3>
+            <span class="eyebrow">DayBoard Pro<span data-launch-note> · Launch price</span></span>
+            <h3 id="pro-offer-title">
+              <span data-price>$5</span> once <span>for AI, for good.</span>
+            </h3>
             <ul>
               <li>The Assistant, on the Claude or ChatGPT plan you already have</li>
               <li>AI in Quick Capture, dictation and the daily briefing</li>
