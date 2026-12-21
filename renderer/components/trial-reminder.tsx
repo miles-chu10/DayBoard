@@ -4,6 +4,7 @@ import { Sparkles } from "lucide-react";
 import { Button, Callout, Text } from "../ui";
 import { openExternal } from "../lib/ipc";
 import {
+  proAmount,
   proBuyUrl,
   proPrice,
   trialReminderStage,
@@ -25,7 +26,7 @@ export function TrialReminder() {
   const { data } = useLicenseStatus();
   const [dismissed, setDismissed] = useState(() => readStored(DISMISSED_KEY, isStage));
   const stage = trialReminderStage(data?.status);
-  const buyUrl = proBuyUrl(data?.checkoutUrl ?? "", "app-trial-reminder");
+  const buyUrl = proBuyUrl(data?.checkoutUrl ?? "", "app-trial-reminder", proAmount());
   if (!stage || stage === dismissed || !buyUrl || data?.status.state !== "trial") return null;
 
   const { daysLeft } = data.status;

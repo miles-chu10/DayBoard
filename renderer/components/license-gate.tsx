@@ -4,6 +4,7 @@ import { ChevronRight, Sparkles } from "lucide-react";
 import { Badge, Button, EmptyState, Popover, PopoverContent, PopoverTrigger } from "../ui";
 import {
   isLicenseBlocking,
+  proAmount,
   proBuyUrl,
   proPrice,
   useLicenseStatus,
@@ -133,8 +134,9 @@ export function LicenseUpsellActions({
   from: ProBuySource;
   size?: "small";
 }) {
-  const buyUrl = proBuyUrl(checkoutUrl, from);
   const ended = status.state === "expired";
+  // The button states the price only once the trial has ended.
+  const buyUrl = proBuyUrl(checkoutUrl, from, ended ? proAmount() : undefined);
   return (
     <>
       {buyUrl ? (

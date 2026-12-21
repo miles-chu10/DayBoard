@@ -72,12 +72,18 @@ export const LICENSE_STATUS_COPY: Record<
 const LAUNCH_PRICE_ENDS = Date.UTC(2027, 0, 1, 7, 59);
 const DAY_MS = 86_400_000;
 
+/** DayBoard Pro's price in cents: what a buy button that states the price is quoting. */
+export function proAmount(now = Date.now()): number {
+  return now >= LAUNCH_PRICE_ENDS ? 900 : 500;
+}
+
 /** DayBoard Pro's price as the app states it, and how long the launch price lasts. */
 export function proPrice(now = Date.now()): { price: string; note: string } {
   const daysLeft = Math.ceil((LAUNCH_PRICE_ENDS - now) / DAY_MS);
-  if (daysLeft <= 0) return { price: "$9", note: "" };
+  const price = "$" + proAmount(now) / 100;
+  if (daysLeft <= 0) return { price, note: "" };
   return {
-    price: "$5",
+    price,
     note:
       daysLeft === 1
         ? "Last day at the $5 launch price, then $9."
@@ -105,11 +111,17 @@ export type ProBuySource =
   | "app-ai-locked"
   | "app-quick-capture";
 
-export function proBuyUrl(checkoutUrl: string, from: ProBuySource): string {
+/**
+ * `quoted` is the price in cents shown beside the button (`proAmount()`). While checkout charges
+ * exactly that, its page opens Stripe without asking the buyer to confirm the price a second time.
+ * Leave it out where the button states no price.
+ */
+export function proBuyUrl(checkoutUrl: string, from: ProBuySource, quoted?: number): string {
   if (!checkoutUrl.trim()) return "";
   try {
     const url = new URL(checkoutUrl);
     url.searchParams.set("from", from);
+    if (quoted !== undefined) url.searchParams.set("quoted", String(quoted));
     return url.href;
   } catch {
     return "";

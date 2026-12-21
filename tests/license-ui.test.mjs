@@ -123,6 +123,7 @@ let LicenseStatusControl;
 let LicenseTab;
 let TrialReminder;
 let proPrice;
+let proAmount;
 let proBuyUrl;
 let trialReminderStage;
 try {
@@ -152,7 +153,7 @@ try {
   ));
   ({ LicenseTab } = await import(pathToFileURL(path.join(tempDir, "license-tab.mjs"))));
   ({ TrialReminder } = await import(pathToFileURL(path.join(tempDir, "trial-reminder.mjs"))));
-  ({ proPrice, proBuyUrl, trialReminderStage } = await import(
+  ({ proPrice, proAmount, proBuyUrl, trialReminderStage } = await import(
     pathToFileURL(path.join(tempDir, "license.mjs"))
   ));
 } finally {
@@ -292,7 +293,7 @@ test("an ended trial names Pro's price on the gate and tags its buy link", () =>
   assert.ok(buy, "the buy button names the price");
   buy.onClick();
   assert.deepEqual(fixture.calls, [
-    ["external", "https://example.invalid/checkout?from=app-ai-locked"],
+    ["external", `https://example.invalid/checkout?from=app-ai-locked&quoted=${proAmount()}`],
   ]);
   assert.doesNotMatch(html, /Open License Settings/);
 });
@@ -549,7 +550,7 @@ test("Settings leads the trial with Pro's price and what it adds, then key entry
     assert.equal(buys.length, 1, `${state}: one buy button`);
     buys[0].onClick();
     assert.deepEqual(fixture.calls, [
-      ["external", "https://example.invalid/checkout?from=app-settings"],
+      ["external", `https://example.invalid/checkout?from=app-settings&quoted=${proAmount()}`],
     ]);
   }
 });
@@ -558,9 +559,10 @@ test("Settings keeps fixing a saved key first, with a tagged buy button last", (
   const html = render(LicenseTab, status("invalid"));
   assert.doesNotMatch(html, /data-pro-offer|Already bought Pro\?/);
   assert.ok(html.indexOf("Get DayBoard Pro") > html.indexOf("License key"));
+  assert.match(html, /DayBoard Pro is \$(5|9) once, with 14-day refunds\./);
   click("Get DayBoard Pro");
   assert.deepEqual(fixture.calls, [
-    ["external", "https://example.invalid/checkout?from=app-settings"],
+    ["external", `https://example.invalid/checkout?from=app-settings&quoted=${proAmount()}`],
   ]);
 
   const noCheckout = render(LicenseTab, status("trial", ""));
@@ -587,6 +589,10 @@ test("Pro's price follows the launch date the website and checkout page give", (
     note: "Last day at the $5 launch price, then $9.",
   });
   assert.deepEqual(proPrice(pst("2027-01-01T00:00")), { price: "$9", note: "" });
+  // In cents, for the buy link: the same switch, to the minute.
+  assert.equal(proAmount(pst("2026-12-31T23:58:59")), 500);
+  assert.equal(proAmount(pst("2026-12-31T23:59")), 900);
+  assert.deepEqual(proPrice(pst("2026-12-31T23:59")), { price: "$9", note: "" });
 });
 
 test("buy links carry where in the app they sit, and nothing without a checkout address", () => {
@@ -596,6 +602,25 @@ test("buy links carry where in the app they sit, and nothing without a checkout 
   );
   assert.equal(proBuyUrl("", "app-sidebar"), "");
   assert.equal(proBuyUrl("not a url", "app-sidebar"), "");
+});
+
+test("a buy button that states the price sends it along, so checkout can skip its own price page", () => {
+  assert.equal(
+    proBuyUrl("https://api.getdayboard.com/buy", "app-sidebar", 500),
+    "https://api.getdayboard.com/buy?from=app-sidebar&quoted=500",
+  );
+  assert.equal(
+    proBuyUrl("https://api.getdayboard.com/buy", "app-sidebar", 900),
+    "https://api.getdayboard.com/buy?from=app-sidebar&quoted=900",
+  );
+  assert.equal(proBuyUrl("", "app-sidebar", 500), "");
+
+  // A blocked key's gate says "Get DayBoard Pro" with no price, so its link quotes none.
+  gate(status("invalid"));
+  click("Get DayBoard Pro");
+  assert.deepEqual(fixture.calls, [
+    ["external", "https://example.invalid/checkout?from=app-ai-locked"],
+  ]);
 });
 
 test("the trial reminder is due at 3 days left and on the last day, and never otherwise", () => {
@@ -629,7 +654,10 @@ test("Home's trial reminder shows once per stage and Not now hides it until the 
     );
     click("Get DayBoard Pro");
     assert.deepEqual(fixture.calls, [
-      ["external", "https://example.invalid/checkout?from=app-trial-reminder"],
+      [
+        "external",
+        `https://example.invalid/checkout?from=app-trial-reminder&quoted=${proAmount()}`,
+      ],
     ]);
     click("Not now");
     assert.equal(stored.get("home:trial-reminder:v1"), JSON.stringify("3-days"));
