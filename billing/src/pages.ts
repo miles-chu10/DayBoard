@@ -138,7 +138,7 @@ export function buyOffer(amount: number) {
     headline: `${total} once${isLaunch ? " (launch price)" : ""}. No subscription.`,
     detail: isLaunch
       ? `The launch price ends December 31, 2026 at 11:59 PM PST. After that, DayBoard Pro is ${regular}. If you buy at ${launch}, you keep your license and all future updates.`
-      : `The ${launch} launch price ended December 31, 2026. Earlier buyers keep their license and all future updates.`,
+      : "The launch price ended December 31, 2026. Earlier buyers keep their license and all future updates.",
   };
 }
 
