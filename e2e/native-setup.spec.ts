@@ -107,7 +107,8 @@ test("a new install sets up with the real login item, menu bar, Keychain and Rem
   await expect(dialog).toHaveCount(0);
   const steps = page.getByTestId("setup-checklist");
   await expect(steps.getByRole("heading", { name: "Set up DayBoard" })).toBeVisible();
-  await expect(steps).toContainText("0 of 4 done");
+  // Three, not four: this build carries no Google client, so it offers no Google step.
+  await expect(steps).toContainText("0 of 3 done");
   await expect(steps.getByRole("button", { name: "Allow Access" })).toHaveCount(2);
 
   await test.step("the login item turns on from Home and off from Settings", async () => {
@@ -116,7 +117,7 @@ test("a new install sets up with the real login item, menu bar, Keychain and Rem
     expect(await login()).toMatchObject({ openAtLogin: false });
     await steps.getByRole("button", { name: "Turn On", exact: true }).click();
     await expect.poll(login).toEqual({ openAtLogin: true, status: "enabled" });
-    await expect(steps).toContainText("1 of 4 done");
+    await expect(steps).toContainText("1 of 3 done");
     // macOS's own list, not only what the app reads back.
     const items = (await run("/usr/bin/sudo", ["-n", "/usr/bin/sfltool", "dumpbtm"])).stdout;
     await testInfo.attach("login-items", { body: items, contentType: "text/plain" });
@@ -189,7 +190,7 @@ test("a new install sets up with the real login item, menu bar, Keychain and Rem
 
   ({ browser, page } = await openApp(profile));
   await test.step("a second launch keeps the setup and reads the saved key back", async () => {
-    await expect(page.getByTestId("setup-checklist")).toContainText("0 of 4 done");
+    await expect(page.getByTestId("setup-checklist")).toContainText("0 of 3 done");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(
       await invoke<Record<string, { configured: boolean; hint: string | null }>>(
