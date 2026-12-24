@@ -50,6 +50,17 @@ if (launchDaysLeft <= 0) {
         : `$5 launch price for ${launchDaysLeft} more days, then $9.`;
   }
 }
+// A buy link that sits beside a stated price ([data-buy-quoted]) tells checkout which price that
+// was, in cents. While checkout charges exactly that, it opens Stripe without showing the price a
+// second time; on any other price, or without scripts, the checkout page shows as before.
+if (buyUrl) {
+  const quoted = launchDaysLeft <= 0 ? "900" : "500";
+  for (const link of document.querySelectorAll("a[data-buy][data-buy-quoted]")) {
+    const url = new URL(link.href);
+    url.searchParams.set("quoted", quoted);
+    link.href = url.href;
+  }
+}
 
 // A download button first opens the thanks page, which starts the download. That page view is how
 // started downloads are counted (Cloudflare Web Analytics, no cookies), because GitHub's own

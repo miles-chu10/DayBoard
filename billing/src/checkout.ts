@@ -85,6 +85,9 @@ export function html(markup: string, headers: HeadersInit = {}, status = 200): R
     headers: {
       ...securityHeaders,
       "Content-Type": "text/html; charset=utf-8",
+      // Checkout and receipt pages are per-visit. Search engines that see this skip running the
+      // page's script, so a crawler never opens a checkout.
+      "X-Robots-Tag": "noindex",
       "Content-Security-Policy":
         "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
       ...headers,
@@ -114,6 +117,12 @@ function asset({ type, body }: (typeof assets)[string]): Response {
 }
 function sourceParam(value: string | null): string | undefined {
   return value !== null && sourcePattern.test(value) ? value : undefined;
+}
+// The price a buy button stated beside itself, in cents (?quoted=). While checkout charges exactly
+// that, the buyer has already confirmed the price and the page opens Stripe without a second
+// press. Anything else, or no value, shows the page with the current price as before.
+function quotedParam(value: string | null): number | undefined {
+  return value !== null && /^[0-9]{1,7}$/.test(value) ? Number(value) : undefined;
 }
 function checkoutFromBody(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -165,12 +174,14 @@ export async function checkout(
       return html(busyPage(pageContext(env, cfg)), {}, 429);
     const orderId = randomToken(24);
     const token = randomToken();
+    const { amount } = salePrice(cfg);
     return html(
       buyPage(
         orderId,
         pageContext(env, cfg),
-        salePrice(cfg).amount,
+        amount,
         sourceParam(url.searchParams.get("from")),
+        quotedParam(url.searchParams.get("quoted")) === amount,
       ),
       {
         "Set-Cookie": setCookie(orderId, token),

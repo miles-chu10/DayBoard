@@ -147,12 +147,14 @@ export const buyPage = (
   { site, activationLimit, emailsKey }: PageContext,
   amount: number,
   source?: string,
+  /** The buyer already read this price beside the button they pressed: open Stripe right away. */
+  auto = false,
 ) => {
   const origin = escapeHtml(site);
   const { total, headline, detail } = buyOffer(amount);
   const offer = `<p class="price">${headline}</p><p class="lede">${detail}</p>`;
   return layout(
-    `<div class="rise"><h1>DayBoard Pro</h1>${offer}<ul class="facts"><li><strong>Unlocks DayBoard's AI features.</strong> Everything else in DayBoard stays free. You bring your own AI provider; Pro doesn't include AI usage.</li><li><strong>Use on up to ${macs(activationLimit)}</strong> with one license key.</li><li><strong>For Macs with Apple silicon</strong> on macOS 14 Sonoma or later.</li><li><strong>${REFUND_DAYS}-day refunds.</strong> Ask within ${REFUND_DAYS} days of buying for a full refund.</li></ul><p class="links">See <a href="${origin}/pricing">pricing</a> and the <a href="${origin}/refund">refund policy</a>. Questions? Email ${supportLink}.</p></div><div class="card rise late"><div class="ticket" aria-hidden="true"><div class="ticket-head"><b>DayBoard Pro</b><span>License key</span></div><span class="key ghost">DAYB_ •••• •••• ••••</span><p class="ticket-foot">${emailsKey ? "Shown right after you pay, and emailed to you." : "Shown right after you pay."}</p></div><p class="total"><span>One-time payment</span><b>${total}</b></p><button id="buy" type="button" data-order-id="${escapeHtml(orderId)}" data-quoted-amount="${amount}"${source ? ` data-source="${escapeHtml(source)}"` : ""}>Continue to checkout</button><p id="message" role="status" aria-live="polite"></p><small>Checkout opens securely with Stripe. Link, Stripe's checkout service, is the seller of record and emails your receipt. After you pay, your license key appears on the receipt page in this browser.${emailsKey ? " We also email the key to the address you use at checkout." : ""}</small></div>`,
+    `<div class="rise"><h1>DayBoard Pro</h1>${offer}<ul class="facts"><li><strong>Unlocks DayBoard's AI features.</strong> Everything else in DayBoard stays free. You bring your own AI provider; Pro doesn't include AI usage.</li><li><strong>Use on up to ${macs(activationLimit)}</strong> with one license key.</li><li><strong>For Macs with Apple silicon</strong> on macOS 14 Sonoma or later.</li><li><strong>${REFUND_DAYS}-day refunds.</strong> Ask within ${REFUND_DAYS} days of buying for a full refund.</li></ul><p class="links">See <a href="${origin}/pricing">pricing</a> and the <a href="${origin}/refund">refund policy</a>. Questions? Email ${supportLink}.</p></div><div class="card rise late"><div class="ticket" aria-hidden="true"><div class="ticket-head"><b>DayBoard Pro</b><span>License key</span></div><span class="key ghost">DAYB_ •••• •••• ••••</span><p class="ticket-foot">${emailsKey ? "Shown right after you pay, and emailed to you." : "Shown right after you pay."}</p></div><p class="total"><span>One-time payment</span><b>${total}</b></p><button id="buy" type="button" data-order-id="${escapeHtml(orderId)}" data-quoted-amount="${amount}"${source ? ` data-source="${escapeHtml(source)}"` : ""}${auto ? ' data-auto="1"' : ""}>Continue to checkout</button><p id="message" role="status" aria-live="polite"></p><small>Checkout opens securely with Stripe. Link, Stripe's checkout service, is the seller of record and emails your receipt. After you pay, your license key appears on the receipt page in this browser.${emailsKey ? " We also email the key to the address you use at checkout." : ""}</small></div>`,
     {
       title: "Get DayBoard Pro",
       site: origin,
@@ -226,7 +228,27 @@ button.onclick = async event => {
     message.textContent = 'Checkout could not open. Reload this page and try again, or email support.';
     button.disabled = false;
   }
-};`;
+};
+// Back from Stripe can restore this page as it was left, with the button still off.
+globalThis.addEventListener?.('pageshow', event => {
+  if (!event.persisted) return;
+  button.disabled = false;
+  message.textContent = '';
+});
+// data-auto: the buyer pressed a buy button that stated this price, so open Stripe without a second
+// press. Once per tab and only on arrival: after Back, a reload or a return visit the page waits.
+const arrived = () => {
+  try {
+    if (navigator.webdriver || document.visibilityState !== 'visible') return false;
+    if (performance.getEntriesByType('navigation')[0]?.type !== 'navigate') return false;
+    if (sessionStorage.getItem('dayboard-buy-auto')) return false;
+    sessionStorage.setItem('dayboard-buy-auto', '1');
+    return true;
+  } catch {
+    return false;
+  }
+};
+if (button.dataset.auto && arrived()) button.onclick();`;
 // show() ends the wait; checking() keeps the three dots moving and polls again. Copy feedback goes
 // to #copied beside the buttons, never to the page's status line above the key.
 export const receiptScript =

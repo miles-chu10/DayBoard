@@ -624,6 +624,132 @@ test("checkout keeps where the buyer clicked Get DayBoard Pro, and only a clean 
   }
 });
 
+test("a buy link that quoted the current price opens Stripe without a second press", async (t) => {
+  const f = setup();
+  f.env.REGULAR_PRICE_ID = "price_REGULAR";
+  const cutoff = Date.UTC(2027, 0, 1, 7, 59);
+  let now = cutoff - 1;
+  t.mock.method(Date, "now", () => now);
+  const auto = async (path: string) => / data-auto="1">/.test(await (await f.call(path)).text());
+
+  // Only the exact price checkout charges right now skips the page's own button.
+  assert.equal(await auto("/buy?from=app-sidebar&quoted=500"), true);
+  assert.equal(await auto("/buy?quoted=500"), true);
+  for (const quoted of ["900", "5", "0500x", "5e2", "-500", "500.0", "", "12345678"])
+    assert.equal(await auto(`/buy?from=pricing&quoted=${quoted}`), false, quoted);
+  assert.equal(await auto("/buy?from=pricing"), false);
+  now = cutoff;
+  assert.equal(await auto("/buy?from=app-sidebar&quoted=900"), true);
+  // An older app or a page loaded before the cutoff still says $5: show the page and its price.
+  assert.equal(await auto("/buy?from=app-sidebar&quoted=500"), false);
+  now = cutoff - 1;
+
+  // Search engines are told not to index these pages, so they don't run the script either.
+  const buy = await f.call("/buy?from=pricing&quoted=500");
+  assert.equal(buy.headers.get("X-Robots-Tag"), "noindex");
+  const html = await buy.text();
+  const orderId = html.match(/data-order-id="([A-Za-z0-9_-]{32})"/)![1];
+  const cookie = buy.headers.get("Set-Cookie")!.split(";")[0];
+
+  // Runs the served script as a browser would on arrival, and reports what it sent.
+  type Visit = {
+    auto?: string;
+    navigation?: string;
+    visited?: boolean;
+    webdriver?: boolean;
+    visibility?: string;
+    storageBlocked?: boolean;
+  };
+  async function arrive({
+    auto: flag = "1",
+    navigation = "navigate",
+    visited = false,
+    webdriver = false,
+    visibility = "visible",
+    storageBlocked = false,
+  }: Visit = {}) {
+    const stored = new Map<string, string>(visited ? [["dayboard-buy-auto", "1"]] : []);
+    const button: Record<string, unknown> = {
+      dataset: { orderId, source: "pricing", quotedAmount: "500", ...(flag ? { auto: flag } : {}) },
+      disabled: false,
+    };
+    const message = { textContent: "" };
+    const listeners: Record<string, (event: { persisted: boolean }) => void> = {};
+    const sent: unknown[] = [];
+    const redirects: string[] = [];
+    new Function(
+      "document",
+      "fetch",
+      "location",
+      "performance",
+      "sessionStorage",
+      "navigator",
+      "globalThis",
+      buyScript,
+    )(
+      {
+        visibilityState: visibility,
+        getElementById: (id: string) => (id === "buy" ? button : message),
+      },
+      async (url: string, init: RequestInit) => {
+        sent.push(JSON.parse(String(init.body)));
+        return f.call(url, init.method, cookie, JSON.parse(String(init.body)));
+      },
+      { assign: (url: string) => redirects.push(url) },
+      { getEntriesByType: () => (navigation ? [{ type: navigation }] : []) },
+      {
+        getItem: (key: string) => {
+          if (storageBlocked) throw new Error("storage blocked");
+          return stored.get(key) ?? null;
+        },
+        setItem: (key: string, value: string) => stored.set(key, value),
+      },
+      { webdriver },
+      {
+        addEventListener: (name: string, listener: (event: { persisted: boolean }) => void) => {
+          listeners[name] = listener;
+        },
+      },
+    );
+    // The script starts checkout by itself and nothing awaits it: give it time to finish.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    return { button, message, listeners, sent, redirects, stored };
+  }
+
+  // The page waits for its button unless this is a first, visible arrival of a real browser.
+  for (const visit of [
+    { auto: "" },
+    { navigation: "back_forward" },
+    { navigation: "reload" },
+    { navigation: "" },
+    { visited: true },
+    { webdriver: true },
+    { visibility: "hidden" },
+    { storageBlocked: true },
+  ] satisfies Visit[]) {
+    const { sent, button } = await arrive(visit);
+    assert.deepEqual(sent, [], JSON.stringify(visit));
+    assert.equal(button.disabled, false, JSON.stringify(visit));
+  }
+  assert.equal(f.creates, 0);
+
+  const first = await arrive();
+  assert.deepEqual(first.sent, [{ orderId, source: "pricing", quotedAmount: 500 }]);
+  assert.deepEqual(first.redirects, [f.session.url]);
+  assert.equal(f.creates, 1);
+  assert.equal(first.stored.get("dayboard-buy-auto"), "1");
+  // Stripe's "back" link returns to the page itself, never to another automatic checkout.
+  assert.equal(f.createParams[0].cancel_url, `${origin}/buy?from=pricing`);
+
+  // Back from Stripe may restore the page as it was left: the button works again.
+  assert.equal(first.button.disabled, true);
+  first.listeners.pageshow({ persisted: false });
+  assert.equal(first.button.disabled, true);
+  first.listeners.pageshow({ persisted: true });
+  assert.equal(first.button.disabled, false);
+  assert.equal(first.message.textContent, "");
+});
+
 test("a payment in a different currency than its session mints no key", async () => {
   const f = setup();
   await f.order();
