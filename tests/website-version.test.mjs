@@ -6,9 +6,9 @@ const read = (name) => readFile(new URL(`../website/${name}`, import.meta.url), 
 
 // Verified against the downloaded release DMG, its GitHub digest and SHA256SUMS.txt.
 const publishedDmg = {
-  version: "1.3.25",
-  bytes: "139,090,019",
-  sha256: "c24882ca525fd220a369f62f7f538dadf1176c61e476b212afa804c8aee7f739",
+  version: "1.3.26",
+  bytes: "139,101,322",
+  sha256: "e4e002eae285cf30d24fe42f026206c870c680ee7511a2be53a82d0562b6b86a",
 };
 
 const dmgLinks = (text) => [
