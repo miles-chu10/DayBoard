@@ -12,6 +12,7 @@ import {
   DialogTitle,
   Input,
   toast,
+  type ButtonProps,
 } from "@renderer/ui";
 import type { AccountsStatus } from "@main/shared-types";
 
@@ -140,11 +141,19 @@ export function GmailConnectDialog({
 }
 
 /** A "Connect Gmail" button that opens the app password dialog. */
-export function GmailConnect({ label = "Connect Gmail" }: { label?: string }) {
+export function GmailConnect({
+  label = "Connect Gmail",
+  size,
+}: {
+  label?: string;
+  size?: ButtonProps["size"];
+}) {
   const [open, setOpen] = React.useState(false);
   return (
     <>
-      <Button onClick={() => setOpen(true)}>{label}</Button>
+      <Button size={size} onClick={() => setOpen(true)}>
+        {label}
+      </Button>
       <GmailConnectDialog open={open} onOpenChange={setOpen} />
     </>
   );
