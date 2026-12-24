@@ -7,20 +7,21 @@ import {
   DialogContent,
   DialogTitle,
   Dialog,
+  Input,
   KeyCaps,
   Status,
   Switch,
   Text,
 } from "@renderer/ui";
 import { cn } from "@renderer/ui/utils";
-import type { AIProvider, CliProviderId, SourceId } from "@main/shared-types";
+import type { AIProvider, ApiProviderId, CliProviderId, SourceId } from "@main/shared-types";
 
 import appIcon from "../../app-icon.png";
 import { acceleratorKeys } from "@shared/accelerator";
 import { FEEDBACK_EMAIL } from "@shared/feedback";
 import { isRendererDemoMode } from "../lib/demo";
 import { sendFeedback } from "../lib/feedback";
-import { invoke, openSettings } from "../lib/ipc";
+import { nothingConnected } from "../lib/home";
 import { useLicenseStatus } from "../lib/license";
 import {
   aiPlanCopy,
@@ -29,20 +30,32 @@ import {
   providerReady,
   type OnboardingStep,
 } from "../lib/onboarding";
-import { useAccounts, useRequestCalendarAccess, useRequestRemindersAccess } from "../lib/queries";
+import { useAccounts } from "../lib/queries";
 import {
+  API_KEY_PROVIDERS,
+  isApiKeyProvider,
   PROVIDER_DETAIL,
+  PROVIDER_LABEL,
   providerSetupLabel,
   SUBSCRIPTION_PROVIDERS,
   useSettingsEditor,
 } from "../lib/settings";
 import { shortcutKeys, SHORTCUTS } from "../lib/shortcuts";
 import { useStartAtLogin } from "../lib/use-start-at-login";
+import { API_KEY_HELP, useApiKeyMutations, useApiKeyStatuses } from "../settings/provider-accounts";
+import { SettingSelect } from "../settings/setting-select";
 import { AIConsentDialog } from "./ai-consent-dialog";
 import { GmailConnect } from "./gmail-connect";
 import { GoogleConnect } from "./google-sign-in";
 import { CliAccountControls, useProviderStatus } from "./cli-account";
 import { ProviderMark } from "./provider-logo";
+import {
+  CalendarAccessButton,
+  calendarAccessHint,
+  RemindersAccessButton,
+  remindersAccessHint,
+} from "./source-access";
+import { showMenuBarPanel } from "./setup-checklist";
 import { SourceIcon } from "./source-dot";
 import { AppleRemindersLogo, GmailLogo, GoogleCalendarLogo, GoogleTasksLogo } from "./source-logos";
 import "./onboarding.css";
@@ -66,14 +79,22 @@ export function OnboardingDialog({ onDone }: { onDone: () => void }) {
   const [confirmingAi, setConfirmingAi] = React.useState(false);
   const index = ONBOARDING_STEPS.indexOf(step);
   const current = settings?.ai.enabled && settings.ai.providerChosen ? settings.ai.provider : "";
-  // A background AI feature can start the trial, so wait for the selected tool to be ready.
+  // A background AI feature can start the trial, so wait until the choice can answer: the
+  // selected tool installed and signed in, or a key saved for the selected API.
   const provider = isSubscriptionProvider(choice) ? choice : undefined;
   const status = useProviderStatus(provider);
-  const ready = !status.isFetching && providerReady(provider, status.data);
+  const apiKeys = useApiKeyStatuses().data;
+  const ready =
+    choice !== "" && isApiKeyProvider(choice)
+      ? apiKeys?.[choice].configured === true
+      : !status.isFetching && providerReady(provider, status.data);
 
   function goTo(target: OnboardingStep) {
-    // The AI step starts on the provider already in use, if any.
-    if (target === "ai") setChoice(current);
+    // The AI step starts on the provider already in use, if any. A build with no command-line
+    // tools has only API keys to offer, so it starts on the first of those.
+    if (target === "ai") {
+      setChoice(current || (SUBSCRIPTION_PROVIDERS.length > 0 ? "" : API_KEY_PROVIDERS[0]));
+    }
     setDirection(ONBOARDING_STEPS.indexOf(target) < index ? "back" : "forward");
     setStep(target);
   }
@@ -102,7 +123,7 @@ export function OnboardingDialog({ onDone }: { onDone: () => void }) {
           (event.currentTarget as HTMLElement | null)?.focus();
         }}
         className={cn(
-          "onboarding grid h-[min(86vh,32rem)] w-[min(92vw,52rem)] max-h-none overflow-hidden outline-none",
+          "onboarding grid h-[min(86vh,34rem)] w-[min(92vw,52rem)] max-h-none overflow-hidden outline-none",
           "grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]",
         )}
       >
@@ -232,17 +253,20 @@ function AccountRow({
 }: {
   icon: React.ReactNode;
   title: string;
-  description: React.ReactNode;
+  /** Left out once the row is done and its status says it all, so five rows still fit. */
+  description?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl bg-well px-3.5 py-3">
+    <div className="flex items-center gap-3 rounded-xl bg-well px-3.5 py-2.5">
       <IconTile>{icon}</IconTile>
       <div className="flex min-w-0 flex-1 flex-col">
         <Text variant="strong">{title}</Text>
-        <Text variant="small" color="secondary">
-          {description}
-        </Text>
+        {description ? (
+          <Text variant="small" color="secondary">
+            {description}
+          </Text>
+        ) : null}
       </div>
       <div className="flex shrink-0 items-center">{children}</div>
     </div>
@@ -284,8 +308,6 @@ function ConnectStep() {
   ) : (
     <Status variant="loading">Checking…</Status>
   );
-  const requestReminders = useRequestRemindersAccess();
-  const requestCalendar = useRequestCalendarAccess();
   const google = accounts?.google;
   const reminders = accounts?.reminders;
   const macCalendar = accounts?.calendar;
@@ -293,9 +315,46 @@ function ConnectStep() {
   return (
     <>
       <StepHeading title="Connect your accounts">
-        All are optional. You can change them later in Settings → Sources.
+        Start with the two that take one click. All are optional; change them later in Settings →
+        Sources.
       </StepHeading>
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1.5">
+        {/* The sources macOS grants from a single prompt come first, so a first item shows up
+            before anyone is sent to a browser or asked for an app password. */}
+        <AccountRow
+          icon={<AppleRemindersLogo className="size-4 text-support-orange" />}
+          title="Apple Reminders"
+          description={
+            reminders === "full-access"
+              ? undefined
+              : remindersAccessHint(reminders ?? "not-determined")
+          }
+        >
+          {reminders === undefined ? (
+            checking
+          ) : reminders === "full-access" ? (
+            <Connected>Allowed</Connected>
+          ) : (
+            <RemindersAccessButton access={reminders} />
+          )}
+        </AccountRow>
+        <AccountRow
+          icon={<CalendarDays className="size-4 text-support-red" />}
+          title="iCloud Calendars"
+          description={
+            macCalendar === "full-access"
+              ? undefined
+              : calendarAccessHint(macCalendar ?? "not-determined")
+          }
+        >
+          {macCalendar === undefined ? (
+            checking
+          ) : macCalendar === "full-access" ? (
+            <Connected>Allowed</Connected>
+          ) : (
+            <CalendarAccessButton access={macCalendar} />
+          )}
+        </AccountRow>
         <AccountRow
           icon={
             <>
@@ -329,68 +388,41 @@ function ConnectStep() {
             description={
               accounts?.gmail.connected
                 ? (accounts.gmail.email ?? "Connected")
-                : "Your inbox, with an app password from your Google account."
+                : "Needs a Google app password."
             }
           >
             {accounts?.gmail.connected ? <Connected>Connected</Connected> : <GmailConnect />}
           </AccountRow>
         ) : null}
-        <AccountRow
-          icon={<AppleRemindersLogo className="size-4 text-support-orange" />}
-          title="Apple Reminders"
-          description={
-            reminders === "denied" || reminders === "restricted"
-              ? "Turn on access in System Settings → Privacy & Security → Reminders."
-              : "Your lists from the Reminders app. macOS asks once."
-          }
-        >
-          {reminders === undefined ? (
-            checking
-          ) : reminders === "full-access" ? (
-            <Connected>Allowed</Connected>
-          ) : reminders === "not-determined" ? (
-            <Button
-              size="small"
-              onClick={() => requestReminders.mutate()}
-              disabled={requestReminders.isPending}
-            >
-              Allow Access
-            </Button>
-          ) : (
-            <Button size="small" onClick={() => void invoke("reminders:openSettings")}>
-              Open Privacy Settings
-            </Button>
-          )}
-        </AccountRow>
-        <AccountRow
-          icon={<CalendarDays className="size-4 text-support-red" />}
-          title="iCloud Calendars"
-          description={
-            macCalendar === "denied" || macCalendar === "restricted"
-              ? "Turn on full access in System Settings → Privacy & Security → Calendars."
-              : "Your iCloud calendars and any others in the Calendar app. macOS asks once."
-          }
-        >
-          {macCalendar === undefined ? (
-            checking
-          ) : macCalendar === "full-access" ? (
-            <Connected>Allowed</Connected>
-          ) : macCalendar === "not-determined" ? (
-            <Button
-              size="small"
-              onClick={() => requestCalendar.mutate()}
-              disabled={requestCalendar.isPending}
-            >
-              Allow Access
-            </Button>
-          ) : (
-            <Button size="small" onClick={() => void invoke("calendar:openSettings")}>
-              Open Privacy Settings
-            </Button>
-          )}
-        </AccountRow>
+        {/* Offered as soon as there is a day to come back to, not only on the last step. */}
+        {accounts && !nothingConnected(accounts) && !isRendererDemoMode() ? (
+          <div className="flex items-center justify-between gap-4 px-3.5 pt-1.5">
+            <div className="flex min-w-0 flex-col">
+              <Text id="onboarding-connect-login-label" variant="strong">
+                Open DayBoard when you log in
+              </Text>
+              <Text variant="small" color="secondary">
+                So your day is ready each morning.
+              </Text>
+            </div>
+            <OpenAtLoginSwitch labelledBy="onboarding-connect-login-label" />
+          </div>
+        ) : null}
       </div>
     </>
+  );
+}
+
+/** The macOS login item. Off until the person turns it on; nothing here registers it for them. */
+function OpenAtLoginSwitch({ labelledBy }: { labelledBy: string }) {
+  const login = useStartAtLogin();
+  return (
+    <Switch
+      aria-labelledby={labelledBy}
+      checked={login.data?.openAtLogin ?? false}
+      disabled={!login.data || login.setOpenAtLogin.isPending}
+      onCheckedChange={(checked) => login.setOpenAtLogin.mutate(checked)}
+    />
   );
 }
 
@@ -408,15 +440,18 @@ function AiStep({
   const plan = aiPlanCopy(useLicenseStatus().data?.status);
   const selected = isSubscriptionProvider(choice) ? choice : undefined;
   const selectedStatus = useProviderStatus(selected).data;
+  const subscriptions = SUBSCRIPTION_PROVIDERS.length > 0;
+  const apiProvider = choice !== "" && isApiKeyProvider(choice) ? choice : undefined;
+  const apiKeys = useApiKeyStatuses().data;
 
   return (
     <>
       <StepHeading title="Set up AI (optional)">
-        {SUBSCRIPTION_PROVIDERS.length > 0
-          ? "DayBoard’s AI runs on a subscription you already have, through its command-line tool on this Mac. No API keys needed."
-          : "Choose an AI provider and add its API key in Settings → AI."}
+        {subscriptions
+          ? "DayBoard’s AI runs on a subscription you already have, through its command-line tool on this Mac, or on your own API key."
+          : "Choose an AI provider and paste its API key."}
       </StepHeading>
-      {SUBSCRIPTION_PROVIDERS.length > 0 ? (
+      {subscriptions ? (
         <RadioGroupPrimitive.Root
           aria-label="AI provider"
           value={choice}
@@ -428,32 +463,104 @@ function AiStep({
           ))}
         </RadioGroupPrimitive.Root>
       ) : null}
-      <div className="mt-2 flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <Text variant="small" color="secondary" className="min-w-0">
-          {selected
-            ? selectedStatus && !selectedStatus.ok && selectedStatus.reason !== "not-logged-in"
-              ? selectedStatus.message
-              : PROVIDER_DETAIL[selected]
-            : null}
-        </Text>
-        <div className="flex flex-wrap items-center gap-1">
-          {selected ? <CliAccountControls provider={selected} hideStatus /> : null}
-          <Button
-            size="small"
-            variant="transparent"
-            className="-mr-2.5 shrink-0"
-            onClick={() => void openSettings("ai")}
-          >
-            {SUBSCRIPTION_PROVIDERS.length > 0 ? "Use an API key instead…" : "Open AI Settings…"}
-          </Button>
+      {apiProvider || !subscriptions ? (
+        <ApiKeySetup provider={apiProvider ?? API_KEY_PROVIDERS[0]} onChoice={onChoice} />
+      ) : (
+        <div className="mt-2 flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <Text variant="small" color="secondary" className="min-w-0">
+            {selected
+              ? selectedStatus && !selectedStatus.ok && selectedStatus.reason !== "not-logged-in"
+                ? selectedStatus.message
+                : PROVIDER_DETAIL[selected]
+              : null}
+          </Text>
+          <div className="flex flex-wrap items-center gap-1">
+            {selected ? <CliAccountControls provider={selected} hideStatus /> : null}
+            <Button
+              size="small"
+              variant="transparent"
+              className="-mr-2.5 shrink-0"
+              // Start on a provider whose key is already saved, if there is one.
+              onClick={() =>
+                onChoice(
+                  API_KEY_PROVIDERS.find((provider) => apiKeys?.[provider].configured) ??
+                    API_KEY_PROVIDERS[0],
+                )
+              }
+            >
+              Use an API key instead…
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
       {plan ? (
         <Callout color="secondary" icon={<Sparkles />} className="mt-2">
           {plan}
         </Callout>
       ) : null}
     </>
+  );
+}
+
+/**
+ * An API key, pasted right here: someone without one of the command-line tools installed can
+ * still turn AI on without leaving the welcome for Settings.
+ */
+function ApiKeySetup({
+  provider,
+  onChoice,
+}: {
+  provider: ApiProviderId;
+  onChoice: (provider: AIProvider) => void;
+}) {
+  const status = useApiKeyStatuses().data?.[provider];
+  const { save } = useApiKeyMutations(provider);
+  const [draft, setDraft] = React.useState("");
+  const saveKey = () =>
+    save.mutate(draft, {
+      onSuccess: () => {
+        setDraft("");
+        onChoice(provider);
+      },
+    });
+
+  return (
+    <div className="mt-2 flex flex-col gap-1.5">
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (draft.trim() && !save.isPending) saveKey();
+        }}
+      >
+        <SettingSelect
+          label="API key provider"
+          value={provider}
+          options={API_KEY_PROVIDERS.map((id) => ({ value: id, label: PROVIDER_LABEL[id] }))}
+          onChange={(value) => {
+            setDraft("");
+            onChoice(value as ApiProviderId);
+          }}
+        />
+        <Input
+          type="password"
+          aria-label={`${PROVIDER_LABEL[provider]} key`}
+          placeholder={status?.configured ? "Enter a new key to replace it" : "Paste your API key"}
+          value={draft}
+          autoComplete="off"
+          onChange={(event) => setDraft(event.target.value)}
+          className="min-w-0 flex-1"
+        />
+        <Button type="submit" size="small" disabled={!draft.trim() || save.isPending}>
+          Save Key
+        </Button>
+      </form>
+      <Text variant="small" color="secondary">
+        {status?.configured
+          ? `Saved key ending in ${status.hint}. Turn on AI to start using it.`
+          : API_KEY_HELP[provider]}
+      </Text>
+    </div>
   );
 }
 
@@ -484,7 +591,6 @@ function ProviderChoice({ provider }: { provider: CliProviderId }) {
 
 function DoneStep() {
   const { settings } = useSettingsEditor();
-  const login = useStartAtLogin();
   const quickCapture = settings?.system.quickCapture;
   const demo = isRendererDemoMode();
 
@@ -505,19 +611,19 @@ function DoneStep() {
         {demo ? null : (
           <li className="flex items-center justify-between gap-3 py-2.5">
             <Text id="onboarding-login-label">Open DayBoard when you log in</Text>
-            <Switch
-              aria-labelledby="onboarding-login-label"
-              checked={login.data?.openAtLogin ?? false}
-              disabled={!login.data || login.setOpenAtLogin.isPending}
-              onCheckedChange={(checked) => login.setOpenAtLogin.mutate(checked)}
-            />
+            <OpenAtLoginSwitch labelledBy="onboarding-login-label" />
           </li>
         )}
       </ul>
       {settings?.system.menuBar.enabled ? (
-        <Text as="p" variant="small" color="secondary" className="mt-2.5">
-          Today’s agenda is in the menu bar, too.
-        </Text>
+        <div className="mt-2.5 flex items-center justify-between gap-4">
+          <Text as="p" variant="small" color="secondary">
+            DayBoard is in the menu bar, too: click its icon for today’s agenda.
+          </Text>
+          <Button size="small" className="shrink-0" onClick={showMenuBarPanel}>
+            Show Me
+          </Button>
+        </div>
       ) : null}
       <div className="mt-4 flex items-center justify-between gap-4">
         <Text as="p" variant="small" color="secondary">
@@ -545,12 +651,12 @@ interface ExampleItem {
   source: SourceId;
   title: string;
   meta: string;
-  account: "google" | "gmail" | "reminders";
+  account: "calendar" | "google" | "gmail" | "reminders";
 }
 
 /** Fictional items: the welcome shows what a day looks like before anything is connected. */
 const EXAMPLE_DAY: ExampleItem[] = [
-  { source: "calendar", title: "Design review", meta: "9:30 AM", account: "google" },
+  { source: "calendar", title: "Design review", meta: "9:30 AM", account: "calendar" },
   {
     source: "mail",
     title: "Contract redlines from Jordan",
@@ -577,6 +683,8 @@ function DayPreview({ step, assistant }: { step: OnboardingStep; assistant: AIPr
     [],
   );
   const connected = {
+    // Events come from Google Calendar or from the calendars on this Mac.
+    calendar: Boolean(accounts?.google.connected) || accounts?.calendar === "full-access",
     google: Boolean(accounts?.google.connected),
     gmail: Boolean(accounts?.gmail.connected),
     reminders: accounts?.reminders === "full-access",
@@ -626,11 +734,13 @@ function DayPreview({ step, assistant }: { step: OnboardingStep; assistant: AIPr
                 <SourceIcon source={item.source} className="opacity-50" />
                 <span className="h-1.5 flex-1 rounded-full bg-control" aria-hidden="true" />
                 <Text variant="small" color="tertiary" className="shrink-0">
-                  {item.account === "google"
-                    ? "Connect Google"
-                    : item.account === "gmail"
-                      ? "Connect Gmail"
-                      : "Allow Reminders"}
+                  {item.account === "calendar"
+                    ? "Add a calendar"
+                    : item.account === "google"
+                      ? "Connect Google"
+                      : item.account === "gmail"
+                        ? "Connect Gmail"
+                        : "Allow Reminders"}
                 </Text>
               </li>
             ),

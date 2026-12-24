@@ -34,6 +34,25 @@ test("only a new install starts with the first-run welcome still to show", () =>
   assert.equal(normalizeSettings({ general: { onboarded: true } }).general.onboarded, true);
 });
 
+test("only a new install is walked through the setup steps on Home", () => {
+  assert.equal(DEFAULT_SETTINGS.general.setupChecklist, true);
+  // Settings saved before the checklist existed never start showing it.
+  assert.equal(normalizeSettings({}).general.setupChecklist, false);
+  assert.equal(normalizeSettings({ general: { onboarded: true } }).general.setupChecklist, false);
+  assert.equal(
+    normalizeSettings({ general: { setupChecklist: "yes" } }).general.setupChecklist,
+    false,
+  );
+  assert.equal(
+    normalizeSettings({ general: { setupChecklist: true } }).general.setupChecklist,
+    true,
+  );
+  assert.equal(
+    normalizeSettings({ general: { setupChecklist: false } }).general.setupChecklist,
+    false,
+  );
+});
+
 test("Inbox rows default to one line and keep an explicit choice", () => {
   assert.equal(DEFAULT_SETTINGS.general.mailRows, "line");
   // Settings saved before the option existed get the one-line rows.

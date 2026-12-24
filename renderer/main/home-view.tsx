@@ -1,14 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { HomeDashboard, HomeCard as Card } from "../components/home-dashboard";
-import {
-  Button,
-  Callout,
-  ScrollArea,
-  SegmentedControl,
-  SegmentedControlItem,
-  Text,
-} from "@renderer/ui";
+import { Button, ScrollArea, SegmentedControl, SegmentedControlItem, Text } from "@renderer/ui";
 import { cn } from "@renderer/ui/utils";
 import { ChevronDown, CircleAlert, CircleDashed, Mail, Plus, Sparkles, X } from "lucide-react";
 import type { MailItem } from "@main/shared-types";
@@ -22,6 +15,7 @@ import { useOpenItem } from "../components/open-item";
 import { OverdueSummary } from "../components/overdue-summary";
 import { usePublishViewContext } from "../components/shell";
 import { FoundViaCard } from "../components/found-via-card";
+import { SetupChecklist } from "../components/setup-checklist";
 import { TrialReminder } from "../components/trial-reminder";
 import { ViewActions } from "../components/view-actions";
 import { buildAgenda, type AgendaEntry } from "../lib/agenda";
@@ -30,7 +24,6 @@ import {
   ageLabel,
   firstName,
   greeting,
-  nothingConnected,
   homeSummary,
   isStale,
   needsYou,
@@ -38,7 +31,6 @@ import {
   type HomeSpan,
   type NeedsYouItem,
 } from "../lib/home";
-import { openSettings } from "../lib/ipc";
 import { useAddEmailTask } from "../lib/email-task";
 import { dueFollowUps, useMailSchedule } from "../lib/mail-schedule";
 import {
@@ -300,18 +292,7 @@ export function HomeView() {
         <TrialReminder />
         <FoundViaCard now={now} />
 
-        {nothingConnected(accounts.data) ? (
-          <Callout
-            role="status"
-            actions={
-              <Button size="small" variant="accent" onClick={() => void openSettings("sources")}>
-                Connect an Account
-              </Button>
-            }
-          >
-            Connect Google or allow Apple Reminders to see your day here.
-          </Callout>
-        ) : null}
+        <SetupChecklist />
 
         <HomeDashboard
           rangeControl={
