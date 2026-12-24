@@ -28,7 +28,8 @@ export function useApiKeyStatuses() {
   });
 }
 
-const KEY_HELP: Record<ApiProviderId, string> = {
+/** Where each provider's keys are made. */
+export const API_KEY_HELP: Record<ApiProviderId, string> = {
   openai: "platform.openai.com → API keys. Also used for Assistant dictation.",
   anthropic: "console.anthropic.com → API keys.",
   google: "aistudio.google.com → Get API key.",
@@ -39,9 +40,9 @@ const KEY_HELP: Record<ApiProviderId, string> = {
   openrouter: "openrouter.ai → Keys. One key reaches models from many providers.",
 };
 
-function ApiKeyRow({ provider, status }: { provider: ApiProviderId; status?: OpenAIKeyStatus }) {
+/** Saving and removing one provider's key, keeping everything that depends on it current. */
+export function useApiKeyMutations(provider: ApiProviderId) {
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState("");
   const done = (next: OpenAIKeyStatus) => {
     queryClient.setQueryData<ApiKeyStatuses>(apiKeysQueryKey, (previous) =>
       previous ? { ...previous, [provider]: next } : previous,
@@ -50,10 +51,9 @@ function ApiKeyRow({ provider, status }: { provider: ApiProviderId; status?: Ope
     void queryClient.invalidateQueries({ queryKey: ["api-models", provider] });
   };
   const save = useMutation({
-    mutationFn: () => invoke<OpenAIKeyStatus>("apiKeys:save", { provider, key: draft }),
+    mutationFn: (key: string) => invoke<OpenAIKeyStatus>("apiKeys:save", { provider, key }),
     onSuccess: (next) => {
       done(next);
-      setDraft("");
       toast.success(`${PROVIDER_LABEL[provider]} key saved`);
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -63,6 +63,12 @@ function ApiKeyRow({ provider, status }: { provider: ApiProviderId; status?: Ope
     onSuccess: done,
     onError: (error) => toast.error(errorMessage(error)),
   });
+  return { save, clear };
+}
+
+function ApiKeyRow({ provider, status }: { provider: ApiProviderId; status?: OpenAIKeyStatus }) {
+  const [draft, setDraft] = useState("");
+  const { save, clear } = useApiKeyMutations(provider);
   return (
     <Field
       label={
@@ -71,7 +77,9 @@ function ApiKeyRow({ provider, status }: { provider: ApiProviderId; status?: Ope
           {PROVIDER_LABEL[provider]}
         </span>
       }
-      description={status?.configured ? `Saved key ending in ${status.hint}.` : KEY_HELP[provider]}
+      description={
+        status?.configured ? `Saved key ending in ${status.hint}.` : API_KEY_HELP[provider]
+      }
       orientation="vertical"
     >
       <div className="flex w-full items-center gap-2">
@@ -87,7 +95,7 @@ function ApiKeyRow({ provider, status }: { provider: ApiProviderId; status?: Ope
         <Button
           size="small"
           disabled={!draft.trim() || save.isPending}
-          onClick={() => save.mutate()}
+          onClick={() => save.mutate(draft, { onSuccess: () => setDraft("") })}
         >
           Save
         </Button>
