@@ -81,7 +81,7 @@ function inline(line: string): string {
   return (html + escapeHtml(line.slice(last))).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
 }
 
-const IMAGE_BLOCK = /^!\[([^\]]*)\]\((https:\/\/[^\s()]+)\)$/;
+const IMAGE_BLOCK = /^!\[([^\]]*)\]\((https:\/\/[^\s()]+)( "wide")?\)$/;
 const BUTTON_BLOCK = /^\[([^\]]+)\]\((https:\/\/[^\s()]+)\)$/;
 const UPDATE_FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 // The email is dark everywhere: Gmail drops theme rules, so one inline theme is the only way
@@ -94,7 +94,9 @@ a{color:inherit}
  * The email subscribers get when a version is published. `body` is plain text: blocks separated
  * by blank lines. A block of "- " lines is a list, a "## " line is a section heading, a line that
  * is only "[label](https://...)" is a button and one that is only "![alt](https://...)" is a
- * picture. A subject like "DayBoard 1.3.11: What changed" shows as a small label over a headline.
+ * picture. Pictures are shown up to 300px wide in a panel; `![alt](https://... "wide")` fills the
+ * card's width, and a wide picture that opens the email runs edge to edge above the headline.
+ * A subject like "DayBoard 1.3.11: What changed" shows as a small label over a headline.
  * Every copy ends with why the person is getting it and their own unsubscribe link.
  */
 export function updateMessage(
@@ -127,11 +129,16 @@ export function updateMessage(
   const split = subject.indexOf(": ");
   const label = split > 0 ? subject.slice(0, split) : "New release";
   const title = split > 0 ? subject.slice(split + 2) : subject;
-  let lead = true;
+  const opening = IMAGE_BLOCK.exec(blocks[0] ?? "");
+  const hero = opening?.[3]
+    ? `<tr><td style="padding:0;font-size:0;line-height:0"><img src="${escapeHtml(opening[2])}" alt="${escapeHtml(opening[1])}" width="600" style="display:block;width:100%;height:auto;border:0;border-radius:19px 19px 0 0;color:#f1ebdf;font-size:15px;line-height:1.6"></td></tr>`
+    : "";
   let buttons = 0;
-  const parts = blocks.map((block, index) => {
+  const parts = (hero ? blocks.slice(1) : blocks).map((block, index) => {
     const lines = block.split("\n");
     const image = IMAGE_BLOCK.exec(block);
+    if (image?.[3])
+      return `<img src="${escapeHtml(image[2])}" alt="${escapeHtml(image[1])}" width="510" style="display:block;width:100%;height:auto;margin:0 0 24px;border:0;border-radius:14px;color:#f1ebdf;font-size:15px;line-height:1.6">`;
     if (image)
       return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 28px"><tr><td class="db-sunk" align="center" style="padding:24px 16px 0;background:#100f0d;border-radius:14px"><img src="${escapeHtml(image[2])}" alt="${escapeHtml(image[1])}" width="300" style="display:block;width:100%;max-width:300px;height:auto;border:0;border-radius:12px 12px 0 0"></td></tr></table>`;
     const button = BUTTON_BLOCK.exec(block);
@@ -142,17 +149,15 @@ export function updateMessage(
     if (lines.every((line) => line.startsWith("- ")))
       return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px">${lines.map((line) => `<tr><td width="20" valign="top" style="padding:9px 0 0"><div class="db-dot" style="width:6px;height:6px;border-radius:3px;background:#8f887a;font-size:0;line-height:0">&nbsp;</div></td><td class="db-ink" valign="top" style="padding:0 0 14px;color:#f1ebdf;font-size:15px;line-height:1.6">${inline(line.slice(2))}</td></tr>`).join("")}</table>`;
     if (lines.length === 1 && block.startsWith("## "))
-      return `<h2 class="db-soft db-rule" style="margin:8px 0 18px;padding:24px 0 0;border-top:1px solid #2c2a25;color:#b3aa9a;font-size:12px;font-weight:600;letter-spacing:.1em;line-height:1.3;text-transform:uppercase">${inline(block.slice(3))}</h2>`;
+      return `<h2 class="db-ink db-rule" style="margin:16px 0 18px;padding:32px 0 0;border-top:1px solid #2c2a25;color:#f1ebdf;font-size:22px;font-weight:700;letter-spacing:-.01em;line-height:1.25">${inline(block.slice(3))}</h2>`;
     const content = lines.map(inline).join("<br>");
-    if (lead && index === 0) {
-      lead = false;
+    if (index === 0)
       return `<p class="db-soft" style="margin:0 0 28px;color:#b3aa9a;font-size:17px;line-height:1.6">${content}</p>`;
-    }
     return `<p class="db-ink" style="margin:0 0 16px;color:#f1ebdf;font-size:15px;line-height:1.6">${content}</p>`;
   });
   const origin = escapeHtml(site);
   const small = "margin:0 0 8px;color:#b3aa9a;font-size:13px;line-height:1.6";
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${escapeHtml(subject)}</title><style>${UPDATE_STYLE}</style></head><body class="db-paper" style="margin:0;padding:0;background:#151412;font-family:${UPDATE_FONT}"><table role="presentation" class="db-paper" width="100%" cellpadding="0" cellspacing="0" style="background:#151412"><tr><td align="center" style="padding:32px 12px 40px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;font-family:${UPDATE_FONT};text-align:left"><tr><td style="padding:0 8px 20px"><a href="${origin}" style="text-decoration:none"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td valign="middle" style="padding:0 10px 0 0"><img src="${origin}/assets/icon-96.png" alt="" width="32" height="32" style="display:block;border:0;border-radius:8px"></td><td class="db-ink" valign="middle" style="color:#f1ebdf;font-size:18px;font-weight:700;letter-spacing:-.01em">DayBoard</td></tr></table></a></td></tr><tr><td class="db-card db-pad" style="padding:40px 44px 28px;background:#1d1c19;border:1px solid #2c2a25;border-radius:20px"><p class="db-soft" style="margin:0 0 12px;color:#b3aa9a;font-size:12px;font-weight:600;letter-spacing:.1em;line-height:1.3;text-transform:uppercase">${escapeHtml(label)}</p><h1 class="db-ink db-title" style="margin:0 0 16px;color:#f1ebdf;font-size:32px;font-weight:700;letter-spacing:-.02em;line-height:1.15">${escapeHtml(title)}</h1>${parts.join("")}</td></tr><tr><td style="padding:24px 8px 0"><p class="db-soft" style="${small}">${escapeHtml(why)} <a href="${escapeHtml(unsubscribeUrl)}" style="color:inherit;text-decoration:underline">Unsubscribe</a>.</p><p class="db-soft" style="${small}"><a href="${origin}" style="color:inherit;text-decoration:underline">${escapeHtml(host)}</a>${postalAddress ? `<br>${escapeHtml(postalAddress)}` : ""}</p></td></tr></table></td></tr></table></body></html>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${escapeHtml(subject)}</title><style>${UPDATE_STYLE}</style></head><body class="db-paper" style="margin:0;padding:0;background:#151412;font-family:${UPDATE_FONT}"><table role="presentation" class="db-paper" width="100%" cellpadding="0" cellspacing="0" style="background:#151412"><tr><td align="center" style="padding:32px 12px 40px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;font-family:${UPDATE_FONT};text-align:left"><tr><td style="padding:0 8px 20px"><a href="${origin}" style="text-decoration:none"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td valign="middle" style="padding:0 10px 0 0"><img src="${origin}/assets/icon-96.png" alt="" width="32" height="32" style="display:block;border:0;border-radius:8px"></td><td class="db-ink" valign="middle" style="color:#f1ebdf;font-size:18px;font-weight:700;letter-spacing:-.01em">DayBoard</td></tr></table></a></td></tr><tr><td class="db-card" style="padding:0;background:#1d1c19;border:1px solid #2c2a25;border-radius:20px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${hero}<tr><td class="db-pad" style="padding:40px 44px 28px"><p class="db-soft" style="margin:0 0 12px;color:#b3aa9a;font-size:12px;font-weight:600;letter-spacing:.1em;line-height:1.3;text-transform:uppercase">${escapeHtml(label)}</p><h1 class="db-ink db-title" style="margin:0 0 16px;color:#f1ebdf;font-size:32px;font-weight:700;letter-spacing:-.02em;line-height:1.15">${escapeHtml(title)}</h1>${parts.join("")}</td></tr></table></td></tr><tr><td style="padding:24px 8px 0"><p class="db-soft" style="${small}">${escapeHtml(why)} <a href="${escapeHtml(unsubscribeUrl)}" style="color:inherit;text-decoration:underline">Unsubscribe</a>.</p><p class="db-soft" style="${small}"><a href="${origin}" style="color:inherit;text-decoration:underline">${escapeHtml(host)}</a>${postalAddress ? `<br>${escapeHtml(postalAddress)}` : ""}</p></td></tr></table></td></tr></table></body></html>`;
   return { subject, text, html };
 }
 

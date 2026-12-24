@@ -8,7 +8,7 @@ import type Stripe from "stripe";
 import type { Env } from "../src/config.ts";
 import { randomToken } from "../src/crypto.ts";
 import { createWorker } from "../src/index.ts";
-import type { Send } from "../src/mail.ts";
+import { updateMessage, type Send } from "../src/mail.ts";
 import { pacing } from "../src/updates.ts";
 import { LocalDb } from "./local-db.ts";
 
@@ -720,4 +720,29 @@ test("the release notes become the email: subject from the title, no pull reques
     ).text.split("\n\n")[2],
     "![DayBoard 9.9.9](https://site.example.test/a.png)",
   );
+});
+
+test("a wide picture fills the card, and one that opens the email sits above the headline", () => {
+  const { html, text } = updateMessage(
+    "Happy holidays: A gift",
+    [
+      '![A "tree"](https://site.example.test/tree.png "wide")',
+      "The lead.",
+      '![A tag](https://site.example.test/tag.png "wide")',
+      "![A panel](https://site.example.test/panel.png)",
+      "The rest.",
+    ].join("\n\n"),
+    { site, unsubscribeUrl: `${origin}/unsubscribe?t=1` },
+  );
+  const at = (part: string) => {
+    assert.equal(html.split(part).length, 2, part);
+    return html.indexOf(part);
+  };
+  assert.ok(at('tree.png" alt="A &#34;tree&#34;" width="600"') < at("<h1"));
+  assert.ok(at("<h1") < at('tag.png" alt="A tag" width="510"'));
+  at('panel.png" alt="A panel" width="300"');
+  assert.match(html, /font-size:17px;line-height:1\.6">The lead\.<\/p>/);
+  assert.match(html, /font-size:15px;line-height:1\.6">The rest\.<\/p>/);
+  assert.ok(text.startsWith("The lead.\n\nThe rest."));
+  assert.doesNotMatch(text, /\.png/);
 });
