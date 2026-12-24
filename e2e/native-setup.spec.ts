@@ -94,8 +94,11 @@ test("a new install sets up with the real login item, menu bar, Keychain and Rem
   playwright: _playwright,
 }, testInfo) => {
   test.setTimeout(240_000);
-  const screenshot = (name: string) =>
-    run("/usr/sbin/screencapture", ["-x", testInfo.outputPath(`${name}.png`)]);
+  // The runner's virtual display draws late; the pause lets it catch up with the page.
+  const screenshot = async (name: string) => {
+    await page.waitForTimeout(1_500);
+    await run("/usr/sbin/screencapture", ["-x", testInfo.outputPath(`${name}.png`)]);
+  };
   const profile = await mkdtemp(path.join(tmpdir(), "dayboard-native-setup-"));
   expect(await isRunning()).toBe(false);
 
@@ -219,5 +222,8 @@ test("a new install sets up with the real login item, menu bar, Keychain and Rem
     }
   });
 
-  await quitApp(browser);
+  // The quit guard waits for the open request, so end this one directly; the quit above was the
+  // ordinary one.
+  await run("/usr/bin/pkill", ["-x", "DayBoard"]);
+  await browser.close();
 });
