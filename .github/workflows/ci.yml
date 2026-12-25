@@ -14,8 +14,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tests:
-    name: Offline tests (Node 24)
+  # Offline fixtures replace Electron and providers. The native Swift fixture runs on macOS only;
+  # these jobs never need account credentials or a local app installation.
+  static:
+    name: Format, types, lint and renderer tests (Node 24)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -26,13 +28,30 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-      # Offline fixtures replace Electron and providers. The native Swift fixture runs
-      # on macOS only; this job never needs account credentials or a local app installation.
       - run: npm ci --include=dev --ignore-scripts
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm test
+      - run: npm run test:renderer
+  tests:
+    name: Offline tests (Node 24, ${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --include=dev --ignore-scripts
+      # The files `npm run test:main` runs, split in two.
+      - run: node --test --test-shard=${{ matrix.shard }}/2 tests/*.test.mjs
   billing:
     name: Offline Stripe license service tests (Node 24)
     runs-on: ubuntu-latest
