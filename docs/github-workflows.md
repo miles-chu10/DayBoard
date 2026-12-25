@@ -9,10 +9,12 @@
 | `Codex review`         | `codex-review.yml`  | Non-draft, same-repository pull requests by trusted collaborators       |
 | `Claude Code`          | `claude.yml`        | `@claude` in an issue, comment or review by the owner or a collaborator |
 
-`CI` has three jobs, all with Node 24 and no account credentials:
+`CI` has four kinds of job, all with Node 24 and no account credentials:
 
-- **Offline tests** (Ubuntu): `npm ci --include=dev --ignore-scripts`, then `format:check`,
-  `typecheck`, `lint` and `npm test`. Offline fixtures replace Electron and providers.
+- **Format, types, lint and renderer tests** (Ubuntu): `npm ci --include=dev --ignore-scripts`, then
+  `format:check`, `typecheck`, `lint` and `npm run test:renderer`.
+- **Offline tests** (Ubuntu, two runners): half of `npm run test:main` each. Offline fixtures replace
+  Electron and providers. With the job above, this is everything `npm test` runs.
 - **Beta app, DMG and ZIP configuration** (macOS 15): `npm run test:packaging` with a synthetic
   client, checking that existing build artifacts are left untouched. It retries only when a GitHub
   download answers 5xx.
