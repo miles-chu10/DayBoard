@@ -2,6 +2,7 @@ name: Packaging
 
 # Skips changes that only touch files the packaged app doesn't import. New top-level folders run this
 # by default. The app bundles docs/release-notes-*.md for What's New (renderer/lib/whats-new.ts).
+# Tailwind also scans the skipped files for class names, so they can add an unused CSS rule.
 on:
   push:
     branches: [main]
