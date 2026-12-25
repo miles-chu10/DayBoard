@@ -189,6 +189,42 @@ test("permission timeout retires child only after five minutes and rejects queue
   assert.equal(await next, "denied");
 });
 
+test("abandoning an unanswered prompt ends it at once and still runs the saves behind it", async (t) => {
+  const { children, reminders } = await fixture(t);
+  const permission = reminders.requestAccess();
+  const save = reminders.createReminder({ title: "fixture" });
+  const calendarPermission = reminders.requestEventAccess();
+  reminders.abandonAccessRequests();
+  assert.equal(await permission, "not-determined");
+  assert.equal(await calendarPermission, "not-determined");
+  assert.deepEqual(children[0].killSignals, ["SIGKILL"]);
+  children[0].emit("exit", null);
+
+  assert.deepEqual(
+    children[1].sent.map(({ op }) => op),
+    ["createReminder"],
+  );
+  children[1].respond(0, { title: "fixture" });
+  assert.deepEqual(await save, { title: "fixture" });
+  // The abandoned prompt's five-minute limit no longer applies to anything.
+  t.mock.timers.tick(5 * 60_000);
+  assert.equal(children[1].killCount, 0);
+});
+
+test("abandoning access requests leaves a save in progress alone and starts nothing when idle", async (t) => {
+  const { children, reminders } = await fixture(t);
+  reminders.abandonAccessRequests();
+  assert.equal(children.length, 0);
+  const save = reminders.createReminder({ title: "fixture" });
+  const permission = reminders.requestAccess();
+  reminders.abandonAccessRequests();
+  assert.equal(await permission, "not-determined");
+  assert.equal(children[0].killCount, 0);
+  children[0].respond(0, { title: "fixture" });
+  assert.deepEqual(await save, { title: "fixture" });
+  assert.equal(children[0].sent.length, 1);
+});
+
 test("synchronous spawn failure rejects the request and the next request starts a helper", async (t) => {
   let failSpawn = true;
   const { children, reminders } = await fixture(t, () => {

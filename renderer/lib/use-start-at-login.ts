@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@renderer/ui";
 
@@ -18,6 +19,13 @@ export function useStartAtLogin() {
     queryFn: () => invoke<StartAtLoginState>("startup:getLoginItem"),
     staleTime: 60_000,
   });
+  useEffect(
+    () =>
+      window.dayboard.ipc.onNotification("startup:loginItemChanged", (params) => {
+        queryClient.setQueryData(startAtLoginKey, params as StartAtLoginState);
+      }),
+    [queryClient],
+  );
   const setOpenAtLogin = useMutation({
     mutationFn: (openAtLogin: boolean) =>
       invoke<StartAtLoginState>("startup:setLoginItem", { openAtLogin }),

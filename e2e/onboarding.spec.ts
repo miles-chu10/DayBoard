@@ -60,7 +60,7 @@ async function useTheme(app: ElectronApplication, page: Page, theme: "light" | "
  * reload it to make every step read the stand-ins.
  */
 async function standInFreshMac(app: ElectronApplication, page: Page) {
-  await app.evaluate(({ ipcMain }) => {
+  await app.evaluate(({ app: electronApp, ipcMain }) => {
     ipcMain.removeHandler("license:refresh");
     ipcMain.handle("license:refresh", () => ({
       status: { state: "trial", daysLeft: 14 },
@@ -84,8 +84,15 @@ async function standInFreshMac(app: ElectronApplication, page: Page) {
       calendar,
     });
     // The login item and API keys are stand-ins too: a test never registers a real login item
-    // or writes a key to the Keychain.
-    const login = { openAtLogin: false, status: "not-registered" };
+    // or writes a key to the Keychain. The login item stands in below DayBoard's own handler.
+    let openAtLogin = false;
+    electronApp.getLoginItemSettings = () =>
+      ({ openAtLogin, status: openAtLogin ? "enabled" : "not-registered" }) as ReturnType<
+        typeof electronApp.getLoginItemSettings
+      >;
+    electronApp.setLoginItemSettings = (settings) => {
+      openAtLogin = Boolean(settings.openAtLogin);
+    };
     const keys: Record<string, { configured: boolean; hint: string | null }> = Object.fromEntries(
       ["openai", "anthropic", "google", "xai", "mistral", "deepseek", "groq", "openrouter"].map(
         (provider) => [provider, { configured: false, hint: null }],
@@ -96,8 +103,6 @@ async function standInFreshMac(app: ElectronApplication, page: Page) {
       "google:connect",
       "reminders:requestAccess",
       "calendar:requestAccess",
-      "startup:getLoginItem",
-      "startup:setLoginItem",
       "apiKeys:status",
       "apiKeys:save",
     ]) {
@@ -115,12 +120,6 @@ async function standInFreshMac(app: ElectronApplication, page: Page) {
     ipcMain.handle("calendar:requestAccess", () => {
       calendar = "full-access";
       return accounts();
-    });
-    ipcMain.handle("startup:getLoginItem", () => login);
-    ipcMain.handle("startup:setLoginItem", (_event, payload: { openAtLogin: boolean }) => {
-      login.openAtLogin = payload.openAtLogin;
-      login.status = payload.openAtLogin ? "enabled" : "not-registered";
-      return { ...login };
     });
     ipcMain.handle("apiKeys:status", () => keys);
     ipcMain.handle("apiKeys:save", (_event, payload: { provider: string; key: string }) => {
@@ -467,6 +466,33 @@ test("a skipped welcome leaves the setup steps on Home until they are done or hi
     await steps.getByRole("button", { name: "Hide" }).click();
     await expect(steps).toHaveCount(0);
     await expect.poll(checklistOn).toBe(false);
+    expect(app.errors).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});
+
+test("turning the login item off in Settings updates Home's setup steps", async () => {
+  const app = await launchEmptyProfile(await createNewInstallProfile());
+  try {
+    await standInFreshMac(app.app, app.page);
+    await app.page.getByRole("dialog").getByRole("button", { name: "Skip setup" }).click();
+    const steps = app.page.getByTestId("setup-checklist");
+    const turnOn = steps.getByRole("button", { name: "Turn On", exact: true });
+    await turnOn.click();
+    await expect(turnOn).toHaveCount(0);
+
+    await app.page.evaluate(() =>
+      (globalThis as AppGlobal).dayboard.ipc.invoke("window:openSettings"),
+    );
+    const findSettings = () =>
+      app.app.windows().find((window) => /settings-window/.test(window.url()));
+    await expect.poll(() => findSettings() !== undefined).toBe(true);
+    const toggle = findSettings()!.getByRole("switch", { name: "Start at login" });
+    await expect(toggle).toBeChecked();
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await expect(turnOn).toBeVisible();
     expect(app.errors).toEqual([]);
   } finally {
     await app.close();

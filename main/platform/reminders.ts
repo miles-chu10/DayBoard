@@ -188,6 +188,10 @@ export interface CreateCalendarEventInput extends CalendarEventPatch {
 const REQUEST_TIMEOUT_MS = 15_000;
 const PERMISSION_TIMEOUT_MS = 5 * 60_000;
 
+function isAccessRequest({ op }: Pending): boolean {
+  return op === "requestAccess" || op === "requestEventAccess";
+}
+
 interface Pending {
   id: string;
   op: string;
@@ -286,9 +290,7 @@ class RemindersProcess {
           true,
         );
       },
-      pending.op === "requestAccess" || pending.op === "requestEventAccess"
-        ? PERMISSION_TIMEOUT_MS
-        : REQUEST_TIMEOUT_MS,
+      isAccessRequest(pending) ? PERMISSION_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
     );
     try {
       child.stdin.write(
@@ -302,6 +304,26 @@ class RemindersProcess {
     } catch (error) {
       this.retire(child, error instanceof Error ? error : new Error(String(error)), true);
     }
+  }
+
+  /**
+   * Stops waiting for a macOS permission prompt nobody has answered. The helper is blocked on it,
+   * so requests queued behind it, which can be saves, run in a new one.
+   */
+  abandonAccessRequests(): void {
+    const abandoned = this.queued.filter(isAccessRequest);
+    const kept = this.queued.filter((pending) => !isAccessRequest(pending));
+    this.queued.splice(0, this.queued.length, ...kept);
+    if (this.active && isAccessRequest(this.active)) {
+      abandoned.unshift(this.active);
+      if (this.active.timer) clearTimeout(this.active.timer);
+      this.active = null;
+      const child = this.child;
+      this.child = null;
+      child?.kill("SIGKILL");
+    }
+    for (const pending of abandoned) pending.resolve("not-determined");
+    this.startNext();
   }
 
   request<T>(op: string, params: Record<string, unknown> = {}): Promise<T> {
@@ -326,6 +348,10 @@ export const reminders = {
   },
   requestAccess(): Promise<RemindersAuthorizationStatus> {
     return process_.request("requestAccess");
+  },
+  /** Ends any open permission request as not determined; macOS can ask again later. */
+  abandonAccessRequests(): void {
+    process_.abandonAccessRequests();
   },
   getCalendars(): Promise<CalendarInfo[]> {
     return process_.request("getCalendars");
