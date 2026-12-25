@@ -11,7 +11,58 @@ concurrency:
   group: macos-release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  # Public live license service and product, fixed here so a wrong repository variable can't ship.
+  DAYBOARD_LICENSE_API_URL: https://api.getdayboard.com
+  DAYBOARD_STRIPE_PRODUCT_ID: prod_VZ5SiyzDZ4ASHs
+  DAYBOARD_LICENSE_ENVIRONMENT: live
+
+# The tests run beside the signed build, on their own Macs without the release environment or its
+# secrets. `publish` needs all of them, so a failed test still stops the release.
 jobs:
+  checks:
+    if: github.repository == 'miles-chu10/dayboard'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            billing/package-lock.json
+      - run: |
+          npm ci --include=dev
+          npm --prefix billing ci --include=dev
+      - run: |
+          npm run format:check
+          npm run typecheck
+          npm run lint
+          npm test
+          npm run test:billing
+
+  e2e:
+    if: github.repository == 'miles-chu10/dayboard'
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --include=dev
+      - run: npm run test:e2e -- --fully-parallel --workers=1 --shard=${{ matrix.shard }}/2
+
   build:
     if: github.repository == 'miles-chu10/dayboard'
     runs-on: macos-15
@@ -22,10 +73,6 @@ jobs:
       sha: ${{ steps.plan.outputs.sha }}
     env:
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
-      # Public live license service and product, fixed here so a wrong repository variable can't ship.
-      DAYBOARD_LICENSE_API_URL: https://api.getdayboard.com
-      DAYBOARD_STRIPE_PRODUCT_ID: prod_VZ5SiyzDZ4ASHs
-      DAYBOARD_LICENSE_ENVIRONMENT: live
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -35,24 +82,11 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            billing/package-lock.json
       - name: Validate tag, version and main ancestry
         id: plan
         run: node scripts/macos-release.mjs plan
       - name: Install locked dependencies
-        run: |
-          npm ci --include=dev
-          npm --prefix billing ci --include=dev
-      - name: Test before loading release credentials
-        run: |
-          npm run format:check
-          npm run typecheck
-          npm run lint
-          npm test
-          npm run test:billing
-          npm run test:e2e
+        run: npm ci --include=dev
       - name: Build, sign and notarize
         env:
           DAYBOARD_RELEASE: "1"
@@ -104,7 +138,7 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: build
+    needs: [checks, e2e, build]
     if: github.repository == 'miles-chu10/dayboard'
     runs-on: ubuntu-latest
     timeout-minutes: 15
