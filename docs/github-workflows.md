@@ -3,20 +3,24 @@
 | Workflow               | File                | Runs on                                                                 |
 | ---------------------- | ------------------- | ----------------------------------------------------------------------- |
 | `CI`                   | `ci.yml`            | Pushes to `main`, pull requests, manual dispatch                        |
+| `Packaging`            | `packaging.yml`     | Pushes to `main` and pull requests, with path filters; manual dispatch  |
 | `macOS E2E`            | `macos-e2e.yml`     | Pull requests that touch app, test or build files; manual dispatch      |
 | `Signed macOS release` | `macos-release.yml` | Pushed `v*` tags (each tag needs Miles's approval)                      |
 | `Signed macOS beta`    | `macos-beta.yml`    | Manual dispatch only                                                    |
 | `Codex review`         | `codex-review.yml`  | Non-draft, same-repository pull requests by trusted collaborators       |
 | `Claude Code`          | `claude.yml`        | `@claude` in an issue, comment or review by the owner or a collaborator |
 
-`CI` has three jobs, all with Node 24 and no account credentials:
+`CI` has two jobs, both with Node 24 and no account credentials:
 
 - **Offline tests** (Ubuntu): `npm ci --include=dev --ignore-scripts`, then `format:check`,
   `typecheck`, `lint` and `npm test`. Offline fixtures replace Electron and providers.
-- **Beta app, DMG and ZIP configuration** (macOS 15): `npm run test:packaging` with a synthetic
-  client, checking that existing build artifacts are left untouched. It retries only when a GitHub
-  download answers 5xx.
 - **Offline Stripe license service tests** (Ubuntu): `billing/` typecheck and tests.
+
+`Packaging` has one job, **Beta app, DMG and ZIP configuration** (macOS 15): `npm run test:packaging`
+with a synthetic client, checking that existing build artifacts are left untouched. It retries only
+when a GitHub download answers 5xx. It is skipped when a change touches only `website/`,
+`website-worker/`, `billing/`, `support-mail-worker/`, `.claude/`, `.devin/`, root Markdown files or
+`docs/` (except `docs/release-notes-*.md`, which the app bundles).
 
 `macOS E2E` runs the full Playwright Electron suite (`npm run test:e2e`) on the same macOS 15 image
 as the release workflow's test step, without its environment or secrets, so macOS-only timing
