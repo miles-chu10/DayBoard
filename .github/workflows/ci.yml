@@ -29,10 +29,27 @@ jobs:
       # Offline fixtures replace Electron and providers. The native Swift fixture runs
       # on macOS only; this job never needs account credentials or a local app installation.
       - run: npm ci --include=dev --ignore-scripts
-      - run: npm run format:check
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
+      # These only read the checkout, so they run at once. Every check finishes and prints its own
+      # log group, and any failure fails the step.
+      - name: Run format:check, typecheck, lint and test
+        shell: bash
+        run: |
+          declare -A pids
+          for check in format:check typecheck lint test; do
+            npm run "$check" > "$RUNNER_TEMP/${check/:/-}.log" 2>&1 &
+            pids[$check]=$!
+          done
+          failed=()
+          for check in format:check typecheck lint test; do
+            wait "${pids[$check]}" || failed+=("$check")
+            echo "::group::npm run $check"
+            cat "$RUNNER_TEMP/${check/:/-}.log"
+            echo "::endgroup::"
+          done
+          if (( ${#failed[@]} )); then
+            echo "::error::Failed: ${failed[*]}"
+            exit 1
+          fi
   beta-package:
     name: Beta app, DMG and ZIP configuration
     runs-on: macos-15

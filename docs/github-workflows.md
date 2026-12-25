@@ -12,7 +12,8 @@
 `CI` has three jobs, all with Node 24 and no account credentials:
 
 - **Offline tests** (Ubuntu): `npm ci --include=dev --ignore-scripts`, then `format:check`,
-  `typecheck`, `lint` and `npm test`. Offline fixtures replace Electron and providers.
+  `typecheck`, `lint` and `npm test` at the same time, each in its own log group. Offline fixtures
+  replace Electron and providers.
 - **Beta app, DMG and ZIP configuration** (macOS 15): `npm run test:packaging` with a synthetic
   client, checking that existing build artifacts are left untouched. It retries only when a GitHub
   download answers 5xx.
