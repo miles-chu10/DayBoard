@@ -783,3 +783,32 @@ test("tag releases build with licensing on and the live license service; the bet
   assert.match(beta, /^\s+npm run build:beta$/m);
   assert.doesNotMatch(beta, /DAYBOARD_LICENSE|DAYBOARD_STRIPE_PRODUCT_ID|DAYBOARD_RELEASE/);
 });
+
+test("all macOS checks must pass before a release can enter the signing environment", async () => {
+  const workflow = (name) =>
+    readFile(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
+  const release = await workflow("macos-release.yml");
+  const [preflight, build] = release.split("\n  build:\n");
+  assert.match(preflight, /^  preflight:$/m);
+  assert.match(preflight, /^    uses: \.\/\.github\/workflows\/macos-test-matrix\.yml$/m);
+  assert.doesNotMatch(preflight, /secrets:|continue-on-error/);
+  assert.match(build, /^    needs: preflight$/m);
+  assert.match(build, /^    if: .*&& needs\.preflight\.result == 'success'$/m);
+  assert.match(build, /^    environment: macos-release$/m);
+
+  const matrix = await workflow("macos-test-matrix.yml");
+  assert.doesNotMatch(matrix, /secrets\.|environment:|continue-on-error/);
+  assert.match(matrix, /^    runs-on: macos-15$/m);
+  assert.match(matrix, /^        part: \[checks, 1, 2, 3, 4\]$/m);
+  assert.match(matrix, /^ +PART: \$\{\{ matrix\.part \}\}$/m);
+  assert.match(matrix, /^ +if \[\[ "\$PART" == checks \]\]; then$/m);
+  assert.match(
+    matrix,
+    /^ +if: github\.event_name != 'pull_request'\n +run: node scripts\/macos-release\.mjs plan$/m,
+  );
+  for (const command of ["format:check", "typecheck", "lint", "test:billing"]) {
+    assert.ok(matrix.includes(`npm run ${command}\n`));
+  }
+  assert.match(matrix, /^ +npm test$/m);
+  assert.match(matrix, /^ +npm run test:e2e -- --shard="\$PART\/4"$/m);
+});

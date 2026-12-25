@@ -1,0 +1,63 @@
+name: macOS test matrix
+
+# Test changes to this workflow on PRs without entering the signing environment.
+on:
+  workflow_call:
+  pull_request:
+    paths:
+      - ".github/workflows/macos-test-matrix.yml"
+      - ".github/workflows/macos-release.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-test-matrix-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Public live license service and product, fixed here so a wrong repository variable can't ship.
+  DAYBOARD_LICENSE_API_URL: https://api.getdayboard.com
+  DAYBOARD_STRIPE_PRODUCT_ID: prod_VZ5SiyzDZ4ASHs
+  DAYBOARD_LICENSE_ENVIRONMENT: live
+
+jobs:
+  preflight:
+    if: github.repository == 'miles-chu10/dayboard'
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [checks, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            billing/package-lock.json
+      - name: Validate tag, version and main ancestry
+        if: github.event_name != 'pull_request'
+        run: node scripts/macos-release.mjs plan
+      - run: npm ci --include=dev
+      - name: Test the release commit
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          if [[ "$PART" == checks ]]; then
+            npm --prefix billing ci --include=dev
+            npm run format:check
+            npm run typecheck
+            npm run lint
+            npm test
+            npm run test:billing
+          else
+            npm run test:e2e -- --shard="$PART/4"
+          fi
