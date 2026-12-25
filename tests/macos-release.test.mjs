@@ -803,9 +803,9 @@ test("all macOS checks must pass before a release can enter the signing environm
   const matrix = await workflow("macos-test-matrix.yml");
   assert.doesNotMatch(matrix, /secrets\.|environment:|continue-on-error/);
   hasLine(matrix, "    runs-on: macos-15");
-  hasLine(matrix, "        part: [checks, 1, 2, 3, 4]");
+  hasLine(matrix, "        part: [1, 2, 3, 4]");
   hasLine(matrix, "          PART: ${{ matrix.part }}");
-  hasLine(matrix, '          if [[ "$PART" == checks ]]; then');
+  hasLine(matrix, '          if [[ "$PART" == 4 ]]; then');
   assert.match(
     matrix,
     /^ +if: github\.event_name != 'pull_request'\n +run: node scripts\/macos-release\.mjs plan$/m,
@@ -814,5 +814,5 @@ test("all macOS checks must pass before a release can enter the signing environm
     hasLine(matrix, `            npm run ${command}`);
   }
   hasLine(matrix, "            npm test");
-  hasLine(matrix, '            npm run test:e2e -- --shard="$PART/4"');
+  assert.ok(matrix.includes('          fi\n          npm run test:e2e -- --shard="$PART/4"\n'));
 });
