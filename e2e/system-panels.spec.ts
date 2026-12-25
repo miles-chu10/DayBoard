@@ -1377,11 +1377,11 @@ test("the menu-bar lists stay in the panel, grouped by list, and edit in place",
     await panel.getByRole("button", { name: "Update team wiki", exact: true }).click();
     const editor = panel.getByRole("group", { name: "Edit “Update team wiki”" });
     await expect(editor.getByRole("textbox", { name: "Notes" })).toBeVisible();
-    // On a Sunday, next Monday is also tomorrow, so "Next week" is left out as a repeat.
+    // A repeat of tomorrow is left out: the weekend on a Friday, next Monday on a Sunday.
     await expect(editor.getByRole("group", { name: "Move to" }).getByRole("button")).toHaveText([
       "Today",
       "Tomorrow",
-      /weekend$/,
+      ...(new Date().getDay() === 5 ? [] : [/weekend$/]),
       ...(new Date().getDay() === 0 ? [] : ["Next week"]),
     ]);
     await editor.getByRole("button", { name: "Delete “Update team wiki”" }).click();
