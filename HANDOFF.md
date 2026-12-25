@@ -174,9 +174,10 @@ Open items, with what each waits on, are under "Remaining work".
   `codesign --verify --deep --strict`, `spctl` ("accepted, source=Notarized Developer ID", origin
   "Developer ID Application: Miles Chu (LGJS5APK9X)") and `stapler validate`.
 - Before the update, a hash-verified private backup of the beta.13 app and its userData,
-  preferences, caches and logs was taken at `~/.dayboard-backups/2026-11-04-pre-update-beta13/`,
-  and a restore rehearsal matched byte for byte. Keychain items are not in the backup. No hash
-  manifest is stored with it.
+  preferences, caches and logs was taken, and a restore rehearsal matched byte for byte. It now
+  lives in
+  `~/.local/share/dayboard/archive/2026-12-24/home-folders/dayboard-backups-beta13-2026-11-04/`.
+  Keychain items are not in the backup. No hash manifest is stored with it.
 - Google continuity: just before the update, beta.13 rewrote the encrypted `oauth-tokens.json` (a
   successful refresh, no warnings). Beta.15 started with no Google or Keychain warnings and wrote
   `agenda-state.json`. Beta.15's own first token refresh is not yet observed, and Miles has not yet
