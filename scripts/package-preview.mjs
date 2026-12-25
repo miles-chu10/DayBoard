@@ -88,7 +88,7 @@ export async function packagePreview(testOnly = false, qaOnly = false) {
       prepackaged: app,
       targets: Platform.MAC.createTarget(["dmg", "zip"], Arch.arm64),
     });
-    verifyBetaArtifacts(app, artifacts);
+    await verifyBetaArtifacts(app, artifacts);
   }
 }
 

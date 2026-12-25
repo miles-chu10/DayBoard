@@ -1,9 +1,10 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { extractFile, uncache } from "@electron/asar";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -43,7 +44,7 @@ export function verifyBetaApp(app) {
   return sha256(readFileSync(archive));
 }
 
-export function verifyBetaArtifacts(app, artifacts) {
+export async function verifyBetaArtifacts(app, artifacts) {
   if (process.platform !== "darwin") throw new Error("Beta archive verification requires macOS.");
   const expected = verifyBetaApp(app);
   const archives = artifacts.filter((file) => /\.(dmg|zip)$/.test(file));
@@ -54,29 +55,39 @@ export function verifyBetaArtifacts(app, artifacts) {
   )
     throw new Error("Beta packaging must produce one DMG and one ZIP.");
   const directory = mkdtempSync(path.join(tmpdir(), "dayboard-beta-verify-"));
-  const run = (command, args) => execFileSync(command, args, { stdio: "pipe" });
-  function verifyExtracted(folder) {
+  const run = promisify(execFile);
+  async function verifyExtracted(folder) {
     const extracted = path.join(folder, "DayBoard.app");
-    run("/usr/bin/codesign", ["--verify", "--deep", "--strict", extracted]);
+    await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", extracted]);
     if (verifyBetaApp(extracted) !== expected) {
       throw new Error("Beta archive does not match the verified application.");
     }
   }
-  try {
+  async function verifyZip() {
     const zip = path.join(directory, "zip");
     mkdirSync(zip);
-    run("/usr/bin/ditto", ["-x", "-k", archives.find((file) => file.endsWith(".zip")), zip]);
-    verifyExtracted(zip);
+    await run("/usr/bin/ditto", ["-x", "-k", archives.find((file) => file.endsWith(".zip")), zip]);
+    await verifyExtracted(zip);
+  }
+  async function verifyDmg() {
     const mount = path.join(directory, "dmg");
     mkdirSync(mount);
     const dmg = archives.find((file) => file.endsWith(".dmg"));
-    run("/usr/bin/hdiutil", ["verify", dmg]);
-    run("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", "-mountpoint", mount, dmg]);
+    await run("/usr/bin/hdiutil", ["verify", dmg]);
+    await run("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", "-mountpoint", mount, dmg]);
     try {
-      verifyExtracted(mount);
+      await verifyExtracted(mount);
     } finally {
-      run("/usr/bin/hdiutil", ["detach", mount]);
+      await run("/usr/bin/hdiutil", ["detach", mount]);
     }
+  }
+  try {
+    // Even on failure, wait for extraction and unmounting before removing the workspace.
+    const results = await Promise.allSettled([verifyZip(), verifyDmg()]);
+    const errors = results.filter((r) => r.status === "rejected").map((r) => r.reason);
+    if (errors.length === 1) throw errors[0];
+    if (errors.length > 1)
+      throw new AggregateError(errors, "Both beta archives failed verification.");
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -88,7 +99,7 @@ export function verifyBetaArtifacts(app, artifacts) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [app, ...artifacts] = process.argv.slice(2);
   if (!app) throw new Error("Usage: node scripts/verify-beta-package.mjs <app> <dmg> <zip>");
-  verifyBetaArtifacts(
+  await verifyBetaArtifacts(
     path.resolve(app),
     artifacts.map((file) => path.resolve(file)),
   );
