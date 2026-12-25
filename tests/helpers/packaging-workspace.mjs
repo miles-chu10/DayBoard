@@ -17,10 +17,12 @@ const within = (root, file) => {
   );
 };
 
-async function rejectOutsideLinks(dependencies) {
-  for (const entry of await readdir(dependencies, { recursive: true, withFileTypes: true })) {
+async function rejectOutsideLinks(dependencies, folder = dependencies) {
+  for (const entry of await readdir(folder, { withFileTypes: true })) {
+    const file = path.join(folder, entry.name);
+    // A link to a folder is not a directory here, so the walk never leaves the tree through one.
+    if (entry.isDirectory()) await rejectOutsideLinks(dependencies, file);
     if (!entry.isSymbolicLink()) continue;
-    const file = path.join(entry.parentPath, entry.name);
     const target = await readlink(file);
     if (
       path.isAbsolute(target) ||
