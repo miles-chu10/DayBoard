@@ -789,26 +789,30 @@ test("all macOS checks must pass before a release can enter the signing environm
     readFile(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
   const release = await workflow("macos-release.yml");
   const [preflight, build] = release.split("\n  build:\n");
-  assert.match(preflight, /^  preflight:$/m);
-  assert.match(preflight, /^    uses: \.\/\.github\/workflows\/macos-test-matrix\.yml$/m);
+  const hasLine = (text, line) => assert.ok(text.split("\n").includes(line), line);
+  hasLine(preflight, "  preflight:");
+  hasLine(preflight, "    uses: ./.github/workflows/macos-test-matrix.yml");
   assert.doesNotMatch(preflight, /secrets:|continue-on-error/);
-  assert.match(build, /^    needs: preflight$/m);
-  assert.match(build, /^    if: .*&& needs\.preflight\.result == 'success'$/m);
-  assert.match(build, /^    environment: macos-release$/m);
+  hasLine(build, "    needs: preflight");
+  hasLine(
+    build,
+    "    if: github.repository == 'miles-chu10/dayboard' && needs.preflight.result == 'success'",
+  );
+  hasLine(build, "    environment: macos-release");
 
   const matrix = await workflow("macos-test-matrix.yml");
   assert.doesNotMatch(matrix, /secrets\.|environment:|continue-on-error/);
-  assert.match(matrix, /^    runs-on: macos-15$/m);
-  assert.match(matrix, /^        part: \[checks, 1, 2, 3, 4\]$/m);
-  assert.match(matrix, /^ +PART: \$\{\{ matrix\.part \}\}$/m);
-  assert.match(matrix, /^ +if \[\[ "\$PART" == checks \]\]; then$/m);
+  hasLine(matrix, "    runs-on: macos-15");
+  hasLine(matrix, "        part: [checks, 1, 2, 3, 4]");
+  hasLine(matrix, "          PART: ${{ matrix.part }}");
+  hasLine(matrix, '          if [[ "$PART" == checks ]]; then');
   assert.match(
     matrix,
     /^ +if: github\.event_name != 'pull_request'\n +run: node scripts\/macos-release\.mjs plan$/m,
   );
   for (const command of ["format:check", "typecheck", "lint", "test:billing"]) {
-    assert.ok(matrix.includes(`npm run ${command}\n`));
+    hasLine(matrix, `            npm run ${command}`);
   }
-  assert.match(matrix, /^ +npm test$/m);
-  assert.match(matrix, /^ +npm run test:e2e -- --shard="\$PART\/4"$/m);
+  hasLine(matrix, "            npm test");
+  hasLine(matrix, '            npm run test:e2e -- --shard="$PART/4"');
 });
