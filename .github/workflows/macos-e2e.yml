@@ -1,12 +1,16 @@
 name: macOS E2E
 
-# The full Playwright Electron suite on the same runner image as macos-release.yml's test step,
-# without its environment or any secret. Release runs failed three times on macOS-only timing
-# (1.3.3, 1.3.4, 1.3.5), so app and test changes see this suite before a tag does.
+# Pull requests run every spec on Linux, split across four runners, and the specs that depend on the
+# menu bar, focus, native windows or startup on a Mac too. GitHub runs at most five of our Mac jobs at
+# once, so a full Mac suite on every push is what made pull requests wait.
+#
+# Merges to main run the full suite on the same runner image as macos-release.yml's test step, without
+# its environment or any secret. Release runs failed three times on macOS-only timing (1.3.3, 1.3.4,
+# 1.3.5), so main sees it before a tag does. To run it on a branch first, start this workflow by hand.
 
 on:
   pull_request:
-    paths:
+    paths: &paths
       - "main/**"
       - "renderer/**"
       - "shared/**"
@@ -19,6 +23,9 @@ on:
       - "electron.vite.config.ts"
       - "playwright.config.ts"
       - ".github/workflows/macos-e2e.yml"
+  push:
+    branches: [main]
+    paths: *paths
   workflow_dispatch:
 
 permissions:
@@ -29,6 +36,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  linux:
+    name: Playwright Electron E2E (Linux, ${{ matrix.shard }}/4)
+    if: github.repository == 'miles-chu10/dayboard' && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+      # node-pty has no Linux prebuild. Its install script compiles it before our node-gyp patch is
+      # applied, and that fails, so install without scripts and let postinstall patch, then compile.
+      - run: npm ci --include=dev --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - run: npm run postinstall
+      # `npm run build` also compiles the Swift Reminders helper, which needs a Mac.
+      - run: npx --no-install electron-vite build
+        env:
+          DAYBOARD_TEST: "1"
+      # Ubuntu blocks the user namespaces that Chromium's sandbox needs.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # --fully-parallel splits by test instead of by file, so the four parts take about as long.
+      - run: >-
+          xvfb-run -a -s "-screen 0 1920x1200x24" npx --no-install playwright test --trace off
+          --grep-invert @mac --fully-parallel --workers=1 --shard=${{ matrix.shard }}/4
+      - name: Keep failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-e2e-results-${{ matrix.shard }}
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore
+
   e2e:
     name: Playwright Electron E2E (macOS)
     if: github.repository == 'miles-chu10/dayboard'
@@ -48,9 +98,11 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci --include=dev
-      - run: npm run test:e2e -- --trace off
+      # No spec names means the full suite.
+      - run: npm run test:e2e -- --trace off $SPECS
         env:
           DAYBOARD_E2E_TIMINGS: "1"
+          SPECS: ${{ github.event_name == 'pull_request' && 'system-panels macos-shell smoke' || '' }}
       - name: Keep failure screenshots
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
