@@ -20,7 +20,11 @@
 
 `macOS E2E` runs the full Playwright Electron suite (`npm run test:e2e`) on the same macOS 15 image
 as the release workflow's test step, without its environment or secrets, so macOS-only timing
-failures show up before a tag. It runs when a pull request changes `main/`, `renderer/`, `shared/`,
+failures show up before a tag. One Mac runs the files in `e2e/macos-long-specs.txt`. Two others
+split every remaining spec, including new files. Each Mac uses one worker to avoid competing for
+window focus. The packaged app's first run stays on its own Mac.
+
+The workflow runs when a pull request changes `main/`, `renderer/`, `shared/`,
 `electron/`, `native/`, `e2e/`, the HTML entry points, `package.json`, the lockfile or the Vite and
 Playwright configs.
 

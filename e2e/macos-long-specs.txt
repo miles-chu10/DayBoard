@@ -1,0 +1,6 @@
+# Relative to Playwright's testDir. These files took about a third of the suite's
+# time in December 2026. The other two shards run the complement of this list.
+agenda-ui.spec.ts
+onboarding.spec.ts
+shell.spec.ts
+system-panels.spec.ts
