@@ -17,6 +17,33 @@ const within = (root, file) => {
   );
 };
 
+async function rejectOutsideLinks(dependencies) {
+  for (const entry of await readdir(dependencies, { recursive: true, withFileTypes: true })) {
+    if (!entry.isSymbolicLink()) continue;
+    const file = path.join(entry.parentPath, entry.name);
+    const target = await readlink(file);
+    if (
+      path.isAbsolute(target) ||
+      !within(dependencies, path.resolve(path.dirname(file), target)) ||
+      !within(dependencies, await realpath(file))
+    ) {
+      throw new Error("Packaging fixture dependencies cannot link outside their copied tree.");
+    }
+  }
+}
+
+async function copyDependencies(from, to) {
+  // One native APFS clone; fs.cp takes about 40 seconds for the same tree on a CI Mac.
+  if (process.platform === "darwin") await execute("/bin/cp", ["-Rc", from, to]);
+  else {
+    await cp(from, to, {
+      recursive: true,
+      mode: constants.COPYFILE_FICLONE,
+      verbatimSymlinks: true,
+    });
+  }
+}
+
 export async function withPackagingWorkspace(source, callback) {
   const root = await realpath(source);
   const temporaryRoot = await realpath(tmpdir());
@@ -59,26 +86,8 @@ export async function withPackagingWorkspace(source, callback) {
     }
     // Native rebuilds must mutate a private copy, not a node_modules symlink or
     // hard-linked tree. Relative npm .bin links remain inside that copied tree.
-    await cp(dependencies, path.join(workspace, "node_modules"), {
-      recursive: true,
-      mode: constants.COPYFILE_FICLONE,
-      verbatimSymlinks: true,
-      filter: async (file) => {
-        if ((await lstat(file)).isSymbolicLink()) {
-          const target = await readlink(file);
-          if (
-            path.isAbsolute(target) ||
-            !within(dependencies, path.resolve(path.dirname(file), target)) ||
-            !within(dependencies, await realpath(file))
-          ) {
-            throw new Error(
-              "Packaging fixture dependencies cannot link outside their copied tree.",
-            );
-          }
-        }
-        return true;
-      },
-    });
+    await rejectOutsideLinks(dependencies);
+    await copyDependencies(dependencies, path.join(workspace, "node_modules"));
     return await callback({ directory, workspace, run: processes.run });
   } finally {
     // Stop and await owned commands even if the callback throws while one is
