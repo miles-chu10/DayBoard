@@ -19,10 +19,12 @@ resources/bin/
 !.env.template
 *.tsbuildinfo
 .workflow/
+.claude/worktrees/
 billing/.wrangler/
 billing/.dev.vars*
 billing/*.sqlite*
 billing/wrangler.jsonc
+billing/wrangler.jsonc.*
 # Complimentary license keys written by billing/scripts/comp-license.mjs. Never commit them.
 *.local.jsonl
 website-worker/.wrangler/

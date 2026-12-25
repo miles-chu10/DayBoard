@@ -14,6 +14,7 @@ export default defineConfig(
     "playwright-report/",
     "e2e-artifacts/",
     ".workflow/",
+    ".claude/worktrees/",
     "billing/dist/",
     "billing/.wrangler/",
   ]),

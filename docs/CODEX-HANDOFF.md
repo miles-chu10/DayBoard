@@ -254,18 +254,16 @@ them itself: `.claude/settings.json` blocks tags, deploys and merges for Claude 
    evidence, and report the exact SHA, run IDs and asset hashes. Keep "tests pass", "CI green",
    "merged", "built", "notarized", "installed" and "published" separate.
 
-Website deploy (needs Miles's OK, run from the Mac; the main checkout has no
-`billing/node_modules`, so use the wrangler installed in `~/Code/dayboard-waitlist/billing`):
+Website deploy (needs Miles's OK, run from the Mac). The deploy copy is
+`~/.local/share/dayboard/deploy/site`. It is locked in Git: update it in place, never remove it.
 
 ```sh
-git -C ~/code/dayboard worktree add --detach /tmp/dayboard-deploy-<sha> <full-merged-sha>
-cd /tmp/dayboard-deploy-<sha>/website-worker && npx --prefix ~/Code/dayboard-waitlist/billing wrangler deploy
+cd ~/.local/share/dayboard/deploy/site && git fetch origin main && git switch --detach <full-merged-sha>
+cd website-worker && npx --prefix ../billing wrangler deploy
 ```
 
-For #59 the SHA is `b78b55464aee44d447927e0b398096da9accafec`. Record the new version ID, check
-the live page (for example `curl -s https://getdayboard.com/ | grep -c figcaption` should print 0),
-then remove only that one worktree by its path. Rollback (also a deploy, also needs OK):
-`npx --prefix ~/Code/dayboard-waitlist/billing wrangler rollback 8fcd94ce-1493-4ee6-bfef-e6f4f02fd038`.
+Record the new version ID and the one it replaced, then check the live page. Rollback (also a
+deploy, also needs OK): `npx --prefix ../billing wrangler rollback <previous-version-id>`.
 
 ## 8. Key paths, IDs and rollback targets
 
