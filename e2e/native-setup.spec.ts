@@ -134,6 +134,8 @@ test("a new install sets up with the real login item, menu bar, Keychain and Rem
     await toggle.click();
     await expect(toggle).not.toBeChecked();
     expect(await login()).toMatchObject({ openAtLogin: false });
+    // Home follows a change made in Settings.
+    await expect(steps).toContainText("0 of 3 done");
     await settings.close();
   });
 
@@ -222,8 +224,14 @@ test("a new install sets up with the real login item, menu bar, Keychain and Rem
     }
   });
 
-  // The quit guard waits for the open request, so end this one directly; the quit above was the
-  // ordinary one.
-  await run("/usr/bin/pkill", ["-x", "DayBoard"]);
-  await browser.close();
+  // An unanswered prompt is nothing to save, so quitting must not stop to ask about it.
+  await quitApp(browser);
+  await expect
+    .poll(() =>
+      run("/usr/bin/pgrep", ["-x", "reminders-helper"]).then(
+        () => true,
+        () => false,
+      ),
+    )
+    .toBe(false);
 });

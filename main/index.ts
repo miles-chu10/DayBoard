@@ -1,4 +1,4 @@
-import { app, dialog, logger } from "./platform/index.js";
+import { app, dialog, logger, reminders } from "./platform/index.js";
 import { registerHandlers } from "./handlers/index.js";
 import { startListSync } from "./handlers/list-sync.js";
 import { powerMonitor } from "electron";
@@ -76,6 +76,8 @@ const saveBeforeQuit = createSaveQuitGuard({
     await flushRendererNoteDrafts();
   },
   drain: async () => {
+    // An unanswered macOS permission prompt is not a change to save.
+    reminders.abandonAccessRequests();
     await pauseAndDrainAppOperations();
     await drainAppWrites();
   },
