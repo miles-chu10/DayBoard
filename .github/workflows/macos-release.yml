@@ -12,8 +12,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  preflight:
     if: github.repository == 'miles-chu10/dayboard'
+    uses: ./.github/workflows/macos-test-matrix.yml
+
+  build:
+    needs: preflight
+    if: github.repository == 'miles-chu10/dayboard' && needs.preflight.result == 'success'
     runs-on: macos-15
     timeout-minutes: 60
     environment: macos-release
@@ -45,14 +50,6 @@ jobs:
         run: |
           npm ci --include=dev
           npm --prefix billing ci --include=dev
-      - name: Test before loading release credentials
-        run: |
-          npm run format:check
-          npm run typecheck
-          npm run lint
-          npm test
-          npm run test:billing
-          npm run test:e2e
       - name: Build, sign and notarize
         env:
           DAYBOARD_RELEASE: "1"
