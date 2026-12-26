@@ -61,6 +61,11 @@ These apply to every agent working in this repository: Claude Code (via `CLAUDE.
   - Account sign-ups, credential or permission changes, and anything that costs money. Never make a payment; Stripe test-mode purchases need an OK too.
 - Google: use only the milesdchu@gmail.com account (Google Cloud project `dashboard-508902`). Never use any other Google account, and don't create a new Cloud project without Miles's OK.
 - After a PR merges, delete its branch, except `claude/project-thread-p5gpjl` and any branch with unmerged work.
+- Keep one DayBoard folder in `~/code` on Miles's Mac: `~/code/dayboard`. Never add a `dayboard-*` folder beside it.
+  - Make extra working copies where your tool puts them (`~/.codex/worktrees/` for Codex, `.claude/worktrees/` for Claude Code), or in `.workflow/worktrees/` when you make one by hand.
+  - Whoever makes a copy retires it after its PR merges, once nothing in it is unsaved: changed, untracked and ignored files, and commits that exist only there. Remove that one copy by its path, never with `git worktree prune`.
+  - `~/.local/share/dayboard/` holds the live website and billing deploy copies (`deploy/site`, `deploy/billing`), retired copies and archives. Never remove the deploy copies, and never copy their private settings or keys into the repo.
+  - Don't make DayBoard folders in the home folder either. Database and app backups go in `~/.local/share/dayboard/archive/<date>/`, kept private. Put test profiles and check copies in a temporary folder.
 - Never copy proprietary Glaze SDK source. Public API documentation may be read for compatibility reference. Preserve the separate Glaze project.
 - Don't overwrite, reset or replace Miles's installed `/Applications/DayBoard.app`, his real profile or Keychain items for a test. Use an isolated test profile.
 

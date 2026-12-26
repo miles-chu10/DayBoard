@@ -80,10 +80,15 @@ jobs:
           if-no-files-found: ignore
 
   e2e:
-    name: Playwright Electron E2E (macOS)
+    # A pull request needs one Mac for its few specs; the full suite is split by file across two.
+    name: Playwright Electron E2E (macOS, ${{ matrix.shard }}/${{ strategy.job-total }})
     if: github.repository == 'miles-chu10/dayboard'
     runs-on: macos-15
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1]' || '[1, 2]') }}
     env:
       # The same public build inputs as the release test step, so the suite builds the same app.
       DAYBOARD_LICENSE_API_URL: https://api.getdayboard.com
@@ -98,16 +103,17 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci --include=dev
-      # No spec names means the full suite.
-      - run: npm run test:e2e -- --trace off $SPECS
+      - run: npm run test:e2e -- --trace off $SELECTION
         env:
           DAYBOARD_E2E_TIMINGS: "1"
-          SPECS: ${{ github.event_name == 'pull_request' && 'system-panels macos-shell smoke' || '' }}
+          SELECTION: >-
+            ${{ github.event_name == 'pull_request' && 'system-panels macos-shell smoke'
+            || format('--shard={0}/2', matrix.shard) }}
       - name: Keep failure screenshots
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: macos-e2e-results
+          name: macos-e2e-results-${{ matrix.shard }}
           path: |
             test-results/
             playwright-report/
