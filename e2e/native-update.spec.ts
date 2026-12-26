@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { setTimeout } from "node:timers/promises";
 import {
   clickMenu,
   findPage,
@@ -96,6 +97,8 @@ test("the previous release updates itself and keeps settings and the saved key",
     await expect
       .poll(() => inDayBoard("count windows").catch(() => "0"), { timeout: 60_000 })
       .not.toBe("0");
+    // This launch has no debugging port to wait on, so give the window time to load.
+    await setTimeout(10_000);
     await screenshot("3-relaunched");
   });
 
@@ -117,6 +120,9 @@ test("the previous release updates itself and keeps settings and the saved key",
     // Until its settings load, the window shows the Mac account's name instead of the saved one.
     await expect(page.getByText("Update Check", { exact: true })).toBeVisible();
     await expect(page.getByText("Loading…", { exact: true })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath("4-updated-page.png") });
+    await screenshot("4-updated-now");
+    await setTimeout(5_000);
     await screenshot("4-updated");
   });
   await quitApp(browser);
