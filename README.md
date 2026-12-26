@@ -241,6 +241,7 @@ you connect that source.
 | `npm run typecheck`       | Check the main/preload and renderer TypeScript projects.                             |
 | `npm run lint`            | Run ESLint.                                                                          |
 | `npm run test:e2e`        | Build a credential-free app and run isolated Electron tests.                         |
+| `npm run test:e2e:linux`  | Run those tests on Linux, without the native helper and two Dock tests.              |
 | `npm run screenshots`     | Regenerate both screenshot galleries from a disposable demo profile.                 |
 | `npm run package:preview` | Create a local ad-hoc-signed DMG and update ZIP, without notarization or publishing. |
 
