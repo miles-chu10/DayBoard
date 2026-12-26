@@ -186,7 +186,7 @@ const mainWindowVisible = (app: ElectronApplication) =>
     ),
   );
 
-test("closing the main window keeps it loaded, and activating the app shows it as it was", async () => {
+test("closing the main window keeps it loaded, and activating the app shows it as it was @mac", async () => {
   const demo = await launchDemo();
   try {
     const agenda = demo.page.getByRole("button", { name: /^Agenda\b/ }).first();
@@ -226,7 +226,7 @@ test("closing the main window keeps it loaded, and activating the app shows it a
   }
 });
 
-test("activating the app after the main window is gone opens a usable window", async () => {
+test("activating the app after the main window is gone opens a usable window @mac", async () => {
   const demo = await launchDemo();
   try {
     await expect(demo.page.getByRole("button", { name: /^Agenda\b/ }).first()).toBeVisible();
