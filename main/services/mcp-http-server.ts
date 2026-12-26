@@ -984,7 +984,7 @@ export function createMcpHttpServer() {
       let transport = sessionId ? route.transports.get(sessionId) : undefined;
 
       if (request.method === "POST") {
-        let body = "";
+        const chunks: Buffer[] = [];
         let bytes = 0;
         for await (const chunk of request) {
           bytes += Buffer.byteLength(chunk);
@@ -992,9 +992,9 @@ export function createMcpHttpServer() {
             response.writeHead(413).end("MCP request too large");
             return;
           }
-          body += chunk;
+          chunks.push(chunk);
         }
-        const parsedBody: unknown = JSON.parse(body);
+        const parsedBody: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
         if (!hasBoundedMcpInput(parsedBody)) {
           response.writeHead(413).end("MCP request too complex");
           return;

@@ -15,10 +15,15 @@ export function gmailDecimalId(hex: string): string | null {
   return /^[0-9a-f]{1,16}$/i.test(hex) ? BigInt(`0x${hex}`).toString(10) : null;
 }
 
+/** The character for a numeric entity; senders can write codes past the end of Unicode. */
+export function entityChar(code: number): string {
+  return code <= 0x10ffff ? String.fromCodePoint(code) : "\uFFFD";
+}
+
 export function decodeEntities(text: string): string {
   return text
-    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/&#(\d+);/g, (_, code: string) => entityChar(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => entityChar(parseInt(code, 16)))
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&lt;/g, "<")

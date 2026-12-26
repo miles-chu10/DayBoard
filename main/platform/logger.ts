@@ -39,8 +39,13 @@ function openStream(): fs.WriteStream {
   const target = resolveLogPath();
   fs.mkdirSync(path.dirname(target), { recursive: true });
   rotateIfNeeded(target);
-  stream = fs.createWriteStream(target, { flags: "a" });
-  return stream;
+  const opened = fs.createWriteStream(target, { flags: "a" });
+  // Opening and writing fail later, as an event; unhandled, a full disk would raise an app error.
+  opened.on("error", () => {
+    if (stream === opened) stream = null;
+  });
+  stream = opened;
+  return opened;
 }
 
 function write(level: Level, scope: string, message: string, data?: unknown): void {

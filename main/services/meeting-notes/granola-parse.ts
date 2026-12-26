@@ -2,6 +2,8 @@
 // with XML-like <meeting> elements. Built from the tools' public output shape; tolerant of extra
 // attributes.
 
+import { entityChar } from "../mail-text.js";
+
 export interface GranolaMeeting {
   id: string;
   title: string;
@@ -16,8 +18,8 @@ const ID_RE =
 export function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (whole, entity: string) => {
     const lower = entity.toLowerCase();
-    if (lower.startsWith("#x")) return String.fromCodePoint(Number.parseInt(lower.slice(2), 16));
-    if (lower.startsWith("#")) return String.fromCodePoint(Number.parseInt(lower.slice(1), 10));
+    if (lower.startsWith("#x")) return entityChar(Number.parseInt(lower.slice(2), 16));
+    if (lower.startsWith("#")) return entityChar(Number.parseInt(lower.slice(1), 10));
     return { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }[lower] ?? whole;
   });
 }
