@@ -19,6 +19,9 @@ export function registerStartupHandlers(): void {
   );
   ipcMain.handle("startup:setLoginItem", (_event, payload: unknown) => {
     assertNotDemo("startup:setLoginItem");
-    return setStartAtLogin(requireBoolean(payload));
+    const state = setStartAtLogin(requireBoolean(payload));
+    // Home and Settings both show this, each with its own copy.
+    ipcMain.broadcast("startup:loginItemChanged", state);
+    return state;
   });
 }

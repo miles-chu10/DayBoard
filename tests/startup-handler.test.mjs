@@ -5,7 +5,7 @@ import { URL } from "node:url";
 
 import { build } from "esbuild";
 
-const state = { openAtLogin: false, calls: [], fail: false };
+const state = { openAtLogin: false, calls: [], broadcasts: [], fail: false };
 const handlers = new Map();
 
 const backendStub = `
@@ -17,7 +17,10 @@ export const app = {
     globalThis.__startupState.openAtLogin = openAtLogin;
   },
 };
-export const ipcMain = { handle: (channel, handler) => globalThis.__startupHandlers.set(channel, handler) };
+export const ipcMain = {
+  handle: (channel, handler) => globalThis.__startupHandlers.set(channel, handler),
+  broadcast: (channel, params) => globalThis.__startupState.broadcasts.push([channel, params]),
+};
 `;
 
 const bundle = await build({
@@ -68,6 +71,19 @@ test("startup handlers read OS state and return the post-write readback", async 
   assert.deepEqual(await get(), { openAtLogin: false, status: "enabled" });
   assert.deepEqual(await set({}, { openAtLogin: true }), { openAtLogin: true, status: "enabled" });
   assert.deepEqual(state.calls, [true]);
+});
+
+test("a login-item change reaches every window, and a failed one is not announced", async () => {
+  const set = handlers.get("startup:setLoginItem");
+  state.openAtLogin = true;
+  state.broadcasts.length = 0;
+  await set({}, { openAtLogin: false });
+  const changed = [["startup:loginItemChanged", { openAtLogin: false, status: "enabled" }]];
+  assert.deepEqual(state.broadcasts, changed);
+  state.fail = true;
+  assert.throws(() => set({}, { openAtLogin: true }), /synthetic login item failure/);
+  state.fail = false;
+  assert.deepEqual(state.broadcasts, changed);
 });
 
 test("startup handler rejects malformed login-item requests", async () => {

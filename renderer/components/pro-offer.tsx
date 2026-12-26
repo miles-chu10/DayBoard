@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 
 import { Badge, Button, Text, cn } from "../ui";
 import { openExternal } from "../lib/ipc";
-import { PRO_BENEFITS, proBuyUrl, proPrice, type ProBuySource } from "../lib/license";
+import { PRO_BENEFITS, proAmount, proBuyUrl, proPrice, type ProBuySource } from "../lib/license";
 import { AppMark } from "./app-mark";
 
 /** What Pro adds, as a checklist. */
@@ -39,7 +39,7 @@ export function ProOffer({
   className?: string;
 }) {
   const { price, note } = proPrice();
-  const buyUrl = proBuyUrl(checkoutUrl, from);
+  const buyUrl = proBuyUrl(checkoutUrl, from, proAmount());
   return (
     <section
       aria-label="DayBoard Pro"

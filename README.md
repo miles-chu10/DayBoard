@@ -25,12 +25,12 @@ what needs your attention, suggested tasks, meetings and your to-dos for today o
 the optional Assistant beside any page, keep your work in tabs, and save useful conversations as
 Markdown notes.
 
-> **DayBoard 1.3.25** ([release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.25))
+> **DayBoard 1.3.26** ([release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.26))
 > is free for **macOS 14+ on Apple Silicon**. AI features need DayBoard Pro, $5 once at the launch
 > price, after a 14-day free trial ([pricing](https://getdayboard.com/pricing)). The app and its
 > disk image are signed with an Apple Developer ID, notarized by Apple and stapled. DayBoard
 > updates itself from GitHub releases in the background and installs on restart or quit. See
-> [what changed in 1.3.25](docs/release-notes-1.3.25.md).
+> [what changed in 1.3.26](docs/release-notes-1.3.26.md).
 > Google verified DayBoard's access to Google Calendar and Google Tasks on December 1, 2026.
 
 ## What you can do
@@ -54,17 +54,17 @@ Markdown notes.
 
 The current packaged app requires **an Apple Silicon Mac running macOS 14 or later**.
 
-1. **Download DayBoard 1.3.25** from its
-   [GitHub release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.25) or
+1. **Download DayBoard 1.3.26** from its
+   [GitHub release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.26) or
    [getdayboard.com](https://getdayboard.com) and follow the
    [install guide](https://getdayboard.com/beta), or [build from source](#development).
-   [SHA256SUMS.txt](https://github.com/miles-chu10/DayBoard/releases/download/v1.3.25/SHA256SUMS.txt)
+   [SHA256SUMS.txt](https://github.com/miles-chu10/DayBoard/releases/download/v1.3.26/SHA256SUMS.txt)
    lists the download checksums. If you have beta 11 or earlier, install the current version over
    it once; your DayBoard data stays in place.
-2. **Connect your sources.** On first launch, a short welcome walks you through signing in with
-   Google for Tasks and Calendar, connecting Gmail with an app password from your Google account,
-   and allowing Apple Reminders and iCloud Calendars. Skip anything and do it later
-   in **Settings → Sources**; **Help → Welcome to DayBoard…** shows the welcome again.
+2. **Connect your sources.** On first launch, a short welcome starts with Apple Reminders and
+   iCloud Calendars, then offers signing in with Google for Tasks and Calendar and connecting Gmail
+   with an app password from your Google account. Skip anything and finish it later from the setup
+   steps on Home or in **Settings → Sources**; **Help → Welcome to DayBoard…** shows the welcome again.
 3. **Choose your AI provider**, if you want AI features, in the welcome or **Settings → AI**. Each
    AI feature can be turned off.
 

@@ -89,6 +89,8 @@ export interface AppSettings {
     sidebar: { order: SidebarView[]; hidden: SidebarView[]; counts: boolean };
     /** The first-run welcome was finished or skipped; settings saved before it existed count as done. */
     onboarded: boolean;
+    /** Home lists the setup steps still open. On for a new install until it's hidden there. */
+    setupChecklist: boolean;
   };
   sources: Record<SourceId, { enabled: boolean; color: SourceColor }>;
   mail: {

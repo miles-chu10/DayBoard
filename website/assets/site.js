@@ -31,15 +31,34 @@ for (const link of document.querySelectorAll("a[data-buy]")) {
 }
 for (const note of document.querySelectorAll("[data-buy-pending]")) note.hidden = Boolean(buyUrl);
 
-// The launch price ends December 31, 2026 at 11:59 PM PST. Until then, say how many days are left.
+// The launch price ends December 31, 2026 at 11:59 PM PST, when checkout switches to the
+// regular price in the billing Worker. Until then, say how many days are left.
+// After it, every [data-price] reads $9 and launch-only wording ([data-launch-note]) is removed, so
+// pages served from before the cutoff stay true until their copy is updated.
 const launchPriceEnds = Date.UTC(2027, 0, 1, 7, 59);
 const launchDaysLeft = Math.ceil((launchPriceEnds - Date.now()) / 86_400_000);
-if (launchDaysLeft > 0 && launchDaysLeft <= 60) {
+if (launchDaysLeft <= 0) {
+  for (const price of document.querySelectorAll("[data-price]")) price.textContent = "$9";
+  for (const note of document.querySelectorAll("[data-launch-note], [data-launch-countdown]")) {
+    note.remove();
+  }
+} else if (launchDaysLeft <= 60) {
   for (const note of document.querySelectorAll("[data-launch-countdown]")) {
     note.textContent =
       launchDaysLeft === 1
         ? "Last day at the $5 launch price, then $9."
         : `$5 launch price for ${launchDaysLeft} more days, then $9.`;
+  }
+}
+// A buy link that sits beside a stated price ([data-buy-quoted]) tells checkout which price that
+// was, in cents. While checkout charges exactly that, it opens Stripe without showing the price a
+// second time; on any other price, or without scripts, the checkout page shows as before.
+if (buyUrl) {
+  const quoted = launchDaysLeft <= 0 ? "900" : "500";
+  for (const link of document.querySelectorAll("a[data-buy][data-buy-quoted]")) {
+    const url = new URL(link.href);
+    url.searchParams.set("quoted", quoted);
+    link.href = url.href;
   }
 }
 

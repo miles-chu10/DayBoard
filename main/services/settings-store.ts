@@ -107,6 +107,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     mailRows: "line",
     sidebar: { order: [...SIDEBAR_VIEWS], hidden: [], counts: true },
     onboarded: false,
+    setupChecklist: true,
   },
   sources: {
     tasks: { enabled: true, color: "blue" },
@@ -282,6 +283,8 @@ export function normalizeSettings(value: unknown): AppSettings {
       sidebar: normalizeSidebar(general.sidebar),
       // Only a new install, with no settings file, starts with the welcome still to show.
       onboarded: bool(general.onboarded, true),
+      // Likewise only a new install is walked through the setup steps on Home.
+      setupChecklist: bool(general.setupChecklist, false),
     },
     sources: Object.fromEntries(
       SOURCE_IDS.map((id) => {
@@ -450,7 +453,7 @@ function safeDemoSettings(value: unknown): AppSettings {
   return {
     ...settings,
     // Demo windows open on the dashboard; Help → Welcome to DayBoard… still shows the welcome.
-    general: { ...settings.general, onboarded: true },
+    general: { ...settings.general, onboarded: true, setupChecklist: false },
     sources: {
       tasks: { ...settings.sources.tasks, enabled: true },
       reminders: { ...settings.sources.reminders, enabled: true },

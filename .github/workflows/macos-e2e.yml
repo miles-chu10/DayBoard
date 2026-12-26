@@ -30,10 +30,15 @@ concurrency:
 
 jobs:
   e2e:
-    name: Playwright Electron E2E (macOS)
+    # Two Macs each run half of the spec files, still one test at a time on each.
+    name: Playwright Electron E2E (macOS, ${{ matrix.shard }}/2)
     if: github.repository == 'miles-chu10/dayboard'
     runs-on: macos-15
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     env:
       # The same public build inputs as the release test step, so the suite builds the same app.
       DAYBOARD_LICENSE_API_URL: https://api.getdayboard.com
@@ -48,14 +53,49 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci --include=dev
-      - run: npm run test:e2e -- --trace off
+      - run: npm run test:e2e -- --trace off --shard=${{ matrix.shard }}/2
         env:
           DAYBOARD_E2E_TIMINGS: "1"
       - name: Keep failure screenshots
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: macos-e2e-results
+          name: macos-e2e-results-${{ matrix.shard }}
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  native-setup:
+    # First launch of the packaged app with the real login item, Keychain, menu bar icon and
+    # Reminders prompt. The suite above replaces those, so this job checks them on a throwaway Mac.
+    name: Packaged app first run (macOS)
+    if: github.repository == 'miles-chu10/dayboard'
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      DAYBOARD_LICENSE: "off"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --include=dev
+      # An ordinary build, ad-hoc signed. `--test` only skips the beta proof and the DMG.
+      - run: npm run build && node scripts/package-preview.mjs --test
+      - run: ditto release/mac-arm64/DayBoard.app /Applications/DayBoard.app
+      - run: npx --no-install playwright test native-setup --trace off
+        env:
+          DAYBOARD_NATIVE_APP: /Applications/DayBoard.app
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: native-setup-results
           path: |
             test-results/
             playwright-report/

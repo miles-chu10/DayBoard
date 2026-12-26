@@ -38,14 +38,18 @@ function setup() {
   };
   const state = {
     priceOk: true,
+    priceAmount: undefined as number | null | undefined,
+    onPriceRead: undefined as (() => void) | undefined,
     paid: true,
     paymentOk: true,
     mode: true,
     productOk: true,
     refund: 0,
     throwStripe: false,
+    loseCreateResponse: false,
     chargeCurrency: "usd",
     paymentCurrency: "",
+    linePriceId: "price_TEST",
   };
   const session = {
     id: "cs_test_disposable",
@@ -64,13 +68,17 @@ function setup() {
   let lastOrderId = "";
   let creates = 0;
   const createParams: Record<string, unknown>[] = [];
+  const createKeys: string[] = [];
   const fake = {
     webhooks: realStripe.webhooks,
     prices: {
-      async retrieve() {
+      async retrieve(priceId: string) {
         if (state.throwStripe) throw new Error("transient Stripe error");
+        state.onPriceRead?.();
+        const amount = priceId === "price_REGULAR" ? 900 : 500;
         return {
-          id: "price_TEST",
+          id: priceId,
+          unit_amount: state.priceAmount === undefined ? amount : state.priceAmount,
           active: state.priceOk,
           type: "one_time",
           currency: "usd",
@@ -81,8 +89,9 @@ function setup() {
     },
     checkout: {
       sessions: {
-        async create(params: { client_reference_id: string }) {
+        async create(params: { client_reference_id: string }, options: { idempotencyKey: string }) {
           if (state.throwStripe) throw new Error("transient Stripe error");
+          createKeys.push(options.idempotencyKey);
           creates++;
           createParams.push(params);
           const created =
@@ -96,6 +105,7 @@ function setup() {
                 };
           created.client_reference_id = params.client_reference_id;
           sessions.set(created.id, created);
+          if (state.loseCreateResponse) throw new Error("lost Stripe response");
           return created;
         },
         async retrieve(sessionId: string) {
@@ -117,7 +127,7 @@ function setup() {
               {
                 quantity: 1,
                 price: {
-                  id: "price_TEST",
+                  id: state.linePriceId,
                   product: state.productOk ? "prod_TEST" : "prod_OTHER",
                   currency: "usd",
                   livemode: false,
@@ -181,8 +191,8 @@ function setup() {
     });
     return worker.fetch(request, env);
   }
-  async function newOrder() {
-    const buy = await call("/buy");
+  async function quote(path = "/buy") {
+    const buy = await call(path);
     assert.equal(buy.status, 200);
     const html = await buy.text();
     const orderId = html.match(/data-order-id="([A-Za-z0-9_-]{32})"/)?.[1];
@@ -191,7 +201,13 @@ function setup() {
     assert.match(cookie, new RegExp(`^__Host-dayboard-order-${orderId}=`));
     idsByCookie.set(cookie, orderId);
     lastOrderId = orderId;
-    const response = await call("/v1/checkout", "POST", cookie, { orderId });
+    const quotedAmount = Number(html.match(/data-quoted-amount="([0-9]+)"/)?.[1]);
+    assert.ok(Number.isSafeInteger(quotedAmount));
+    return { cookie, orderId, quotedAmount };
+  }
+  async function newOrder() {
+    const { cookie, orderId, quotedAmount } = await quote();
+    const response = await call("/v1/checkout", "POST", cookie, { orderId, quotedAmount });
     assert.equal(response.status, 200);
     return { cookie, orderId, response };
   }
@@ -224,9 +240,11 @@ function setup() {
     sessions,
     call,
     order,
+    quote,
     newOrder,
     signed,
     createParams,
+    createKeys,
     get creates() {
       return creates;
     },
@@ -297,6 +315,243 @@ test("checkout uses Managed Payments and accepts a buyer paying in a local curre
   assert.equal(f.db.sql.prepare("SELECT COUNT(*) n FROM licenses").get()!.n, 1);
 });
 
+test("the regular price takes over at 11:59 PM PST on December 31 without breaking launch-price sessions", async (t) => {
+  const end = Date.UTC(2027, 0, 1, 7, 59);
+  const lineItems = (f: ReturnType<typeof setup>) =>
+    f.createParams.map((params) => (params.line_items as { price: string }[])[0].price);
+  // Without a regular price configured, nothing switches.
+  t.mock.method(Date, "now", () => end + 60_000);
+  const unset = setup();
+  await unset.order();
+  assert.deepEqual(lineItems(unset), ["price_TEST"]);
+  assert.match(await (await unset.call("/buy")).text(), /\$5 once \(launch price\)/);
+
+  const f = setup();
+  f.env.REGULAR_PRICE_ID = "price_REGULAR";
+  // One minute before: launch price, launch copy.
+  t.mock.method(Date, "now", () => end - 60_000);
+  const early = await f.newOrder();
+  assert.match(await (await f.call("/buy")).text(), /\$5 once \(launch price\)/);
+  // From 11:59 PM PST: regular price and copy for new sessions.
+  t.mock.method(Date, "now", () => end);
+  const buy = await (await f.call("/buy")).text();
+  assert.match(buy, /\$9 once\. No subscription\./);
+  assert.match(buy, /<b>\$9<\/b>/);
+  assert.doesNotMatch(buy, /\$5 once|launch price ends/);
+  await f.newOrder();
+  assert.deepEqual(lineItems(f), ["price_TEST", "price_REGULAR"]);
+  // Even if the current price is misconfigured, a lost response resumes the pending session.
+  f.state.priceAmount = 1900;
+  const retry = await f.call("/v1/checkout", "POST", early.cookie, {
+    orderId: early.orderId,
+    quotedAmount: 500,
+  });
+  assert.deepEqual(await retry.json(), { url: f.session.url });
+  assert.equal(f.creates, 2);
+  // The session opened at $5 before the switch, paid after it, still mints its key.
+  f.state.linePriceId = "price_TEST";
+  assert.equal((await f.signed("checkout.session.completed", "evt_launch_late")).status, 200);
+  const claim = await f.call("/v1/checkout/claim", "POST", early.cookie, undefined, {
+    Origin: origin,
+  });
+  assert.equal(claim.status, 200);
+  // Reopening that order reuses its $5 session instead of making a new one.
+  assert.equal(
+    (await f.call("/v1/checkout", "POST", early.cookie, { orderId: early.orderId })).status,
+    200,
+  );
+  assert.equal(f.creates, 2);
+  // A replayed event mints no second key.
+  assert.equal((await f.signed("checkout.session.completed", "evt_launch_late")).status, 200);
+  assert.equal(f.db.sql.prepare("SELECT COUNT(*) n FROM licenses").get()!.n, 1);
+  // The regular-price session mints its own key.
+  f.state.linePriceId = "price_REGULAR";
+  assert.equal(
+    (await f.signed("checkout.session.completed", "evt_regular", "cs_test_disposable_2")).status,
+    200,
+  );
+  assert.equal(f.db.sql.prepare("SELECT COUNT(*) n FROM licenses").get()!.n, 2);
+});
+
+test("an open $5 tab needs a second click at $9, keeping the same order and source", async (t) => {
+  const f = setup();
+  f.env.REGULAR_PRICE_ID = "price_REGULAR";
+  const cutoff = Date.UTC(2027, 0, 1, 7, 59);
+  let now = cutoff - 1;
+  t.mock.method(Date, "now", () => now);
+  const { cookie, orderId, quotedAmount } = await f.quote("/buy?from=pricing");
+  assert.equal(quotedAmount, 500);
+  const button = {
+    dataset: { orderId, source: "pricing", quotedAmount: String(quotedAmount) },
+    disabled: false,
+    textContent: "",
+    onclick: async (event: { detail: number }) => {
+      assert.fail(`buy script did not attach for click ${event.detail}`);
+    },
+  };
+  const message = { textContent: "" };
+  const fields: Record<string, { textContent: string }> = {
+    ".price": { textContent: "" },
+    ".lede": { textContent: "" },
+    ".total b": { textContent: "$5" },
+  };
+  const redirects: string[] = [];
+  const statuses: number[] = [];
+  new Function("document", "fetch", "location", buyScript)(
+    {
+      getElementById: (id: string) => (id === "buy" ? button : message),
+      querySelector: (selector: string) => fields[selector],
+    },
+    async (url: string, init: RequestInit) => {
+      const response = await f.call(url, init.method, cookie, JSON.parse(String(init.body)));
+      statuses.push(response.status);
+      return response;
+    },
+    { assign: (url: string) => redirects.push(url) },
+  );
+  now = cutoff;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await button.onclick({ detail: 1 });
+  assert.deepEqual(statuses, [409]);
+  assert.deepEqual(redirects, []);
+  assert.equal(f.creates, 0);
+  assert.equal(f.db.sql.prepare("SELECT COUNT(*) n FROM orders").get()!.n, 0);
+  assert.match(fields[".price"].textContent, /\$9 once/);
+  assert.match(fields[".lede"].textContent, /launch price ended/);
+  // After the switch the page shows one price: no $5 figure next to the $9 total.
+  assert.doesNotMatch(fields[".lede"].textContent, /\$5/);
+  assert.equal(fields[".total b"].textContent, "$9");
+  assert.match(message.textContent, /price changed to \$9/);
+  assert.match(button.textContent, /Confirm \$9/);
+  // Touch taps can both report detail 1. A mouse double-click reports 2 on the second click.
+  assert.equal(button.disabled, true);
+  t.mock.timers.tick(200);
+  await button.onclick({ detail: 1 });
+  t.mock.timers.tick(400);
+  assert.equal(button.disabled, false);
+  await button.onclick({ detail: 2 });
+  assert.deepEqual(statuses, [409]);
+  assert.equal(f.creates, 0);
+  const click = () => button.onclick({ detail: 1 });
+  await Promise.all([click(), click()]);
+  assert.deepEqual(statuses, [409, 200]);
+  assert.deepEqual(redirects, [f.session.url]);
+  assert.equal(f.creates, 1);
+  assert.deepEqual(f.createParams[0].metadata, { order_id: orderId, source: "pricing" });
+  assert.deepEqual(f.createParams[0].line_items, [{ price: "price_REGULAR", quantity: 1 }]);
+});
+
+test("invalid quotes cannot start checkout and claim accepts no quote", async (t) => {
+  const f = setup();
+  f.env.REGULAR_PRICE_ID = "price_REGULAR";
+  t.mock.method(Date, "now", () => Date.UTC(2027, 0, 1, 8));
+  const { cookie, orderId } = await f.quote();
+  for (const quotedAmount of [undefined, 500, 1900]) {
+    const response = await f.call("/v1/checkout", "POST", cookie, { orderId, quotedAmount });
+    assert.equal(response.status, 409);
+    const body = (await response.json()) as { error: string; offer: { amount: number } };
+    assert.equal(body.error, "price_changed");
+    assert.equal(body.offer.amount, 900);
+    assert.equal("url" in body, false);
+  }
+  for (const quotedAmount of ["900", null, 900.1]) {
+    const response = await f.call("/v1/checkout", "POST", cookie, { orderId, quotedAmount });
+    assert.equal(response.status, 400);
+  }
+  const payload = { orderId, quotedAmount: 900 };
+  assert.equal((await f.call("/v1/checkout/claim", "POST", cookie, payload)).status, 400);
+  assert.equal(f.creates, 0);
+});
+
+test("the cutoff during a Stripe price lookup requires a new quote", async (t) => {
+  const f = setup();
+  f.env.REGULAR_PRICE_ID = "price_REGULAR";
+  const cutoff = Date.UTC(2027, 0, 1, 7, 59);
+  let now = cutoff - 1;
+  t.mock.method(Date, "now", () => now);
+  const { cookie, orderId, quotedAmount } = await f.quote();
+  f.state.onPriceRead = () => {
+    now = cutoff;
+  };
+  const res = await f.call("/v1/checkout", "POST", cookie, { orderId, quotedAmount });
+  assert.equal(res.status, 409);
+  assert.equal(f.creates, 0);
+});
+
+test("a lost Stripe create response cannot strand the next quote on the old key", async (t) => {
+  const f = setup();
+  f.env.REGULAR_PRICE_ID = "price_REGULAR";
+  const cutoff = Date.UTC(2027, 0, 1, 7, 59);
+  let now = cutoff - 1;
+  t.mock.method(Date, "now", () => now);
+  const { cookie, orderId } = await f.quote("/buy?from=pricing");
+  const source = "pricing";
+  const submit = (quotedAmount: number) =>
+    f.call("/v1/checkout", "POST", cookie, { orderId, source, quotedAmount });
+  f.state.loseCreateResponse = true;
+  assert.equal((await submit(500)).status, 503);
+  f.state.loseCreateResponse = false;
+  now = cutoff;
+
+  const change = await submit(500);
+  assert.equal(change.status, 409);
+  const body = (await change.json()) as { replacementOrderId: string };
+  const nextId = body.replacementOrderId;
+  assert.match(nextId, /^[A-Za-z0-9_-]{32}$/);
+  assert.notEqual(nextId, orderId);
+  const nextCookie = change.headers.get("Set-Cookie")!.split(";")[0];
+  assert.ok(nextCookie.startsWith(`__Host-dayboard-order-${nextId}=`));
+  const retry = await submit(900);
+  assert.equal(retry.status, 409);
+  assert.deepEqual(await retry.json(), body);
+  assert.equal(retry.headers.get("Set-Cookie"), change.headers.get("Set-Cookie"));
+  assert.equal(f.creates, 1);
+
+  const payload = { orderId: nextId, source, quotedAmount: 900 };
+  assert.equal((await f.call("/v1/checkout", "POST", cookie, payload)).status, 401);
+  const confirm = () => f.call("/v1/checkout", "POST", nextCookie, payload);
+  const result = await confirm();
+  assert.equal(result.status, 200);
+  assert.deepEqual(await (await confirm()).json(), await result.json());
+  assert.deepEqual(f.createKeys, [`dayboard-checkout-${orderId}`, `dayboard-checkout-${nextId}`]);
+  assert.deepEqual(f.createParams[1].line_items, [{ price: "price_REGULAR", quantity: 1 }]);
+  assert.deepEqual(f.createParams[1].metadata, { order_id: nextId, source });
+});
+
+test("each configured price must have the advertised Stripe unit amount", async (t) => {
+  const cutoff = Date.UTC(2027, 0, 1, 7, 59);
+  for (const now of [cutoff - 1, cutoff]) {
+    t.mock.method(Date, "now", () => now);
+    const f = setup();
+    f.env.REGULAR_PRICE_ID = "price_REGULAR";
+    const { cookie, orderId, quotedAmount } = await f.quote();
+    for (const amount of [1900, null, now < cutoff ? 900 : 500]) {
+      f.state.priceAmount = amount;
+      const res = await f.call("/v1/checkout", "POST", cookie, { orderId, quotedAmount });
+      assert.equal(res.status, 503);
+      assert.deepEqual(await res.json(), { error: "price_configuration_invalid" });
+    }
+    assert.equal(f.creates, 0);
+  }
+});
+
+test("a paid session carrying any other price mints no key", async () => {
+  const f = setup();
+  f.env.REGULAR_PRICE_ID = "price_REGULAR";
+  await f.order();
+  f.state.linePriceId = "price_OTHER";
+  assert.equal((await f.signed("checkout.session.completed", "evt_other_price")).status, 503);
+  assert.equal(f.db.sql.prepare("SELECT COUNT(*) n FROM licenses").get()!.n, 0);
+});
+
+test("a malformed or duplicate regular price ID is a configuration error", async () => {
+  for (const value of ["nope", "price_TEST"]) {
+    const f = setup();
+    f.env.REGULAR_PRICE_ID = value;
+    assert.notEqual((await f.call("/buy")).status, 200, value);
+  }
+});
+
 test("checkout keeps where the buyer clicked Get DayBoard Pro, and only a clean tag", async () => {
   const f = setup();
   await f.order();
@@ -322,7 +577,7 @@ test("checkout keeps where the buyer clicked Get DayBoard Pro, and only a clean 
   const html = await buy.text();
   assert.match(
     html,
-    /<button id="buy" type="button" data-order-id="[A-Za-z0-9_-]{32}" data-source="download-page">/,
+    /<button id="buy" type="button" data-order-id="[A-Za-z0-9_-]{32}" data-quoted-amount="500" data-source="download-page">/,
   );
   const orderId = html.match(/data-order-id="([A-Za-z0-9_-]{32})"/)![1];
   const cookie = buy.headers.get("Set-Cookie")!.split(";")[0];
@@ -334,7 +589,11 @@ test("checkout keeps where the buyer clicked Get DayBoard Pro, and only a clean 
   ])
     assert.equal((await f.call("/v1/checkout", "POST", cookie, body)).status, 400);
   assert.equal(f.createParams.length, 1);
-  const tagged = await f.call("/v1/checkout", "POST", cookie, { orderId, source: "download-page" });
+  const tagged = await f.call("/v1/checkout", "POST", cookie, {
+    orderId,
+    quotedAmount: 500,
+    source: "download-page",
+  });
   assert.equal(tagged.status, 200);
   assert.deepEqual(f.createParams[1].metadata, { order_id: orderId, source: "download-page" });
   assert.equal(f.createParams[1].cancel_url, `${origin}/buy?from=download-page`);
@@ -350,7 +609,7 @@ test("checkout keeps where the buyer clicked Get DayBoard Pro, and only a clean 
 
   // The served buy script sends the tag only when the page carries one.
   for (const dataset of [{ orderId }, { orderId, source: "download-page" }]) {
-    const button: Record<string, unknown> = { dataset };
+    const button: Record<string, unknown> = { dataset: { ...dataset, quotedAmount: "500" } };
     let sent: unknown;
     new Function("document", "fetch", "location", buyScript)(
       { getElementById: (id: string) => (id === "buy" ? button : {}) },
@@ -361,8 +620,134 @@ test("checkout keeps where the buyer clicked Get DayBoard Pro, and only a clean 
       { assign() {} },
     );
     await (button.onclick as () => Promise<void>)();
-    assert.deepEqual(sent, dataset);
+    assert.deepEqual(sent, { ...dataset, quotedAmount: 500 });
   }
+});
+
+test("a buy link that quoted the current price opens Stripe without a second press", async (t) => {
+  const f = setup();
+  f.env.REGULAR_PRICE_ID = "price_REGULAR";
+  const cutoff = Date.UTC(2027, 0, 1, 7, 59);
+  let now = cutoff - 1;
+  t.mock.method(Date, "now", () => now);
+  const auto = async (path: string) => / data-auto="1">/.test(await (await f.call(path)).text());
+
+  // Only the exact price checkout charges right now skips the page's own button.
+  assert.equal(await auto("/buy?from=app-sidebar&quoted=500"), true);
+  assert.equal(await auto("/buy?quoted=500"), true);
+  for (const quoted of ["900", "5", "0500x", "5e2", "-500", "500.0", "", "12345678"])
+    assert.equal(await auto(`/buy?from=pricing&quoted=${quoted}`), false, quoted);
+  assert.equal(await auto("/buy?from=pricing"), false);
+  now = cutoff;
+  assert.equal(await auto("/buy?from=app-sidebar&quoted=900"), true);
+  // An older app or a page loaded before the cutoff still says $5: show the page and its price.
+  assert.equal(await auto("/buy?from=app-sidebar&quoted=500"), false);
+  now = cutoff - 1;
+
+  // Search engines are told not to index these pages, so they don't run the script either.
+  const buy = await f.call("/buy?from=pricing&quoted=500");
+  assert.equal(buy.headers.get("X-Robots-Tag"), "noindex");
+  const html = await buy.text();
+  const orderId = html.match(/data-order-id="([A-Za-z0-9_-]{32})"/)![1];
+  const cookie = buy.headers.get("Set-Cookie")!.split(";")[0];
+
+  // Runs the served script as a browser would on arrival, and reports what it sent.
+  type Visit = {
+    auto?: string;
+    navigation?: string;
+    visited?: boolean;
+    webdriver?: boolean;
+    visibility?: string;
+    storageBlocked?: boolean;
+  };
+  async function arrive({
+    auto: flag = "1",
+    navigation = "navigate",
+    visited = false,
+    webdriver = false,
+    visibility = "visible",
+    storageBlocked = false,
+  }: Visit = {}) {
+    const stored = new Map<string, string>(visited ? [["dayboard-buy-auto", "1"]] : []);
+    const button: Record<string, unknown> = {
+      dataset: { orderId, source: "pricing", quotedAmount: "500", ...(flag ? { auto: flag } : {}) },
+      disabled: false,
+    };
+    const message = { textContent: "" };
+    const listeners: Record<string, (event: { persisted: boolean }) => void> = {};
+    const sent: unknown[] = [];
+    const redirects: string[] = [];
+    new Function(
+      "document",
+      "fetch",
+      "location",
+      "performance",
+      "sessionStorage",
+      "navigator",
+      "globalThis",
+      buyScript,
+    )(
+      {
+        visibilityState: visibility,
+        getElementById: (id: string) => (id === "buy" ? button : message),
+      },
+      async (url: string, init: RequestInit) => {
+        sent.push(JSON.parse(String(init.body)));
+        return f.call(url, init.method, cookie, JSON.parse(String(init.body)));
+      },
+      { assign: (url: string) => redirects.push(url) },
+      { getEntriesByType: () => (navigation ? [{ type: navigation }] : []) },
+      {
+        getItem: (key: string) => {
+          if (storageBlocked) throw new Error("storage blocked");
+          return stored.get(key) ?? null;
+        },
+        setItem: (key: string, value: string) => stored.set(key, value),
+      },
+      { webdriver },
+      {
+        addEventListener: (name: string, listener: (event: { persisted: boolean }) => void) => {
+          listeners[name] = listener;
+        },
+      },
+    );
+    // The script starts checkout by itself and nothing awaits it: give it time to finish.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    return { button, message, listeners, sent, redirects, stored };
+  }
+
+  // The page waits for its button unless this is a first, visible arrival of a real browser.
+  for (const visit of [
+    { auto: "" },
+    { navigation: "back_forward" },
+    { navigation: "reload" },
+    { navigation: "" },
+    { visited: true },
+    { webdriver: true },
+    { visibility: "hidden" },
+    { storageBlocked: true },
+  ] satisfies Visit[]) {
+    const { sent, button } = await arrive(visit);
+    assert.deepEqual(sent, [], JSON.stringify(visit));
+    assert.equal(button.disabled, false, JSON.stringify(visit));
+  }
+  assert.equal(f.creates, 0);
+
+  const first = await arrive();
+  assert.deepEqual(first.sent, [{ orderId, source: "pricing", quotedAmount: 500 }]);
+  assert.deepEqual(first.redirects, [f.session.url]);
+  assert.equal(f.creates, 1);
+  assert.equal(first.stored.get("dayboard-buy-auto"), "1");
+  // Stripe's "back" link returns to the page itself, never to another automatic checkout.
+  assert.equal(f.createParams[0].cancel_url, `${origin}/buy?from=pricing`);
+
+  // Back from Stripe may restore the page as it was left: the button works again.
+  assert.equal(first.button.disabled, true);
+  first.listeners.pageshow({ persisted: false });
+  assert.equal(first.button.disabled, true);
+  first.listeners.pageshow({ persisted: true });
+  assert.equal(first.button.disabled, false);
+  assert.equal(first.message.textContent, "");
 });
 
 test("a payment in a different currency than its session mints no key", async () => {
@@ -516,11 +901,12 @@ test("transient Stripe failure and SQL rollback retry safely", async () => {
   const buy = await f.call("/buy");
   const orderId = (await buy.text()).match(/data-order-id="([A-Za-z0-9_-]{32})"/)![1];
   const cookie = buy.headers.get("Set-Cookie")!.split(";")[0];
-  const initial = await f.call("/v1/checkout", "POST", cookie, { orderId });
+  const payload = { orderId, quotedAmount: 500 };
+  const initial = await f.call("/v1/checkout", "POST", cookie, payload);
   assert.equal(initial.status, 503);
   assert.equal(f.db.sql.prepare("SELECT COUNT(*) n FROM orders").get()!.n, 1);
   f.state.throwStripe = false;
-  assert.equal((await f.call("/v1/checkout", "POST", cookie, { orderId })).status, 200);
+  assert.equal((await f.call("/v1/checkout", "POST", cookie, payload)).status, 200);
   f.db.failAtBatchStatement = 3;
   assert.equal((await f.signed("checkout.session.completed", "evt_sql_fail")).status, 503);
   assert.equal(f.db.sql.prepare("SELECT COUNT(*) n FROM payments").get()!.n, 0);
@@ -648,8 +1034,8 @@ test("two checkout tabs keep independent claim cookies and receipt selectors", a
   assert.notEqual(cookie1.split("=")[0], cookie2.split("=")[0]);
   const bothCookies = `${cookie1}; ${cookie2}`;
   const [checkout1, checkout2] = await Promise.all([
-    f.call("/v1/checkout", "POST", bothCookies, { orderId: id1 }),
-    f.call("/v1/checkout", "POST", bothCookies, { orderId: id2 }),
+    f.call("/v1/checkout", "POST", bothCookies, { orderId: id1, quotedAmount: 500 }),
+    f.call("/v1/checkout", "POST", bothCookies, { orderId: id2, quotedAmount: 500 }),
   ]);
   assert.deepEqual([checkout1.status, checkout2.status], [200, 200]);
   assert.equal(f.creates, 2);

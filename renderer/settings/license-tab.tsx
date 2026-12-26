@@ -21,6 +21,7 @@ import {
   LICENSE_RELEASE_PENDING_COPY,
   LICENSE_RESET_COPY,
   LICENSE_STATUS_COPY,
+  proAmount,
   proBuyUrl,
   proPrice,
   useActivateLicense,
@@ -198,7 +199,7 @@ export function LicenseTab() {
   }
 
   const { status, checkoutUrl } = data;
-  const buyUrl = proBuyUrl(checkoutUrl, "app-settings");
+  const buyUrl = proBuyUrl(checkoutUrl, "app-settings", proAmount());
   // While trying AI or once the trial ends, lead with what Pro costs and adds; people who already
   // bought find key entry right below. Other states lead with fixing the saved key.
   const offerFirst = buyUrl !== "" && (status.state === "trial" || status.state === "expired");
