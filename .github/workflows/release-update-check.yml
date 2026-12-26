@@ -1,0 +1,76 @@
+name: Release update check
+
+# Runs on the pull request that moves the website to a new release. The base branch's install
+# script puts the previous published release on a throwaway Mac, which then updates itself to the
+# new one. The new install script is run too. Uses only public downloads and no secret.
+
+on:
+  pull_request:
+    paths:
+      - "website/install.sh"
+      - "e2e/native-app.ts"
+      - "e2e/native-update.spec.ts"
+      - ".github/workflows/release-update-check.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-update-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    name: Published release updates itself (macOS)
+    if: github.repository == 'miles-chu10/dayboard'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          # The merge commit and its first parent, the base branch.
+          fetch-depth: 2
+      - name: Compare the two install scripts
+        id: versions
+        run: |
+          git show HEAD^1:website/install.sh > "$RUNNER_TEMP/previous-install.sh"
+          from="$(sed -n 's/^VERSION="\(.*\)"$/\1/p' "$RUNNER_TEMP/previous-install.sh")"
+          to="$(sed -n 's/^VERSION="\(.*\)"$/\1/p' website/install.sh)"
+          [ -n "$from" ] && [ -n "$to" ]
+          echo "From $from to $to"
+          echo "from=$from" >> "$GITHUB_OUTPUT"
+          echo "to=$to" >> "$GITHUB_OUTPUT"
+      # Checks the disk image's SHA-256, Developer ID signature and notarization as it installs.
+      - name: Install the new release with the new script
+        run: |
+          mkdir "$RUNNER_TEMP/new"
+          DAYBOARD_INSTALL_DIR="$RUNNER_TEMP/new" bash website/install.sh
+          xcrun stapler validate "$RUNNER_TEMP/new/DayBoard.app"
+          # A second copy of the app would confuse macOS about which one to open.
+          rm -rf "$RUNNER_TEMP/new"
+      - name: Install the previous release
+        if: steps.versions.outputs.from != steps.versions.outputs.to
+        run: bash "$RUNNER_TEMP/previous-install.sh"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.versions.outputs.from != steps.versions.outputs.to
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --include=dev --ignore-scripts
+        if: steps.versions.outputs.from != steps.versions.outputs.to
+      - run: npx --no-install playwright test native-update --trace off
+        if: steps.versions.outputs.from != steps.versions.outputs.to
+        env:
+          DAYBOARD_UPDATE_APP: /Applications/DayBoard.app
+          DAYBOARD_UPDATE_TO: ${{ steps.versions.outputs.to }}
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-update-results
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore
