@@ -32,7 +32,8 @@ Run from the repo root. The shell may export `NODE_ENV=production`, which makes 
 - `npm run build` — build main, preload, renderer into `out/`.
 - `npm run typecheck` — `tsc` over `tsconfig.node.json` (main, preload, shared, tests) and `tsconfig.web.json` (renderer).
 - `npm run lint` / `npm run format` (oxfmt, width 100) / `npm run format:check`.
-- `npm test` — unit tests. `npm run test:e2e` — builds, then Playwright Electron E2E.
+- `npm test` — unit tests. `npm run test:e2e` — builds, then Playwright Electron E2E (macOS).
+- `npm run test:e2e:linux` — the same specs on Linux, without the Swift helper and two Dock tests. Add a spec name to run one.
 - `npm run package:preview` — local ad-hoc-signed (not notarized) arm64 preview DMG and update ZIP; no publishing.
 - `npm run test:billing` — typecheck and test the separate license backend after installing its dependencies.
 - `npm --prefix billing run kpis -- --json` — read-only KPI report (installs, funnel, revenue, licenses, downloads); credentials via `op run`, see `billing/README.md` "KPI report".
@@ -71,7 +72,7 @@ These apply to every agent working in this repository: Claude Code (via `CLAUDE.
 
 ## Verifying and reporting
 
-- Before calling work done, run the offline checks in `.claude/commands/verify.md` (Claude Code: `/verify`): `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm test`, plus `npm run test:billing` when `billing/` changed. Build, E2E and packaging need macOS; say when they were not run.
+- Before calling work done, run the offline checks in `.claude/commands/verify.md` (Claude Code: `/verify`): `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm test`, plus `npm run test:billing` when `billing/` changed. When app code or `e2e/` changed, also run `npm run test:e2e:linux` on Linux. The macOS build, E2E and packaging need a Mac; say when they were not run.
 - Report the exact HEAD SHA with each command's result, and SHA-256 hashes for any built or downloaded artifact.
 - Keep "tests pass", "CI green", "reviewed", "merged", "built", "notarized", "installed", "deployed" and "published" separate. Only claim what has evidence.
 - `.claude/commands/release-check.md` verifies a published release read-only. It never installs or replaces an app.
