@@ -1,16 +1,19 @@
-import { chromium, expect, test, type Browser, type Page } from "@playwright/test";
-import { execFile } from "node:child_process";
+import { expect, test } from "@playwright/test";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
-import type { DayboardBridge } from "../shared/bridge-protocol";
-import { waitForWindowReady } from "./fixtures";
+import {
+  clickMenu,
+  findPage,
+  inDayBoard,
+  invoke,
+  isRunning,
+  openApp,
+  osascript,
+  quitApp,
+  run,
+} from "./native-app";
 
-type AppGlobal = typeof globalThis & { dayboard: DayboardBridge };
-
-const run = promisify(execFile);
-const PORT = 9333;
 const appPath = process.env.DAYBOARD_NATIVE_APP ?? "";
 
 // A first launch of the packaged app with nothing replaced: the real login item, Keychain, menu
@@ -20,75 +23,6 @@ test.skip(
   process.platform !== "darwin" || process.env.GITHUB_ACTIONS !== "true" || !appPath,
   "Runs only on GitHub's macOS runner, against a packaged app.",
 );
-
-async function osascript(script: string): Promise<string> {
-  return (await run("/usr/bin/osascript", ["-e", script])).stdout.trim();
-}
-
-function inDayBoard(script: string): Promise<string> {
-  return osascript(`tell application "System Events" to tell process "DayBoard" to ${script}`);
-}
-
-function clickMenu(menu: string, item: string): Promise<string> {
-  return inDayBoard(`click menu item "${item}" of menu 1 of menu bar item "${menu}" of menu bar 1`);
-}
-
-async function isRunning(): Promise<boolean> {
-  return run("/usr/bin/pgrep", ["-x", "DayBoard"]).then(
-    () => true,
-    () => false,
-  );
-}
-
-/** Opens the app as Finder does, so macOS ties its permissions and login item to DayBoard. */
-async function openApp(profile: string): Promise<{ browser: Browser; page: Page }> {
-  await run("/usr/bin/open", [
-    "-n",
-    "-a",
-    appPath,
-    "--env",
-    `DAYBOARD_USER_DATA=${profile}`,
-    "--args",
-    `--remote-debugging-port=${PORT}`,
-  ]);
-  await expect
-    .poll(
-      () =>
-        fetch(`http://127.0.0.1:${PORT}/json/version`).then(
-          (response) => response.ok,
-          () => false,
-        ),
-      { timeout: 60_000 },
-    )
-    .toBe(true);
-  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
-  const page = await findPage(browser, "main-window.html");
-  await waitForWindowReady(page);
-  return { browser, page };
-}
-
-async function findPage(browser: Browser, name: string): Promise<Page> {
-  const find = () =>
-    browser
-      .contexts()
-      .flatMap((context) => context.pages())
-      .find((page) => page.url().includes(name));
-  await expect.poll(() => find() !== undefined, { timeout: 30_000 }).toBe(true);
-  return find()!;
-}
-
-async function quitApp(browser: Browser) {
-  await clickMenu("DayBoard", "Quit DayBoard");
-  await expect.poll(isRunning, { timeout: 15_000 }).toBe(false);
-  await browser.close();
-}
-
-function invoke<T>(page: Page, channel: string, payload?: unknown): Promise<T> {
-  return page.evaluate(
-    ([name, value]) => (globalThis as AppGlobal).dayboard.ipc.invoke<T>(name as string, value),
-    [channel, payload] as const,
-  );
-}
 
 test("a new install sets up with the real login item, menu bar, Keychain and Reminders prompt", async ({
   playwright: _playwright,
@@ -102,7 +36,7 @@ test("a new install sets up with the real login item, menu bar, Keychain and Rem
   const profile = await mkdtemp(path.join(tmpdir(), "dayboard-native-setup-"));
   expect(await isRunning()).toBe(false);
 
-  let { browser, page } = await openApp(profile);
+  let { browser, page } = await openApp(appPath, profile);
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Welcome to DayBoard" })).toBeVisible();
   await screenshot("1-first-launch");
@@ -193,7 +127,7 @@ test("a new install sets up with the real login item, menu bar, Keychain and Rem
 
   await quitApp(browser);
 
-  ({ browser, page } = await openApp(profile));
+  ({ browser, page } = await openApp(appPath, profile));
   await test.step("a second launch keeps the setup and reads the saved key back", async () => {
     await expect(page.getByTestId("setup-checklist")).toContainText("0 of 3 done");
     await expect(page.getByRole("dialog")).toHaveCount(0);

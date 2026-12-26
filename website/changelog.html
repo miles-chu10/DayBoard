@@ -519,6 +519,36 @@
       </header>
 
       <div class="wrap changelog">
+      <article class="release" id="v1.3.27" aria-labelledby="v1.3.27-title">
+        <div class="release-meta">
+          <p class="release-date">
+            <span class="release-dot is-stable" aria-hidden="true"></span>
+            <time datetime="2026-12-25">December 25, 2026</time>
+            <span class="release-badge is-stable">Release</span>
+          </p>
+          <h2 id="v1.3.27-title"><a href="#v1.3.27">DayBoard 1.3.27</a></h2>
+        </div>
+        <div class="release-body">
+          <div class="release-card" aria-hidden="true">
+            <img src="assets/icon-180.png" alt="" width="72" height="72" />
+            <span class="release-card-name">DayBoard 1.3.27</span>
+            <span class="release-card-sub">Two setup fixes</span>
+          </div>
+          <div class="release-notes">
+            <p>A small update that tidies up quitting and the setup steps on Home.</p>
+            <section class="release-section release-fixed">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4 2.5-2.5Z" /></svg>Bug fixes</h3>
+              <ul><li><strong>Quitting during a permission prompt.</strong> If macOS was still asking for access to Reminders or Calendars, quitting DayBoard paused for a few seconds and then warned that changes were still saving. It now stops waiting for your answer, and still saves changes you’ve made (#339).</li><li><strong>Setup steps on Home.</strong> Turning off <strong>Start at login</strong> in Settings now updates Home’s setup steps right away. Before, that step could keep saying “Done” for up to a minute (#339).</li></ul>
+            </section>
+            <section class="release-section release-other">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>Updating</h3>
+              <p>Your data, sign-ins, trial and license stay where they are.</p><p>Apple Silicon, macOS 14+. AI and MCP remain optional.</p><p>Questions? Email support@getdayboard.com.</p>
+            </section>
+            <p class="release-links"><a href="https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.27">GitHub release and checksums</a></p>
+          </div>
+        </div>
+      </article>
+
       <article class="release" id="v1.3.26" aria-labelledby="v1.3.26-title">
         <div class="release-meta">
           <p class="release-date">
