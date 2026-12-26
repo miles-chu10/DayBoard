@@ -26,6 +26,7 @@ type Mark = { path: string; className: string } | { letter: string; className: s
 const MARK: Record<AssistantProvider, Mark> = {
   claude: { path: CLAUDE_PATH, className: "text-[#D97757]" },
   codex: { path: OPENAI_PATH, className: "text-primary" },
+  chatgpt: { path: OPENAI_PATH, className: "text-primary" },
   glaze: { path: SPARKLE_PATH, className: "text-accent" },
   gemini: { path: GEMINI_PATH, className: "text-[#4796E3]" },
   grok: { letter: "x", className: "text-primary" },

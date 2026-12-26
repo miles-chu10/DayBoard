@@ -47,6 +47,7 @@
     "ai": "^6.0.288",
     "electron-updater": "^6.8.9",
     "imapflow": "^2.12.1",
+    "jose": "6.2.12",
     "node-pty": "^1.1.0",
     "nodemailer": "^10.6.0",
     "zod": "^4.6.6"

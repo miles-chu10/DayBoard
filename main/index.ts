@@ -22,6 +22,7 @@ import { MailNotSentError } from "./services/mail-outbox.js";
 import { createSaveQuitGuard } from "./services/quit-guard.js";
 import { drainPendingWrites } from "./services/pending-writes.js";
 import { drainSettingsStores } from "./services/settings-store.js";
+import { disposeChatGPT } from "./services/ai/chatgpt-auth.js";
 import { clearAttachmentPicks } from "./services/ai/attachments.js";
 import { clearReminderIdentities } from "./services/apple-reminders.js";
 import { drainNativeThemeWrites, loadNativeTheme } from "./platform/native-theme.js";
@@ -117,6 +118,7 @@ const saveBeforeQuit = createSaveQuitGuard({
     return result.response === 1;
   },
   resumeQuit: () => {
+    disposeChatGPT();
     clearAttachmentPicks();
     clearReminderIdentities();
     app.quit();

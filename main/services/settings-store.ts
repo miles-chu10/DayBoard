@@ -31,6 +31,7 @@ import {
 } from "../shared-types.js";
 import { normalizeAccelerator, validateAccelerator } from "../../shared/accelerator.js";
 import { APP_STORE_STDIO_MESSAGE, isAppStoreBuild } from "../../shared/app-store-build.js";
+import { chatGPTPreviewBuild } from "../../shared/chatgpt.js";
 import { AI_LANGUAGE_IDS } from "../../shared/ai-language.js";
 import { API_PROVIDERS } from "./ai/api-keys.js";
 import { CALENDAR_RANGES } from "./calendar-range.js";
@@ -134,6 +135,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     claudeEffort: "default",
     claudeFast: false,
     codexModel: "",
+    chatgptModel: "",
     codexEffort: "",
     codexServiceTier: "",
     geminiModel: "",
@@ -238,6 +240,12 @@ export function normalizeSettings(value: unknown): AppSettings {
   const mail = record(root.mail);
   const calendar = record(root.calendar);
   const ai = record(root.ai);
+  const providers: AIProvider[] =
+    chatGPTPreviewBuild && !isDemoMode() ? ["chatgpt", ...PROVIDERS] : PROVIDERS;
+  // A saved ChatGPT override cannot silently redirect Assistant history to the general provider.
+  const providerAvailable =
+    providers.includes(ai.provider as AIProvider) &&
+    (ai.assistantProvider !== "chatgpt" || providers.includes("chatgpt"));
   const privacy = record(root.privacy);
   const mcpServer = record(root.mcpServer);
   const features = record(ai.features);
@@ -332,15 +340,13 @@ export function normalizeSettings(value: unknown): AppSettings {
       allowWrites: bool(mcpServer.allowWrites, defaults.mcpServer.allowWrites),
     },
     ai: {
-      enabled: PROVIDERS.includes(ai.provider as AIProvider)
-        ? bool(ai.enabled, defaults.ai.enabled)
-        : false,
-      providerChosen:
-        PROVIDERS.includes(ai.provider as AIProvider) && bool(ai.providerChosen, true),
-      provider: oneOf(ai.provider, PROVIDERS, defaults.ai.provider),
+      enabled: providerAvailable ? bool(ai.enabled, defaults.ai.enabled) : false,
+      providerChosen: providerAvailable && bool(ai.providerChosen, true),
+      provider: oneOf(ai.provider, providers, defaults.ai.provider),
       claudeModel: oneOf(ai.claudeModel, CLAUDE_MODELS, defaults.ai.claudeModel),
       claudeEffort: oneOf(ai.claudeEffort, CLAUDE_EFFORTS, defaults.ai.claudeEffort),
       claudeFast: bool(ai.claudeFast, defaults.ai.claudeFast),
+      chatgptModel: modelId(ai.chatgptModel),
       codexModel:
         typeof ai.codexModel === "string" && /^[A-Za-z0-9._:-]{0,80}$/.test(ai.codexModel.trim())
           ? ai.codexModel.trim()
@@ -357,10 +363,10 @@ export function normalizeSettings(value: unknown): AppSettings {
           return level ? [[provider, level]] : [];
         }),
       ),
-      assistantProvider: oneOf(ai.assistantProvider, ["", ...PROVIDERS] as const, ""),
+      assistantProvider: oneOf(ai.assistantProvider, ["", ...providers] as const, ""),
       // Settings saved before the composer had its own effort keep the level the Assistant used.
       assistantEffort: Object.fromEntries(
-        PROVIDERS.flatMap((provider): [AIProvider, string][] => {
+        providers.flatMap((provider): [AIProvider, string][] => {
           const saved =
             ai.assistantEffort === undefined
               ? {
