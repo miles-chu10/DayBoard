@@ -83,7 +83,8 @@ export function hardenWindow(
 }
 
 export function entryUrl(htmlFileName: string): string {
-  return windowEntryUrl(htmlFileName, RENDERER_ROOT, process.env.ELECTRON_RENDERER_URL);
+  const devServer = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
+  return windowEntryUrl(htmlFileName, RENDERER_ROOT, devServer);
 }
 
 export async function createMainWindow(): Promise<BrowserWindow> {

@@ -978,3 +978,39 @@ test("MCP list and review tools leave out lists turned off in Settings", async (
     await close(server);
   }
 });
+
+test("MCP text survives a request that arrives split inside a character", async () => {
+  const module = await loadMcpHarness();
+  const server = module.createMcpHttpServer();
+  const port = await listen(server);
+  globalThis.__mcpAgent = { activity: [], memories: [], notes: [] };
+  globalThis.__mcpServerSettings = { enabled: true, allowWrites: true };
+  const client = new Client({ name: "split-agent", version: "1.0.0" });
+  const text = "買い物 🛒";
+  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+    requestInit: { headers: EXTERNAL_AUTH },
+    fetch: (url, init) => {
+      const bytes = Buffer.from(init?.body ?? "");
+      const at = bytes.indexOf(Buffer.from("🛒"));
+      if (at < 0) return fetch(url, init);
+      const body = new ReadableStream({
+        async start(controller) {
+          controller.enqueue(bytes.subarray(0, at + 2));
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          controller.enqueue(bytes.subarray(at + 2));
+          controller.close();
+        },
+      });
+      return fetch(url, { ...init, body, duplex: "half" });
+    },
+  });
+  try {
+    await client.connect(transport);
+    const result = await client.callTool({ name: "remember", arguments: { text } });
+    assert.notEqual(result.isError, true);
+    assert.equal(globalThis.__mcpAgent.memories[0].text, text);
+  } finally {
+    await client.close();
+    await close(server);
+  }
+});
