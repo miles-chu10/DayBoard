@@ -114,6 +114,9 @@ test("the previous release updates itself and keeps settings and the saved key",
     expect(await invoke(page, "updates:status")).toMatchObject({ currentVersion: target });
     await expectKept(page);
     expect((await readFile(path.join(profile, "openai-key.bin"))).equals(savedKey)).toBe(true);
+    // Until its settings load, the window shows the Mac account's name instead of the saved one.
+    await expect(page.getByText("Update Check", { exact: true })).toBeVisible();
+    await expect(page.getByText("Loading…", { exact: true })).toHaveCount(0);
     await screenshot("4-updated");
   });
   await quitApp(browser);
