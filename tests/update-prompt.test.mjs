@@ -18,7 +18,13 @@ const { createUpdatePrompt } = await import(
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`
 );
 
-function fixture({ phase = "idle", availableVersion = null, preferences = {} } = {}) {
+function fixture({
+  phase = "idle",
+  availableVersion = null,
+  preferences = {},
+  downloadEnds = "downloaded",
+  whileDownloading = () => {},
+} = {}) {
   const calls = [];
   const shown = [];
   let open = false;
@@ -33,6 +39,9 @@ function fixture({ phase = "idle", availableVersion = null, preferences = {} } =
       },
       download: async () => {
         calls.push("download");
+        state = { ...state, phase: "downloading" };
+        await whileDownloading();
+        state = { ...state, phase: downloadEnds };
         return state;
       },
       install: async () => {
@@ -125,14 +134,66 @@ test("Install on Quit downloads in the background and closes the window", async 
   assert.deepEqual(item.calls, ["close", "download"]);
 });
 
-test("Install and Relaunch shows progress, then downloads or installs", async () => {
-  const available = fixture({ phase: "available", availableVersion: "1.3.1" });
-  await available.prompt.installNow();
-  assert.equal(available.shown.at(-1).mode, "progress");
-  assert.deepEqual(available.calls, ["download"]);
-  const ready = fixture({ phase: "downloaded", availableVersion: "1.3.1" });
-  await ready.prompt.installNow();
-  assert.deepEqual(ready.calls, ["install"]);
+test("one Install and Relaunch click downloads the update and then installs it", async () => {
+  const item = fixture({ phase: "available", availableVersion: "1.3.1" });
+  await item.prompt.installNow();
+  assert.equal(item.shown.at(-1).mode, "progress");
+  assert.deepEqual(item.calls, ["download", "install"]);
+});
+
+test("Install and Relaunch installs an update that is already downloaded", async () => {
+  const item = fixture({ phase: "downloaded", availableVersion: "1.3.1" });
+  await item.prompt.installNow();
+  assert.deepEqual(item.calls, ["install"]);
+});
+
+test("Install and Relaunch waits for a download that already started", async () => {
+  const item = fixture({ phase: "downloading", availableVersion: "1.3.1" });
+  await item.prompt.installNow();
+  assert.deepEqual(item.calls, ["download", "install"]);
+});
+
+test("closing the window during the download leaves the update to install on quit", async () => {
+  const item = fixture({
+    phase: "available",
+    availableVersion: "1.3.1",
+    whileDownloading: () => item.closeWindow(),
+  });
+  await item.prompt.installNow();
+  assert.deepEqual(item.calls, ["download"]);
+});
+
+test("reopening the window after closing it does not bring the relaunch back", async () => {
+  const item = fixture({
+    phase: "available",
+    availableVersion: "1.3.1",
+    whileDownloading: async () => {
+      item.closeWindow();
+      await item.prompt.checkNow();
+    },
+  });
+  await item.prompt.installNow();
+  assert.ok(!item.calls.includes("install"));
+});
+
+test("going back to work in DayBoard during the download calls off the relaunch", async () => {
+  const item = fixture({
+    phase: "available",
+    availableVersion: "1.3.1",
+    whileDownloading: () => item.prompt.cancelRelaunch(),
+  });
+  await item.prompt.installNow();
+  assert.deepEqual(item.calls, ["download"]);
+});
+
+test("a failed download is not installed", async () => {
+  const item = fixture({
+    phase: "available",
+    availableVersion: "1.3.1",
+    downloadEnds: "error",
+  });
+  await item.prompt.installNow();
+  assert.deepEqual(item.calls, ["download"]);
 });
 
 test("Check for Updates shows progress and switches to the offer when one is found", async () => {

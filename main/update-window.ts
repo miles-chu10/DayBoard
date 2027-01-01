@@ -17,6 +17,7 @@ let window: BrowserWindow | null = null;
 export function createUpdateWindowHost(options: { onClosed: () => void }) {
   return {
     isOpen: () => Boolean(window && !window.isDestroyed()),
+    owns: (other: BrowserWindow) => other === window,
     close: () => {
       if (window && !window.isDestroyed()) window.close();
     },

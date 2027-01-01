@@ -179,6 +179,56 @@ test("native update menu opens the update window and preview update actions stay
   }
 });
 
+test("the update window says why an installation did not start", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  const demo = await launchDemo();
+  try {
+    await expect(demo.page.getByRole("button", { name: /^Agenda\b/ }).first()).toBeVisible();
+    await demo.app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()?.getMenuItemById("check-updates")?.click(),
+    );
+    await expect
+      .poll(() => demo.app.windows().find((page) => /update-window/.test(page.url())))
+      .toBeTruthy();
+    const update = demo.app.windows().find((page) => /update-window/.test(page.url()))!;
+    await expect(update.getByRole("status")).toHaveText("Updates aren’t available");
+    const reason = "An email couldn't be sent: The mail server did not answer. Try again later.";
+    for (const error of [null, reason]) {
+      await demo.app.evaluate(
+        ({ BrowserWindow }, { channel, error }) => {
+          for (const window of BrowserWindow.getAllWindows()) {
+            window.webContents.send(channel, {
+              channel: "updates:changed",
+              params: {
+                phase: "downloaded",
+                message: "Disposable update UI fixture",
+                currentVersion: "1.3.0",
+                availableVersion: "1.3.1",
+                progressPercent: 100,
+                error,
+              },
+            });
+          }
+        },
+        { channel: BridgeChannel.notification, error },
+      );
+      await expect(update.getByRole("status")).toHaveText(
+        error ? "The update isn’t installed yet" : "Ready to Install",
+      );
+      if (error) await expect(update.getByText(error)).toBeVisible();
+      const install = update.getByRole("button", { name: "Install and Relaunch" });
+      await expect(install).toBeInViewport({ ratio: 1 });
+      await update.screenshot({
+        path: testInfo.outputPath(error ? "update-not-installed.png" : "update-ready.png"),
+      });
+    }
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
 const mainWindowVisible = (app: ElectronApplication) =>
   app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows().some(

@@ -89,10 +89,16 @@ test("the previous release updates itself and keeps settings and the saved key",
     await screenshot("1-update-found");
     const install = update.getByRole("button", { name: "Install and Relaunch" });
     await install.click();
-    await expect(update.getByRole("status")).toHaveText("Ready to Install", { timeout: 300_000 });
-    await screenshot("2-ready");
-    await install.click();
-    await expect.poll(installedVersion, { timeout: 180_000 }).toBe(target);
+    // Releases up to 1.3.28 download on the first click and need a second one to install.
+    const [major, minor, patch] = previous.split(".").map(Number);
+    if (major === 1 && minor === 3 && patch <= 28) {
+      await expect(update.getByRole("status")).toHaveText("Ready to Install", {
+        timeout: 300_000,
+      });
+      await screenshot("2-ready");
+      await install.click();
+    }
+    await expect.poll(installedVersion, { timeout: 480_000 }).toBe(target);
     await browser.close();
     await expect
       .poll(() => inDayBoard("count windows").catch(() => "0"), { timeout: 60_000 })

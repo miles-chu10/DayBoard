@@ -57,6 +57,11 @@ export async function pauseAndDrainAppOperations(timeoutMs = 10_000): Promise<vo
   }
 }
 
+/** Refuses new work without waiting for what is still running. */
+export function pauseAppOperations(): void {
+  paused = true;
+}
+
 /** Called only when installation cannot proceed, restoring normal app use. */
 export function resumeAppOperations(): void {
   paused = false;

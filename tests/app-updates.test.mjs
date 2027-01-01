@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { build } from "esbuild";
+import { loadTs } from "./helpers/load-ts.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
 const bundle = await build({
@@ -26,6 +27,7 @@ const gateBundle = await build({
   write: false,
   logLevel: "silent",
 });
+const { createUpdatePrompt } = await loadTs("main/services/update-prompt.ts");
 let gateSequence = 0;
 async function loadGate() {
   const source = `${gateBundle.outputFiles[0].text}\n// instance ${gateSequence++}`;
@@ -331,6 +333,40 @@ test("install runs save drain first and does not quit on drain failure", async (
   assert.equal(success.updater.calls.install, 1);
 });
 
+test("one Install and Relaunch click takes an offered update all the way to the installer", async () => {
+  let prompt;
+  const item = fixture({ onChange: (state) => prompt?.onStateChange(state) });
+  let open = false;
+  prompt = createUpdatePrompt({
+    updates: item.service,
+    preferences: { read: async () => ({ automaticDownload: false, skippedVersion: null }) },
+    window: {
+      show: () => (open = true),
+      close: () => (open = false),
+      isOpen: () => open,
+    },
+  });
+  await prompt.checkNow();
+  await until(() => prompt.windowState()?.mode === "prompt");
+  await prompt.installNow();
+  assert.equal(item.service.status().phase, "installing");
+  assert.equal(item.updater.calls.install, 1);
+});
+
+test("an install that could not start is reported", async () => {
+  const failures = [];
+  const item = fixture({
+    prepareForInstall: async () => {
+      throw new Error("still working");
+    },
+    onInstallFailed: (error) => failures.push(error.message),
+  });
+  await item.service.check();
+  await item.service.download();
+  await item.service.install();
+  assert.deepEqual(failures, ["still working"]);
+});
+
 test("preparing blocks update actions and failed save drain unfreezes app operations", async () => {
   const gate = await loadGate();
   const waiting = deferred();
@@ -360,21 +396,32 @@ test("preparing blocks update actions and failed save drain unfreezes app operat
   assert.ok(item.changes.some((state) => state.phase === "preparing"));
 });
 
-test("updater errors during preparation and after install request restore retryable state", async () => {
+test("an update macOS rejects while installing can be checked again, and the app stays usable", async () => {
+  const gate = await loadGate();
   const waiting = deferred();
-  const preparing = fixture({ prepareForInstall: () => waiting.promise });
+  let signal;
+  const preparing = fixture({
+    prepareForInstall: async (given) => {
+      signal = given;
+      await waiting.promise;
+      await gate.pauseAndDrainAppOperations();
+    },
+    resumeAfterInstallFailure: gate.resumeAppOperations,
+  });
   await preparing.service.check();
   await preparing.service.download();
   const pending = preparing.service.install();
+  await until(() => signal);
   preparing.updater.emit("error", new Error("native verification failed"));
+  assert.equal(signal.aborted, true);
   waiting.resolve();
   const recovered = await pending;
-  assert.equal(recovered.phase, "downloaded");
+  assert.equal(recovered.phase, "error");
   assert.match(recovered.error, /native verification failed/);
-  assert.equal(preparing.resumes, 1);
   assert.equal(preparing.updater.calls.install, 0);
+  assert.equal(await gate.runAppOperation(() => "usable"), "usable");
+  assert.equal((await preparing.service.check()).phase, "available");
 
-  const gate = await loadGate();
   const installing = fixture({
     prepareForInstall: () => gate.pauseAndDrainAppOperations(),
     resumeAfterInstallFailure: gate.resumeAppOperations,
@@ -387,9 +434,57 @@ test("updater errors during preparation and after install request restore retrya
     /preparing to install/,
   );
   installing.updater.emit("error", new Error("native verification failed"));
-  assert.equal(installing.service.status().phase, "downloaded");
+  assert.equal(installing.service.status().phase, "error");
   assert.match(installing.service.status().error, /native verification failed/);
   assert.equal(await gate.runAppOperation(() => "usable"), "usable");
+  assert.equal((await installing.service.check()).phase, "available");
+});
+
+test("a download is ready only once macOS has staged it", async () => {
+  const native = new EventEmitter();
+  const item = fixture({ nativeUpdater: async () => native });
+  await item.service.check();
+  const download = item.service.download();
+  await until(() => item.updater.calls.download === 1);
+  await sleep(5);
+  assert.equal(item.service.status().phase, "downloading");
+  native.emit("update-downloaded");
+  assert.equal((await download).phase, "downloaded");
+  assert.equal(native.listenerCount("update-downloaded") + native.listenerCount("error"), 0);
+});
+
+test("a download macOS rejects while staging fails instead of offering an install", async () => {
+  const native = new EventEmitter();
+  const item = fixture({ nativeUpdater: async () => native });
+  native.on("error", (error) => item.updater.emit("error", error));
+  await item.service.check();
+  const download = item.service.download();
+  await until(() => item.updater.calls.download === 1);
+  await sleep(5);
+  native.emit("error", new Error("code signature invalid"));
+  const state = await download;
+  assert.equal(state.phase, "error");
+  assert.match(state.error, /code signature invalid/);
+});
+
+test("a download macOS never confirms is not offered, since installing it would hang", async () => {
+  const item = fixture({ nativeUpdater: async () => new EventEmitter(), downloadTimeoutMs: 20 });
+  await item.service.check();
+  assert.equal((await item.service.download()).phase, "error");
+  assert.equal((await item.service.install()).phase, "error");
+  assert.equal(item.updater.calls.install, 0);
+});
+
+test("an update macOS rejects after the download timed out is not offered", async () => {
+  const native = new EventEmitter();
+  const item = fixture({ nativeUpdater: async () => native, downloadTimeoutMs: 20 });
+  native.on("error", (error) => item.updater.emit("error", error));
+  await item.service.check();
+  assert.equal((await item.service.download()).phase, "error");
+  native.emit("error", new Error("code signature invalid"));
+  await sleep(5);
+  assert.equal(item.service.status().phase, "error");
+  assert.match(item.service.status().error, /code signature invalid/);
 });
 
 test("synchronous native install rejection resumes app use without a second quit", async () => {
