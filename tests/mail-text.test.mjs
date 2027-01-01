@@ -94,7 +94,7 @@ test("addresses and previews", () => {
 
 test("a character code outside Unicode becomes a replacement mark instead of failing the mail list", () => {
   assert.equal(text.decodeEntities("a&#233;b&#x1F600;"), "aéb😀");
-  for (const bad of ["&#1114112;", "&#x110000;", "&#99999999999999999999;"])
+  for (const bad of ["&#0;", "&#x0;", "&#1114112;", "&#x110000;", "&#99999999999999999999;"])
     assert.equal(text.decodeEntities(`a${bad}b`), "a\uFFFDb", bad);
   assert.match(text.htmlToText("<p>Hello &#1114112; there</p>"), /Hello \uFFFD there/);
 });

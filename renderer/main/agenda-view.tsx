@@ -603,7 +603,7 @@ export function AgendaView({
                     ready={allReady && !mail.isPending}
                     autoGenerate={featureOn(settings, "autoBriefing") && startDate === today}
                     expectedProvider={settings?.ai.provider}
-                    buildPrompt={async () =>
+                    buildPrompt={async (signal) =>
                       buildBriefingPrompt({
                         todos,
                         todosAvailable:
@@ -614,6 +614,7 @@ export function AgendaView({
                         mailText: await loadBriefingMail(
                           briefingMailIds(messages, triage.map),
                           readMail,
+                          signal,
                         ),
                         googleData: mayShareGoogleData(settings?.ai.provider),
                       })

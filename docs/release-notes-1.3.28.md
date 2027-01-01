@@ -25,7 +25,8 @@ the emails that matter. This update also fixes a few errors with unusual text.
 - **Garbled text from AI apps.** Emoji and non-English text that a connected AI app sent to DayBoard
   could sometimes be saved garbled (#344).
 - **Full disk.** DayBoard no longer shows an error when it can’t write to its log file (#344).
-- **Security update.** A web library DayBoard includes is updated to its latest security fixes (#325).
+- **Security updates.** Two libraries DayBoard includes, hono (#325) and js-yaml, now have their latest
+  security fixes.
 
 ## Updating
 

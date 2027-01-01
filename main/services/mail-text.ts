@@ -15,9 +15,9 @@ export function gmailDecimalId(hex: string): string | null {
   return /^[0-9a-f]{1,16}$/i.test(hex) ? BigInt(`0x${hex}`).toString(10) : null;
 }
 
-/** The character for a numeric entity; senders can write codes past the end of Unicode. */
+/** The character for a numeric entity. Like a browser, NUL and codes past Unicode become a mark. */
 export function entityChar(code: number): string {
-  return code <= 0x10ffff ? String.fromCodePoint(code) : "\uFFFD";
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\uFFFD";
 }
 
 export function decodeEntities(text: string): string {

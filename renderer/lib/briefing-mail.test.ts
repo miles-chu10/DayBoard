@@ -62,10 +62,31 @@ test("an email that can't be read is left out and the others still arrive", asyn
 });
 
 test("a slow mailbox doesn't hold the briefing: what has arrived is used", async () => {
+  const asked: string[] = [];
   const text = await loadBriefingMail(
-    ["fast", "never"],
-    (id) => (id === "fast" ? Promise.resolve("Here") : new Promise(() => {})),
+    ["fast", "never", "unasked"],
+    (id) => {
+      asked.push(id);
+      return id === "fast" ? Promise.resolve("Here") : new Promise(() => {});
+    },
+    undefined,
     20,
   );
   assert.deepEqual(text, { fast: "Here" });
+  assert.deepEqual(asked, ["fast", "never"]);
+});
+
+test("stopping the briefing leaves no further email reads in Gmail's queue", async () => {
+  const stop = new AbortController();
+  const asked: string[] = [];
+  await loadBriefingMail(
+    ["a", "b", "c"],
+    (id) => {
+      asked.push(id);
+      stop.abort();
+      return new Promise(() => {});
+    },
+    stop.signal,
+  );
+  assert.deepEqual(asked, ["a"]);
 });

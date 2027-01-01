@@ -307,6 +307,35 @@ test("the briefing gets more text of the emails it read, capped and on one line"
   assert.ok(prompt.includes("| preview: Preview listed"));
 });
 
+test("an email's text can't break the briefing with a NUL or an emoji cut in half", () => {
+  const emojiAt = (length: number) => `${"x".repeat(length - 1)}😀 more`;
+  const message = {
+    id: "m",
+    threadId: "m",
+    from: "Ana",
+    fromEmail: "ana@example.com",
+    subject: "Hello",
+    snippet: emojiAt(160),
+    date: "2026-09-30T09:00:00-07:00",
+    unread: true,
+  };
+  const build = (mailText: Record<string, string>) =>
+    buildBriefingPrompt({
+      todos: [],
+      todosAvailable: true,
+      calendar: { state: "ok", items: [] },
+      mail: { state: "ok", items: [message] },
+      triage: {},
+      mailText,
+      googleData: true,
+    });
+  for (const prompt of [build({}), build({ m: emojiAt(1_200) }), build({ m: "before\0after" })]) {
+    assert.ok(prompt.isWellFormed());
+    assert.ok(!prompt.includes("\0"));
+  }
+  assert.ok(build({ m: "Party 😀 time" }).includes("Party 😀 time"));
+});
+
 test("saved preferences may reshape the briefing and meeting prep, but never add facts", () => {
   for (const system of [BRIEFING_SYSTEM, PREP_SYSTEM]) {
     assert.match(system, /preferences the user saved/);

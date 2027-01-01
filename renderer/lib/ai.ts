@@ -11,8 +11,8 @@ export const BLOCKED_MESSAGE: Record<string, string> = {
 
 interface RunOptions {
   system: string;
-  /** A function gathers its data first; the run counts as started, and can be stopped, meanwhile. */
-  prompt: string | (() => Promise<string>);
+  /** A function gathers its data first; stopping the run meanwhile aborts its signal. */
+  prompt: string | ((signal: AbortSignal) => Promise<string>);
   /** Provider used to decide which source data belongs in this prompt. */
   expectedProvider?: AIProvider;
   maxOutputTokens: number;
@@ -35,12 +35,14 @@ export function useAITask() {
   const [model, setModel] = useState<AssistantModelInfo | null>(null);
   const [cli, setCli] = useState<CliState>({ status: "idle", error: null });
   const streamRef = useRef<string | null>(null);
+  const gatheringRef = useRef<AbortController | null>(null);
 
   useEffect(
     () => () => {
       if (!streamRef.current) return;
       window.dayboard.ipc.cancelStream(streamRef.current);
       // Also ends a run still gathering its prompt, so it never reaches the provider.
+      gatheringRef.current?.abort();
       streamRef.current = null;
       setCli({ status: "idle", error: null });
     },
@@ -49,6 +51,7 @@ export function useAITask() {
 
   function stop() {
     if (streamRef.current) {
+      gatheringRef.current?.abort();
       window.dayboard.ipc.cancelStream(streamRef.current);
       streamRef.current = null;
       setCli({ status: "idle", error: null });
@@ -62,9 +65,14 @@ export function useAITask() {
     setModel(null);
     const id = crypto.randomUUID();
     streamRef.current = id;
+    const gathering = new AbortController();
+    gatheringRef.current = gathering;
     setCli({ status: "loading", error: null });
     try {
-      const prompt = typeof options.prompt === "string" ? options.prompt : await options.prompt();
+      const prompt =
+        typeof options.prompt === "string"
+          ? options.prompt
+          : await options.prompt(gathering.signal);
       if (streamRef.current !== id) return;
       await window.dayboard.ipc.stream<AIStreamChunk, { text: string; usage?: RequestUsage }>(
         "ai:run",

@@ -56,13 +56,19 @@ function todoLine(todo: Todo, key?: string): string {
 /** How much of an email the briefing read goes into its prompt. */
 const MAIL_TEXT = 1_200;
 
+/**
+ * The start of an email's text on one line, without what can make a provider refuse the whole
+ * request: a NUL character, or half of an emoji cut in two.
+ */
+function mailExcerpt(text: string, max: number): string {
+  return oneLine(text.replaceAll("\0", " ")).slice(0, max).toWellFormed();
+}
+
 function mailLine(message: MailItem, key?: string, category?: string, text?: string): string {
   return `- ${key ? `${key} | ` : ""}from ${oneLine(message.from)} <${oneLine(message.fromEmail)}> | ${message.unread ? "unread" : "read"}${
     category ? ` | ${category}` : ""
   } | subject: ${oneLine(message.subject)} | ${
-    text
-      ? `text: ${oneLine(text).slice(0, MAIL_TEXT)}`
-      : `preview: ${oneLine(message.snippet).slice(0, 160)}`
+    text ? `text: ${mailExcerpt(text, MAIL_TEXT)}` : `preview: ${mailExcerpt(message.snippet, 160)}`
   }`;
 }
 

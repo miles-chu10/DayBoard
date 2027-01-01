@@ -46,7 +46,7 @@ export function BriefingCard({
   /** Generate once per day, the first time the dashboard opens with data loaded. */
   autoGenerate: boolean;
   /** Gathers what the briefing covers, including the text of the emails that matter most. */
-  buildPrompt: () => Promise<string>;
+  buildPrompt: (signal: AbortSignal) => Promise<string>;
   expectedProvider: AIProvider | undefined;
   summary?: string;
 }) {
