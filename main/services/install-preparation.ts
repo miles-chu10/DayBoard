@@ -6,8 +6,8 @@ interface InstallPreparationOptions {
   closeGate: () => void;
   /** Sends held emails and finishes saving changes. */
   drainWrites: () => Promise<void>;
-  /** True while an email is waiting to go out or being sent. */
-  mailUnsent: () => boolean;
+  /** Why an email hasn't gone out, if one hasn't. Checked when `drainWrites` takes too long. */
+  mailProblem: () => unknown;
   /** Asked when work did not finish; true installs anyway. */
   confirmUnfinished: (error: unknown) => Promise<boolean>;
   /** Lets the app take new work again after the install is called off. */
@@ -59,7 +59,7 @@ export function createInstallPreparation({
   drainOperations,
   closeGate,
   drainWrites,
-  mailUnsent,
+  mailProblem,
   confirmUnfinished,
   resume,
   timeoutMs = 15_000,
@@ -93,8 +93,7 @@ export function createInstallPreparation({
       // Only once the install is going ahead: this sends emails still inside their Undo time.
       await finish(drainWrites, {
         accepted,
-        describe: (error) =>
-          error instanceof StillSavingError && mailUnsent() ? new MailStillSendingError() : error,
+        describe: (error) => (error instanceof StillSavingError ? (mailProblem() ?? error) : error),
       });
     } catch (error) {
       resume();

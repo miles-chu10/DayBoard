@@ -17,7 +17,7 @@ function fixture({ answers = [], ...overrides } = {}) {
     drainOperations: record("operations"),
     closeGate: () => calls.push("close gate"),
     drainWrites: record("writes"),
-    mailUnsent: () => false,
+    mailProblem: () => undefined,
     confirmUnfinished: async (error) => {
       asked.push(error);
       return answers.shift() ?? false;
@@ -75,12 +75,28 @@ test("an email still being sent gets its own question after other work was accep
   const { prepare, asked } = fixture({
     drainOperations: fail("busy"),
     drainWrites: hang,
-    mailUnsent: () => true,
+    mailProblem: () => new MailStillSendingError(),
     answers: [true],
   });
   await assert.rejects(prepare(), MailStillSendingError);
   assert.equal(asked.length, 2);
   assert.ok(asked[1] instanceof MailStillSendingError);
+});
+
+test("an email that failed is still asked about while another change is stuck", async () => {
+  const failed = new Error("email not sent");
+  let problem;
+  const { prepare, asked } = fixture({
+    drainOperations: fail("busy"),
+    drainWrites: () => {
+      problem = failed;
+      return hang();
+    },
+    mailProblem: () => problem,
+    answers: [true],
+  });
+  await assert.rejects(prepare(), /email not sent/);
+  assert.equal(asked[1], failed);
 });
 
 test("keeping DayBoard open stops before pending emails and changes go out", async () => {

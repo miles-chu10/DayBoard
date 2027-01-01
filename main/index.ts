@@ -39,10 +39,12 @@ import {
 } from "./services/runtime-activity.js";
 
 let updates: ReturnType<typeof registerUpdateHandlers> | undefined;
+/** The email failure from the latest drain, known before its other saves finish. */
+let mailError: unknown;
 async function drainAppWrites(): Promise<void> {
   // Held emails go out now (their sends are pending writes the next step waits for). One that
   // fails is reported after the other saves finish, so quitting anyway still loses nothing else.
-  let mailError: unknown;
+  mailError = undefined;
   await drainMailOutbox().catch((error: unknown) => {
     mailError = error;
   });
@@ -223,7 +225,8 @@ if (acquireSingleInstanceLock()) {
           },
           closeGate: pauseAppOperations,
           drainWrites: drainAppWrites,
-          mailUnsent: hasUnsentMail,
+          mailProblem: () =>
+            mailError ?? (hasUnsentMail() ? new MailStillSendingError() : undefined),
           confirmUnfinished: (error) => confirmUnfinished(error, "install"),
           resume: resumeAppOperations,
         }),
