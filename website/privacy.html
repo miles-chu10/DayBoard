@@ -473,8 +473,7 @@
           <h1>Privacy, <em>plainly.</em></h1>
           <p>
             DayBoard keeps your calendar, tasks, reminders and mail between your Mac and the
-            services you connect. This page explains what goes where. Last updated December 17,
-            2026.
+            services you connect. This page explains what goes where. Last updated January 1, 2027.
           </p>
         </div>
       </header>
@@ -534,17 +533,23 @@
               Claude Code or Codex) or with your API key. With each message, the Assistant sends a
               snapshot of up to 60 events, 80 open tasks and reminders, and your 30 latest emails
               (sender, subject and a short preview), and it can look up more as it answers. Other
-              features, such as the daily briefing, send the items they cover. If you turn on the
-              automatic briefing, it runs the first time you open DayBoard each day, without a
-              click. That provider handles the data under its own terms. Dictation sends your
-              recording to OpenAI for transcription, only when you use it. From version 1.3.17,
-              Google Calendar and Google Tasks are included only with an OpenAI, Anthropic, xAI,
-              Groq or OpenRouter API key, whose API terms say they don't train on your data by
-              default. OpenRouter requests require providers that don't collect data. With other
-              providers, including Claude Code and Codex, AI works without those Google items.
-              Starting in version 1.3.25, DayBoard verifies ChatGPT sign-in locally through the
-              installed Codex CLI without sending a prompt and stops if Codex reports an API key or
-              cannot verify the login. <strong>Settings → AI</strong> shows what's shared.
+              features send the items they cover. From version 1.3.28, the daily briefing sends up
+              to 1,200 characters of the text of up to five of your latest 15 emails: those that
+              need a reply, then unread ones not sorted as ignorable. For the rest it sends the
+              sender, subject and a short preview. Preferences you save in
+              <strong>Settings → AI → Memory</strong> are sent with Assistant messages and reply
+              drafts and, from version 1.3.28, with the daily briefing and meeting prep, unless you
+              turn memory off. If you turn on the automatic briefing, it runs the first time you
+              open DayBoard each day, without a click. That provider handles the data under its own
+              terms. Dictation sends your recording to OpenAI for transcription, only when you use
+              it. From version 1.3.17, Google Calendar and Google Tasks are included only with an
+              OpenAI, Anthropic, xAI, Groq or OpenRouter API key, whose API terms say they don't
+              train on your data by default. OpenRouter requests require providers that don't
+              collect data. With other providers, including Claude Code and Codex, AI works without
+              those Google items. Starting in version 1.3.25, DayBoard verifies ChatGPT sign-in
+              locally through the installed Codex CLI without sending a prompt and stops if Codex
+              reports an API key or cannot verify the login. <strong>Settings → AI</strong> shows
+              what's shared.
             </li>
             <li>
               <strong>MCP server (optional):</strong> off by default. When you turn it on, it runs
