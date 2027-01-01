@@ -118,6 +118,10 @@ test("meeting prep sends saved preferences", async () => {
         ai: { ...settings.ai, provider: "openai" },
       });
     });
+    // From 4 PM to 9:30 PM no demo meeting is within 12 hours, so the card would be hidden.
+    const morning = new Date();
+    morning.setHours(8, 0, 0, 0);
+    await demo.page.clock.setFixedTime(morning);
     await openAgenda(demo.page);
     await captureRuns(demo.app);
     const meeting = demo.page.getByRole("region", { name: "Up next meeting" });
