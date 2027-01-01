@@ -12,7 +12,7 @@ import {
 
 export const FOUND_VIA_PATH = "/v1/feedback/found-via";
 
-/** The same choices, in the same order, as the checkout page's dropdown. */
+/** The app's card and the receipt page offer the same choices in this order. */
 export const FOUND_VIA_CHOICES = [
   { value: "search", label: "Google or another search" },
   { value: "youtube", label: "YouTube" },

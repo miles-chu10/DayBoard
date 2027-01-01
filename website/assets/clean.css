@@ -489,8 +489,12 @@ h2 em {
     flex-wrap: nowrap;
   }
   .nav > .nav-links,
-  .nav > .button {
+  .nav > .button:not(.nav-buy),
+  .nav-buy-more {
     display: none;
+  }
+  .nav > .nav-buy {
+    min-height: 44px;
   }
   .nav > .theme-toggle {
     width: 44px;

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 
@@ -108,8 +108,8 @@ test("the download page offers DayBoard Pro beside the download, in its HTML", a
   ];
   assert.deepEqual(
     buyLinks.map(([, tag]) => tag),
-    ["download-started", "download-page"],
-    "the download-started note and the Pro offer",
+    ["header", "download-started", "download-page"],
+    "the header, the download-started note and the Pro offer",
   );
   for (const [, tag, href] of buyLinks) assert.equal(href, `${address}?from=${tag}`);
   assert.match(page, /<a\s+class="button"\s+data-download\s+href="[^"]+\.dmg"/);
@@ -141,10 +141,46 @@ test("every site buy link names where it sits, and its HTML link carries that ta
     "download-page",
     "download-started",
     "download-thanks",
+    "header",
     "home-download-started",
     "home-pricing",
     "pricing",
   ]);
+});
+
+test("every page's header offers Pro at its price, before the main Download button", async () => {
+  const address = source.match(/buyUrl: "([^"]*)"/)[1];
+  const pages = (await readdir(new URL("../website/", import.meta.url))).filter((name) =>
+    name.endsWith(".html"),
+  );
+  assert.equal(pages.length, 14);
+  for (const name of pages) {
+    const page = flatten(await readFile(new URL(`../website/${name}`, import.meta.url), "utf8"));
+    const nav = page.slice(page.indexOf('<nav class="nav wrap"'), page.indexOf("</nav>"));
+    const link = nav.match(/<a class="button button-quiet nav-buy".*?<\/a>/)?.[0];
+    assert.ok(link, name);
+    assert.ok(
+      link.includes(`data-buy="header" href="${address}?from=header" data-buy-quoted`),
+      `${name}: ${link}`,
+    );
+    assert.equal(link.replace(/<[^>]*>/g, "").trim(), "Get Pro, $9", name);
+    assert.match(link, /<span data-price>\$9<\/span>/, name);
+    assert.ok(nav.indexOf("nav-buy") < nav.indexOf('<a class="button" href="/download"'), name);
+  }
+});
+
+test("the thanks page's button states the price it charges, once", async () => {
+  const page = flatten(await readFile(new URL("../website/thanks.html", import.meta.url), "utf8"));
+  const main = page.slice(page.indexOf("<main"), page.indexOf("</main>"));
+  assert.match(main, /data-buy="download-thanks"[^>]* data-buy-quoted/);
+  assert.match(main, /Get DayBoard Pro, <span data-price>\$9<\/span> once/);
+  assert.equal(main.match(/\$9/g).length, 1);
+});
+
+test("the pricing card says tax may be added", async () => {
+  const page = flatten(await readFile(new URL("../website/pricing.html", import.meta.url), "utf8"));
+  const card = page.slice(page.indexOf('id="buy"'), page.indexOf("</aside>"));
+  assert.match(card, /Plus tax where it applies\./);
 });
 
 test("only buy links that sit beside a stated price ask checkout to skip its price page", async () => {
@@ -170,12 +206,13 @@ test("only buy links that sit beside a stated price ask checkout to skip its pri
     "compare",
     "download-page",
     "download-started",
+    "download-thanks",
+    "header",
     "home-download-started",
     "home-pricing",
     "pricing",
   ]);
-  // The thanks page states no price beside its button, so checkout shows it there.
-  assert.deepEqual([...plain], ["download-thanks"]);
+  assert.deepEqual([...plain], []);
 });
 
 // The formatter wraps tags across lines, so compare markup with runs of whitespace collapsed.

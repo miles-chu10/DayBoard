@@ -435,6 +435,16 @@
           </svg>
           <span class="theme-label">Light</span>
         </button>
+        <a
+          class="button button-quiet nav-buy"
+          data-buy="header"
+          href="https://api.getdayboard.com/buy?from=header"
+          data-buy-quoted
+          ><span
+            ><span class="nav-buy-more">Get </span>Pro<span class="nav-buy-more">,</span>
+            <span data-price>$9</span></span
+          ></a
+        >
         <a class="button" href="/download">Download</a>
         <details class="mobile-menu">
           <summary aria-label="Open navigation">
@@ -604,7 +614,8 @@
             <li id="found-via">
               <strong>"How did you find DayBoard?"</strong> Starting on the next calendar day (UTC)
               after you first open Home in a version with this question, you can answer or choose
-              "Not now" to dismiss it permanently. DayBoard sends an answer only when you choose an
+              "Not now" to dismiss it permanently. (The receipt page asks buyers too; see
+              <a href="#purchases">Purchases</a>.) DayBoard sends an answer only when you choose an
               option and press Send. It includes your choice, any text in the optional "Which one?"
               box, the app version and your license status (trial, expired trial, Pro or a license
               problem). Please leave out personal details. We store the answer with the date,
@@ -728,12 +739,17 @@
               lead to sales. It isn't a cookie and isn't used for ads.
             </li>
             <li>
-              <strong>How you found DayBoard:</strong> the Stripe checkout page asks one optional
-              question, "How did you find DayBoard?", with a short list of answers such as search,
-              YouTube or a friend, and an optional short text box, "Which one?", for the video,
-              search term or post. Stripe keeps your answers with your purchase in our Stripe
-              account. We use them only to learn where buyers come from. You can skip both. Please
-              leave personal details out of the text box.
+              <strong>How you found DayBoard:</strong> after you pay, the receipt page asks one
+              optional question, "How did you find DayBoard?", with a short list of answers such as
+              search, YouTube or a friend, and an optional short text box, "Which one?", for the
+              video, search term or post. We receive an answer only when you press Send. DayBoard's
+              license service stores it with the date and a note that it came from a receipt,
+              without adding your order, license key, name or email address. Each new answer
+              triggers deletion of answers older than 400 days. We use them only to learn where
+              buyers come from. Please leave personal details out of the text box. Your browser
+              remembers that you answered, so the receipt doesn't ask again. Earlier buyers were
+              asked on Stripe's checkout page; Stripe keeps those answers with the purchase in our
+              Stripe account.
             </li>
             <li>
               <strong>What DayBoard keeps:</strong> DayBoard's license service stores an order

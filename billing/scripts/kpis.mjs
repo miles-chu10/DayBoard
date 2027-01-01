@@ -28,6 +28,13 @@ export const QUERIES = {
     "FROM licenses l LEFT JOIN comp_licenses c ON c.license_id = l.id " +
     "LEFT JOIN payments p ON p.payment_intent_id = l.payment_intent_id " +
     "WHERE l.environment = 'live') x ON x.kind = k.kind GROUP BY k.kind ORDER BY k.kind DESC",
+  // "How did you find DayBoard?" answers from receipt pages; the app's own answers carry a version.
+  receiptAnswers:
+    "SELECT choice AS answer, COUNT(*) AS paid FROM found_via_answers " +
+    "WHERE app_version = 'checkout' GROUP BY choice",
+  receiptDetails:
+    "SELECT day, choice AS answer, detail FROM found_via_answers " +
+    "WHERE app_version = 'checkout' AND detail IS NOT NULL ORDER BY id DESC",
 };
 
 // Cloudflare Web Analytics (the beacon on the website). The query only reads page-load counts
@@ -188,7 +195,12 @@ export function summarizeReleases(releases) {
     });
 }
 
-export function summarizeMoney(sessions, refunds, includeCheckoutDetails = false) {
+export function summarizeMoney(
+  sessions,
+  refunds,
+  includeCheckoutDetails = false,
+  receipts = { answers: [], details: [] },
+) {
   const paid = sessions.filter((s) => s.payment_status === "paid");
   const gross = paid.reduce((n, s) => n + (s.amount_total ?? 0), 0) / 100;
   const refunded =
@@ -204,21 +216,26 @@ export function summarizeMoney(sessions, refunds, includeCheckoutDetails = false
     if (s.payment_status === "paid") row.paid += 1;
     bySource.set(source, row);
   }
-  // The optional "How did you find DayBoard?" answer on paid checkouts; skipped counts as "no answer".
+  // The optional "How did you find DayBoard?" answers: on the paid Checkout Session for sales made
+  // while Stripe's page asked, from the database since the receipt page asks. Receipt answers
+  // aren't tied to a sale, so "no answer" is the paid sales left over.
+  const field = (s, key) => s.custom_fields?.find((f) => f.key === key);
+  const stripeAnswer = (s) => field(s, "foundvia")?.dropdown?.value;
   const foundVia = new Map();
-  for (const s of paid) {
-    const answer =
-      s.custom_fields?.find((f) => f.key === "foundvia")?.dropdown?.value || "no answer";
-    foundVia.set(answer, (foundVia.get(answer) ?? 0) + 1);
-  }
-  // What buyers typed in the optional "Which one?" box, newest first, with the dropdown answer.
+  const tally = (answer, n) => foundVia.set(answer, (foundVia.get(answer) ?? 0) + n);
+  for (const s of paid) if (stripeAnswer(s)) tally(stripeAnswer(s), 1);
+  for (const r of receipts.answers) tally(r.answer, r.paid);
+  const unanswered = paid.length - [...foundVia.values()].reduce((n, count) => n + count, 0);
+  if (unanswered > 0) tally("no answer", unanswered);
+  // What buyers typed in the optional "Which one?" box, newest first, with the chosen answer.
   const foundViaDetails = (includeCheckoutDetails ? paid : [])
     .map((s) => ({
       day: s.created ? new Date(s.created * 1000).toISOString().slice(0, 10) : "",
-      answer: s.custom_fields?.find((f) => f.key === "foundvia")?.dropdown?.value || "no answer",
-      detail: s.custom_fields?.find((f) => f.key === "foundviadetail")?.text?.value?.trim() || "",
+      answer: stripeAnswer(s) || "no answer",
+      detail: field(s, "foundviadetail")?.text?.value?.trim() || "",
     }))
     .filter((r) => r.detail)
+    .concat(includeCheckoutDetails ? receipts.details : [])
     .sort((a, b) => b.day.localeCompare(a.day));
   return {
     by_source: [...bySource.values()].sort((a, b) => b.paid - a.paid || b.checkouts - a.checkouts),
@@ -289,6 +306,14 @@ export async function collectKpis({
     .toISOString()
     .slice(0, 10);
 
+  const receiptsRead = section(async () => {
+    if (!cf) return null;
+    const [answers, details] = await Promise.all([
+      d1Query(fetchImpl, cf, QUERIES.receiptAnswers),
+      includeCheckoutDetails ? d1Query(fetchImpl, cf, QUERIES.receiptDetails) : [],
+    ]);
+    return { answers, details };
+  });
   const [usage, licenses, money, downloads, traffic] = await Promise.all([
     section(async () => {
       if (!cf) return null;
@@ -300,12 +325,18 @@ export async function collectKpis({
     section(async () => (cf ? { rows: await d1Query(fetchImpl, cf, QUERIES.licenses) } : null)),
     section(async () => {
       if (!stripeKey) return null;
-      const [sessions, refunds] = await Promise.all([
+      const [sessions, refunds, receipts] = await Promise.all([
         stripeList(fetchImpl, stripeKey, "checkout/sessions"),
         stripeList(fetchImpl, stripeKey, "refunds"),
+        receiptsRead,
       ]);
       return {
-        ...summarizeMoney(sessions.rows, refunds.rows, includeCheckoutDetails),
+        ...summarizeMoney(
+          sessions.rows,
+          refunds.rows,
+          includeCheckoutDetails,
+          receipts.status === "ok" ? receipts : undefined,
+        ),
         truncated: sessions.truncated || refunds.truncated,
       };
     }),
@@ -331,6 +362,7 @@ export async function collectKpis({
     }),
   ]);
 
+  const receipts = await receiptsRead;
   return {
     generated_at: now.toISOString(),
     notes: [
@@ -338,6 +370,11 @@ export async function collectKpis({
       "Counts include the owner's and QA installs and downloads.",
       "Revenue is live mode; fees are estimated at 2.9% + $0.30 + 3.5% per sale.",
       "Site traffic is Cloudflare Web Analytics (cookieless, sampled, UTC days); it starts 2026-11-12, when the beacon went live.",
+      ...(receipts.status === "ok"
+        ? []
+        : [
+            'Receipt answers could not be read, so buyers who gave one count under "no answer" in "Found DayBoard via".',
+          ]),
     ],
     usage,
     licenses,
