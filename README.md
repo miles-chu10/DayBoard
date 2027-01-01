@@ -26,8 +26,8 @@ the optional Assistant beside any page, keep your work in tabs, and save useful 
 Markdown notes.
 
 > **DayBoard 1.3.28** ([release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.28))
-> is free for **macOS 14+ on Apple Silicon**. AI features need DayBoard Pro, $5 once at the launch
-> price, after a 14-day free trial ([pricing](https://getdayboard.com/pricing)). The app and its
+> is free for **macOS 14+ on Apple Silicon**. AI features need DayBoard Pro, $9 once,
+> after a 14-day free trial ([pricing](https://getdayboard.com/pricing)). The app and its
 > disk image are signed with an Apple Developer ID, notarized by Apple and stapled. DayBoard
 > updates itself from GitHub releases in the background and installs on restart or quit. See
 > [what changed in 1.3.28](docs/release-notes-1.3.28.md).
@@ -293,7 +293,7 @@ DAYBOARD_LICENSE=off npm run build
 This setting is embedded at build time; changing a user's runtime environment does not change it.
 Strict official-release packaging rejects community mode.
 
-Configured official builds are free except for AI. **DayBoard Pro** ($5, once) unlocks the AI
+Configured official builds are free except for AI. **DayBoard Pro** ($9, once) unlocks the AI
 assistant, AI actions, transcription and Quick Capture's AI parsing; tasks, reminders, calendar,
 mail, linked duplicates, manual Quick Capture and settings stay free. AI has a **14-day trial** that starts the first time you use it.
 License activation is in Settings, with a **30-day offline validation grace period**. Demo and

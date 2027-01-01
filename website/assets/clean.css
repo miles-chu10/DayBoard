@@ -933,12 +933,6 @@ html:not(.js) .nav-menu:is(:hover, :focus-within) > .nav-panel {
   line-height: 1;
   letter-spacing: -0.02em;
 }
-.price-note {
-  flex-basis: 100%;
-  color: var(--tasks-ink);
-  font-size: 0.9rem;
-  font-weight: 600;
-}
 .price-card .ticks {
   flex: 1;
   margin: 0;
