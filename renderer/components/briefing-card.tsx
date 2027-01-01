@@ -45,7 +45,8 @@ export function BriefingCard({
   ready: boolean;
   /** Generate once per day, the first time the dashboard opens with data loaded. */
   autoGenerate: boolean;
-  buildPrompt: () => string;
+  /** Gathers what the briefing covers, including the text of the emails that matter most. */
+  buildPrompt: () => Promise<string>;
   expectedProvider: AIProvider | undefined;
   summary?: string;
 }) {
@@ -72,9 +73,10 @@ export function BriefingCard({
     autoStarted.current = true;
     void ai.run({
       system: BRIEFING_SYSTEM,
-      prompt: buildPrompt(),
+      prompt: buildPrompt,
       expectedProvider,
       maxOutputTokens: 600,
+      memory: true,
       useMcp: true,
     });
   }, [autoGenerate, ready, stored, ai, buildPrompt, expectedProvider]);
@@ -82,9 +84,10 @@ export function BriefingCard({
   function generate() {
     void ai.run({
       system: BRIEFING_SYSTEM,
-      prompt: buildPrompt(),
+      prompt: buildPrompt,
       expectedProvider,
       maxOutputTokens: 600,
+      memory: true,
       useMcp: true,
     });
   }

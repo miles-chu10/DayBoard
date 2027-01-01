@@ -1,0 +1,46 @@
+// Picks the emails the daily briefing reads beyond their preview, and loads their text.
+
+import type { MailItem } from "@main/shared-types";
+
+import type { TriageMap } from "./triage-types";
+
+/** How many of the latest emails the briefing lists. */
+export const BRIEFING_MAIL = 15;
+/** How many of those it reads beyond the preview. */
+const MAX_READ = 5;
+const LOAD_TIMEOUT_MS = 8_000;
+
+/** Emails that need a reply first, then other unread ones triage didn't mark as ignorable. */
+export function briefingMailIds(messages: MailItem[], triage: TriageMap): string[] {
+  const latest = messages.slice(0, BRIEFING_MAIL);
+  const needsReply = latest.filter((message) => triage[message.id]?.category === "needs-reply");
+  const unread = latest.filter((message) => {
+    const category = triage[message.id]?.category;
+    return message.unread && category !== "needs-reply" && category !== "ignore";
+  });
+  return [...needsReply, ...unread].slice(0, MAX_READ).map((message) => message.id);
+}
+
+/** Text by email ID. One that fails or is too slow is left out, so its preview is used instead. */
+export async function loadBriefingMail(
+  ids: string[],
+  load: (id: string) => Promise<string>,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<Record<string, string>> {
+  const loaded: Record<string, string> = {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, timeoutMs);
+  });
+  const reads = ids.map(async (id) => {
+    try {
+      const text = await load(id);
+      if (text.trim()) loaded[id] = text;
+    } catch {
+      // The preview stands in for it.
+    }
+  });
+  await Promise.race([Promise.all(reads), timeout]);
+  clearTimeout(timer);
+  return { ...loaded };
+}

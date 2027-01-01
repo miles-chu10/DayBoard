@@ -64,7 +64,8 @@ const FEATURES: { feature: AIFeature; label: string; description: string }[] = [
   {
     feature: "briefing",
     label: "Daily briefing",
-    description: "Summarize your schedule, due items, and inbox on Today.",
+    description:
+      "Summarize your schedule, due items, and inbox on Today. Reads up to five important emails beyond their preview.",
   },
   {
     feature: "autoBriefing",

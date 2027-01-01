@@ -8,6 +8,8 @@ import {
   withOpenRouterNoDataCollection,
 } from "../../shared/ai-google-data";
 import {
+  BRIEFING_SYSTEM,
+  PREP_SYSTEM,
   buildAssistantSnapshot,
   buildBriefingPrompt,
   buildMeetingPrepPrompt,
@@ -272,6 +274,43 @@ test("briefing, priorities and weekly review follow the same rule", () => {
   for (const build of [briefing, priorities, review]) {
     assertWithheld(build(false));
     assertShared(build(true));
+  }
+});
+
+test("the briefing gets more text of the emails it read, capped and on one line", () => {
+  const message = (id: string) => ({
+    id,
+    threadId: id,
+    from: "Ana",
+    fromEmail: "ana@example.com",
+    subject: `Subject ${id}`,
+    snippet: `Preview ${id}`,
+    date: "2026-09-30T09:00:00-07:00",
+    unread: true,
+  });
+  const prompt = buildBriefingPrompt({
+    todos: [],
+    todosAvailable: true,
+    calendar: { state: "ok", items: [] },
+    mail: { state: "ok", items: [message("read"), message("listed")] },
+    triage: {},
+    mailText: { read: `${forged("Report total: 42")}${"x".repeat(5_000)}TOO-LONG` },
+    googleData: true,
+  });
+  const line = prompt.split(LINE_BREAK).find((entry) => entry.includes("Subject read"));
+  assert.ok(line?.includes("| text: Report total: 42"));
+  // The sender's own line breaks never start a line of the prompt.
+  assert.ok(line?.includes(INJECTED));
+  assert.ok(!line?.includes("Preview read"));
+  assert.ok(!prompt.includes("TOO-LONG"));
+  assert.ok((line?.length ?? 0) < 1_400);
+  assert.ok(prompt.includes("| preview: Preview listed"));
+});
+
+test("saved preferences may reshape the briefing and meeting prep, but never add facts", () => {
+  for (const system of [BRIEFING_SYSTEM, PREP_SYSTEM]) {
+    assert.match(system, /preferences the user saved/);
+    assert.match(system, /only the data/);
   }
 });
 

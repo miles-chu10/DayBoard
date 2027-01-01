@@ -159,13 +159,20 @@ the previous conversation; **Import Previous Chat** preserves the conversation r
 version.
 
 Memory preferences stay on your Mac and are included in Assistant requests and reply drafts when
-memory is enabled. A preference suggested from an edited reply is saved only after you choose
-**Remember**. The activity log records tool names and outcomes, not tool contents. Usage shows
+memory is enabled. Starting in DayBoard 1.3.28 they also shape daily briefings and meeting prep, so
+you can ask for what you want covered, such as "Always include the numbers from the daily sales
+report". A preference suggested from an edited reply is saved only after you choose **Remember**.
+The activity log records tool names and outcomes, not tool contents. Usage shows
 DayBoard's recorded requests and tokens; it does not show your provider's subscription limits.
 
 DayBoard also includes an optional local **MCP server** so compatible clients can use its sources
 while the app runs. Enable it in **Settings → MCP Servers**. It is off by default, requires an access
 key, and stays read-only unless you explicitly enable changes.
+
+Starting in DayBoard 1.3.28, the daily briefing reads up to five of your latest 15 emails beyond
+their preview: the ones that need a reply, then unread ones that triage hasn't sorted as ignorable. It sends up to
+1,200 characters of each to your AI provider. For the others it sends the sender, subject and a short
+preview, as before.
 
 Since DayBoard 1.3.20, you can also use your own MCP servers, such as a Google Drive server, in daily
 briefings and meeting prep. In **Settings → MCP Servers**, enable your custom server and turn on

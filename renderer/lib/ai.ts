@@ -11,11 +11,12 @@ export const BLOCKED_MESSAGE: Record<string, string> = {
 
 interface RunOptions {
   system: string;
-  prompt: string;
+  /** A function gathers its data first; the run counts as started, and can be stopped, meanwhile. */
+  prompt: string | (() => Promise<string>);
   /** Provider used to decide which source data belongs in this prompt. */
   expectedProvider?: AIProvider;
   maxOutputTokens: number;
-  /** Adds the user's saved memories to the prompt (reply drafts). */
+  /** Adds the user's saved memories to the prompt (reply drafts, briefings, meeting prep). */
   memory?: boolean;
   /** Lets the run call the user's enabled MCP servers when Settings → MCP allows it. */
   useMcp?: boolean;
@@ -37,7 +38,11 @@ export function useAITask() {
 
   useEffect(
     () => () => {
-      if (streamRef.current) window.dayboard.ipc.cancelStream(streamRef.current);
+      if (!streamRef.current) return;
+      window.dayboard.ipc.cancelStream(streamRef.current);
+      // Also ends a run still gathering its prompt, so it never reaches the provider.
+      streamRef.current = null;
+      setCli({ status: "idle", error: null });
     },
     [],
   );
@@ -59,11 +64,13 @@ export function useAITask() {
     streamRef.current = id;
     setCli({ status: "loading", error: null });
     try {
+      const prompt = typeof options.prompt === "string" ? options.prompt : await options.prompt();
+      if (streamRef.current !== id) return;
       await window.dayboard.ipc.stream<AIStreamChunk, { text: string; usage?: RequestUsage }>(
         "ai:run",
         {
           system: options.system,
-          prompt: options.prompt,
+          prompt,
           expectedProvider: options.expectedProvider,
           ...(options.memory ? { memory: true } : {}),
           ...(options.useMcp ? { useMcp: true } : {}),
