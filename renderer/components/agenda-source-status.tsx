@@ -13,7 +13,7 @@ import type { SourceId, SourceResult } from "@main/shared-types";
 
 import { formatTimeOfDay } from "../lib/dates";
 import { openSettings } from "../lib/ipc";
-import { useAccounts } from "../lib/queries";
+import { useAccountsForHealth } from "../lib/queries";
 import { sourceHealth } from "../lib/source-health";
 import { SOURCE_META } from "../lib/sources";
 import { sourceStatusShort } from "./source-gate";
@@ -31,7 +31,7 @@ export function AgendaSourceStatus({
   refreshMinutes: number;
   children: ReactNode;
 }) {
-  const accounts = useAccounts().data;
+  const accounts = useAccountsForHealth();
   const states = sources.map(({ query }) => sourceHealth(query, accounts));
   const problems = states.filter((state) => state === "problem").length;
   const unconnected = states.filter((state) => state === "not-connected").length;

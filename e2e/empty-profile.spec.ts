@@ -70,6 +70,11 @@ test("a damaged settings file opens the app and says where the old one went", as
     await expect(notice).toHaveCount(0);
     await demo.page.reload();
     await expect(demo.page.getByRole("button", { name: /^Agenda\b/ }).first()).toBeVisible();
+    expect(
+      await demo.page.evaluate(() =>
+        (globalThis as AppGlobal).dayboard.ipc.invoke("settings:recovery"),
+      ),
+    ).toBe(false);
     await expect(notice).toHaveCount(0);
     expect(demo.errors).toEqual([]);
   } finally {

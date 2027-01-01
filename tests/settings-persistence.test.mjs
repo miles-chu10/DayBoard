@@ -297,6 +297,12 @@ test("a missing or healthy settings file reports nothing to recover", async () =
     assert.equal((await store.getSettings()).general.onboarded, false);
     assert.equal(store.settingsRecovery(), null);
     assert.deepEqual(await readdir(userData), []);
+
+    await store.saveSettings(settingsWith(await store.getSettings(), { accent: "pink" }));
+    const relaunched = await loadStore();
+    assert.equal((await relaunched.getSettings()).general.accent, "pink");
+    assert.equal(relaunched.settingsRecovery(), null);
+    assert.deepEqual(await readdir(userData), ["settings.json"]);
   });
 });
 

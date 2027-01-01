@@ -91,6 +91,12 @@ export function useAccounts(enabled = true) {
   });
 }
 
+/** The account status as `sourceHealth` takes it: null when it couldn't be read. */
+export function useAccountsForHealth() {
+  const { data, isError } = useAccounts();
+  return data ?? (isError ? null : undefined);
+}
+
 function sourceQueryFn<T>(
   source: SourceId,
   load: () => Promise<SourceResult<T>>,

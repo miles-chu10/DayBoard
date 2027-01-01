@@ -62,7 +62,7 @@ import { addDays, dayHeading, formatTimeOfDay, parseISODate, toISODate } from ".
 import { invoke, openSettings } from "../lib/ipc";
 import {
   toggleFocus,
-  useAccounts,
+  useAccountsForHealth,
   useAgendaState,
   useCalendarRange,
   useMail,
@@ -183,7 +183,7 @@ export function AgendaView({
   const tasks = useTasks();
   const reminders = useReminders();
   const mail = useMail();
-  const accounts = useAccounts().data;
+  const accounts = useAccountsForHealth();
   const planning = useAgendaState();
   const allTodos = buildTodos(tasks.data, reminders.data);
   const events = identifyCalendarEvents(calendar.data?.state === "ok" ? calendar.data.items : []);
