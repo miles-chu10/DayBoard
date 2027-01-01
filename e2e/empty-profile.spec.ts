@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { readdir } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import type { DayboardBridge } from "../shared/bridge-protocol";
-import { launchEmptyProfile } from "./fixtures";
+import { createTestProfile, launchDemo, launchEmptyProfile } from "./fixtures";
 
 type AppGlobal = typeof globalThis & { dayboard: DayboardBridge };
 
@@ -45,5 +46,33 @@ test("empty normal profile is usable without accounts or merchant configuration"
     expect(empty.errors).toEqual([]);
   } finally {
     await empty.close();
+  }
+});
+
+test("a damaged settings file opens the app and says where the old one went", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  const profile = await createTestProfile();
+  const file = path.join(profile, "demo-settings.json");
+  const damaged = '{"general": {"detailView": "dia';
+  await writeFile(file, damaged);
+  const demo = await launchDemo(profile);
+  try {
+    await expect(demo.page.getByRole("button", { name: /^Agenda\b/ }).first()).toBeVisible();
+    const copy = (await readdir(profile)).find((name) => name.includes(".damaged-"));
+    expect(copy).toBeTruthy();
+    expect(await readFile(path.join(profile, copy!), "utf8")).toBe(damaged);
+    const notice = demo.page.getByRole("status").filter({ hasText: "settings file was damaged" });
+    await expect(notice).toBeVisible();
+    await expect(notice.getByRole("button", { name: "Show Old File" })).toBeVisible();
+    await demo.page.screenshot({ path: testInfo.outputPath("damaged-settings.png") });
+    await notice.getByRole("button", { name: "Dismiss" }).click();
+    await expect(notice).toHaveCount(0);
+    await demo.page.reload();
+    await expect(demo.page.getByRole("button", { name: /^Agenda\b/ }).first()).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
   }
 });

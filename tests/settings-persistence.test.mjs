@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -41,6 +41,8 @@ const boundaries = new Map([
     export const createSerialQueue = files.createSerialQueue;
     export const readFileIfExists = (target) =>
       disk().run("read", target, () => files.readFileIfExists(target));
+    export const readJsonFile = (target, onDamaged) =>
+      disk().run("read", target, () => files.readJsonFile(target, onDamaged));
     export const writeFileAtomic = (target, data) =>
       disk().run("write", target, () => files.writeFileAtomic(target, data));`,
   ],
@@ -238,15 +240,63 @@ test("a failed settings read reaches its caller without skewing later saves", as
     await assert.rejects(failedRead, /synthetic permission denied/);
     assert.equal((await saved).previous.general.accent, "pink");
     assert.equal((await store.getSettings()).general.accent, "teal");
+  });
+});
 
-    // Malformed JSON is reported rather than replaced, and is read again once repaired.
-    const relaunched = await loadStore();
-    await writeFile(file, "{ not json");
-    await assert.rejects(relaunched.getSettings(), /not valid JSON/);
-    await assert.rejects(relaunched.saveSettings(defaults), /not valid JSON/);
-    assert.equal(await readFile(file, "utf8"), "{ not json");
-    await writeFile(file, JSON.stringify(settingsWith(defaults, { accent: "graphite" })));
-    assert.equal((await relaunched.getSettings()).general.accent, "graphite");
+test("a damaged settings file opens with safe defaults and keeps a copy", async () => {
+  const cutOff = JSON.stringify(
+    { general: { accent: "pink" }, privacy: { usageCheckIn: false } },
+    null,
+    2,
+  ).slice(0, 40);
+  for (const contents of [cutOff, "", "\0\0\0\0"]) {
+    await withStore(async ({ userData, store }) => {
+      const file = path.join(userData, "settings.json");
+      await writeFile(file, contents);
+
+      const settings = await store.getSettings();
+      // Someone with a settings file is not a new install: no welcome, no setup steps.
+      assert.equal(settings.general.onboarded, true);
+      assert.equal(settings.general.setupChecklist, false);
+      assert.equal(settings.ai.enabled, false);
+      assert.equal(settings.mcpServer.enabled, false);
+      assert.equal(settings.listSync.enabled, false);
+      // The choice to opt out can't be read any more, so it must not turn itself back on.
+      assert.equal(settings.privacy.usageCheckIn, false);
+
+      const copies = (await readdir(userData)).filter((name) => name.includes(".damaged-"));
+      assert.equal(copies.length, 1);
+      assert.equal(await readFile(path.join(userData, copies[0]), "utf8"), contents);
+      assert.equal(store.settingsRecovery(), path.join(userData, copies[0]));
+
+      // The next launch reads the repaired file: no second copy and no second notice.
+      const relaunched = await loadStore();
+      assert.deepEqual(await relaunched.getSettings(), settings);
+      assert.equal(relaunched.settingsRecovery(), null);
+      assert.equal((await readdir(userData)).length, 2);
+
+      await store.saveSettings(settingsWith(settings, { accent: "teal" }));
+      assert.equal(JSON.parse(await readFile(file, "utf8")).general.accent, "teal");
+      store.dismissSettingsRecovery();
+      assert.equal(store.settingsRecovery(), null);
+    });
+  }
+});
+
+test("a damaged settings file still opens the app when the repaired one can't be written", async () => {
+  await withStore(async ({ userData, disk, store }) => {
+    await writeFile(path.join(userData, "settings.json"), "{ not json");
+    disk.fail("write", "settings.json", new Error("synthetic disk full"));
+    assert.equal((await store.getSettings()).general.onboarded, true);
+    assert.ok(store.settingsRecovery());
+  });
+});
+
+test("a missing or healthy settings file reports nothing to recover", async () => {
+  await withStore(async ({ userData, store }) => {
+    assert.equal((await store.getSettings()).general.onboarded, false);
+    assert.equal(store.settingsRecovery(), null);
+    assert.deepEqual(await readdir(userData), []);
   });
 });
 

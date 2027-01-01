@@ -567,7 +567,7 @@ test("demo ai:run handler returns a fixture without provider, settings, or CLI a
         ["../services/ai/assistant-mcp.js", `export const resolveAssistantMcpServers = () => [];`],
         [
           "../services/settings-store.js",
-          `export const deleteMcpServer = async () => { globalThis.__aiCounters.settings += 1; }; export const getMcpServers = async () => { globalThis.__aiCounters.settings += 1; }; export const getSettings = async () => { globalThis.__aiCounters.settings += 1; }; export const normalizeMcpServer = () => ({}); export const saveMcpServer = async () => { globalThis.__aiCounters.settings += 1; }; export const saveSettings = async () => { globalThis.__aiCounters.settings += 1; }; export const settingsAffectData = () => false;`,
+          `export const deleteMcpServer = async () => { globalThis.__aiCounters.settings += 1; }; export const getMcpServers = async () => { globalThis.__aiCounters.settings += 1; }; export const getSettings = async () => { globalThis.__aiCounters.settings += 1; }; export const normalizeMcpServer = () => ({}); export const saveMcpServer = async () => { globalThis.__aiCounters.settings += 1; }; export const saveSettings = async () => { globalThis.__aiCounters.settings += 1; }; export const settingsAffectData = () => false; export const settingsRecovery = () => null; export const dismissSettingsRecovery = () => {};`,
         ],
       ]);
       api.onResolve({ filter: /.*/ }, (args) =>

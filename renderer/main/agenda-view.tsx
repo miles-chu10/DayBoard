@@ -1,5 +1,5 @@
 import { DetailsLayout } from "../components/details-layout";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
@@ -55,12 +55,14 @@ import {
   type AgendaSpan,
 } from "../lib/agenda-search";
 import { mayShareGoogleData } from "../lib/google-data";
+import { sourceHealth } from "../lib/source-health";
 import { buildBriefingPrompt } from "../lib/ai-prompts";
 import { briefingMailIds, loadBriefingMail } from "../lib/briefing-mail";
 import { addDays, dayHeading, formatTimeOfDay, parseISODate, toISODate } from "../lib/dates";
 import { invoke, openSettings } from "../lib/ipc";
 import {
   toggleFocus,
+  useAccounts,
   useAgendaState,
   useCalendarRange,
   useMail,
@@ -181,6 +183,7 @@ export function AgendaView({
   const tasks = useTasks();
   const reminders = useReminders();
   const mail = useMail();
+  const accounts = useAccounts().data;
   const planning = useAgendaState();
   const allTodos = buildTodos(tasks.data, reminders.data);
   const events = identifyCalendarEvents(calendar.data?.state === "ok" ? calendar.data.items : []);
@@ -396,6 +399,7 @@ export function AgendaView({
     { source: "calendar" as const, query: calendar },
     { source: "mail" as const, query: mail },
   ].filter(({ source }) => on[source]);
+  const mailHealth = sourceHealth(mail, accounts);
   const unreviewed = messages.filter((message) => !triage.map[message.id]);
   const needsReply = messages.filter(
     (message) => triage.map[message.id]?.category === "needs-reply",
@@ -418,6 +422,7 @@ export function AgendaView({
         details={sidePanel}
         selectedKey={selectedMailId ? `mail:${selectedMailId}` : search.item}
         storageKey="agenda"
+        reading={Boolean(selectedMail)}
         label="Details"
       >
         <ScrollArea
@@ -535,7 +540,10 @@ export function AgendaView({
                 />
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <AgendaSourceStatus
+              sources={sourceQueries}
+              refreshMinutes={settings?.general.refreshMinutes ?? 0}
+            >
               {(["tasks", "reminders", "calendar", "mail"] as const)
                 .filter((source) => on[source])
                 .map((source) => (
@@ -569,11 +577,7 @@ export function AgendaView({
                   Suggest focus
                 </Button>
               ) : null}
-            </div>
-            <AgendaSourceStatus
-              sources={sourceQueries}
-              refreshMinutes={settings?.general.refreshMinutes ?? 0}
-            />
+            </AgendaSourceStatus>
             {!sourceQueries.length ? (
               <Callout
                 actions={
@@ -592,7 +596,7 @@ export function AgendaView({
             ) : null}
             {todayOverview ? (
               <>
-                <MeetingCard surface="agenda" />
+                <MeetingCard surface="agenda" show="next" />
                 {featureOn(settings, "briefing") ? (
                   <BriefingCard
                     summary={
@@ -620,9 +624,6 @@ export function AgendaView({
                       })
                     }
                   />
-                ) : null}
-                {featureOn(settings, "assistant") ? (
-                  <AskAssistantCard provider={settings?.ai.provider ?? "claude"} />
                 ) : null}
               </>
             ) : null}
@@ -677,49 +678,54 @@ export function AgendaView({
                     ...day.anytime.map(todoEntry),
                   ];
                   return (
-                    <SectionCard key={day.date} title={dayHeading(day.date)}>
-                      {showOverdue && day.date === overdueDay ? overdueSummary : null}
-                      {entries.length ? (
-                        <AgendaList entries={entries} displayDate={day.date} {...listProps} />
+                    <Fragment key={day.date}>
+                      <SectionCard title={dayHeading(day.date)}>
+                        {showOverdue && day.date === overdueDay ? overdueSummary : null}
+                        {entries.length ? (
+                          <AgendaList entries={entries} displayDate={day.date} {...listProps} />
+                        ) : null}
+                        {mailByDay.get(day.date)?.length ? (
+                          <MailDigest messages={mailByDay.get(day.date)!}>
+                            <ListCard>
+                              {mailByDay.get(day.date)!.map((message) => (
+                                <div key={message.id}>
+                                  <MailRow
+                                    message={message}
+                                    triage={
+                                      featureOn(settings, "triage")
+                                        ? triage.map[message.id]
+                                        : undefined
+                                    }
+                                    onReply={setReplyTo}
+                                    onOpen={toggleMail}
+                                    selected={selectedMailId === message.id}
+                                    compact
+                                  />
+                                  {detailView === "inline" && selectedMailId === message.id
+                                    ? renderMailDetail("panel")
+                                    : null}
+                                </div>
+                              ))}
+                            </ListCard>
+                          </MailDigest>
+                        ) : null}
+                        {empty && !mailByDay.get(day.date)?.length && allReady ? (
+                          <InlineHint>
+                            {healthy
+                              ? "Nothing scheduled or due in the selected sources."
+                              : "No items in the available sources."}
+                          </InlineHint>
+                        ) : null}
+                        {earlier.length ? (
+                          <Disclosure title="Earlier" count={earlier.length}>
+                            <AgendaList entries={earlier} displayDate={day.date} {...listProps} />
+                          </Disclosure>
+                        ) : null}
+                      </SectionCard>
+                      {todayOverview && day.date === today ? (
+                        <MeetingCard surface="agenda" show="ended" />
                       ) : null}
-                      {mailByDay.get(day.date)?.length ? (
-                        <MailDigest messages={mailByDay.get(day.date)!}>
-                          <ListCard>
-                            {mailByDay.get(day.date)!.map((message) => (
-                              <div key={message.id}>
-                                <MailRow
-                                  message={message}
-                                  triage={
-                                    featureOn(settings, "triage")
-                                      ? triage.map[message.id]
-                                      : undefined
-                                  }
-                                  onReply={setReplyTo}
-                                  onOpen={toggleMail}
-                                  selected={selectedMailId === message.id}
-                                  compact
-                                />
-                                {detailView === "inline" && selectedMailId === message.id
-                                  ? renderMailDetail("panel")
-                                  : null}
-                              </div>
-                            ))}
-                          </ListCard>
-                        </MailDigest>
-                      ) : null}
-                      {empty && !mailByDay.get(day.date)?.length && allReady ? (
-                        <InlineHint>
-                          {healthy
-                            ? "Nothing scheduled or due in the selected sources."
-                            : "No items in the available sources."}
-                        </InlineHint>
-                      ) : null}
-                      {earlier.length ? (
-                        <Disclosure title="Earlier" count={earlier.length}>
-                          <AgendaList entries={earlier} displayDate={day.date} {...listProps} />
-                        </Disclosure>
-                      ) : null}
-                    </SectionCard>
+                    </Fragment>
                   );
                 })}
                 {!search.eventsOnly ? (
@@ -731,7 +737,10 @@ export function AgendaView({
                 ) : null}
               </>
             )}
-            {!search.q && visible.mail && !calendarRoute ? (
+            {todayOverview && featureOn(settings, "assistant") ? (
+              <AskAssistantCard provider={settings?.ai.provider ?? "claude"} />
+            ) : null}
+            {!search.q && visible.mail && !calendarRoute && mailHealth !== "not-connected" ? (
               <SectionCard
                 title="Needs attention"
                 accessory={

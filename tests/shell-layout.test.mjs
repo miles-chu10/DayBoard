@@ -8,7 +8,7 @@ const bundle = await build({
   platform: "node",
   write: false,
 });
-const { fitColumns, inspectorWidth, separatorKey } = await import(
+const { defaultInspectorWidth, fitColumns, inspectorWidth, separatorKey } = await import(
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`
 );
 
@@ -18,7 +18,21 @@ test("details fit the 440px content minimum without overwriting remembered width
   assert.equal(inspectorWidth(721, 280), 280);
   assert.equal(inspectorWidth(859, 380), 380);
   assert.equal(inspectorWidth(800, 280), 280);
-  assert.equal(inspectorWidth(859, 10000), 380);
+  assert.equal(inspectorWidth(859, 10000), 418);
+});
+test("the details pane can use a wide window, and the content still keeps 440px", () => {
+  // 1,680px window with the 220px sidebar.
+  assert.equal(inspectorWidth(1459, 700), 700);
+  assert.equal(inspectorWidth(1459, 10000), 960);
+  assert.equal(inspectorWidth(1100, 10000), 659);
+});
+test("an email opens at a readable width until the pane is resized", () => {
+  assert.equal(defaultInspectorWidth(1459, true), 657);
+  assert.equal(defaultInspectorWidth(1059, true), 477);
+  assert.equal(defaultInspectorWidth(2400, true), 680);
+  assert.equal(defaultInspectorWidth(600, true), 280);
+  // Tasks, reminders and events are short, so they keep the narrow pane.
+  assert.equal(defaultInspectorWidth(1459, false), 280);
 });
 test("splitter keys resize in 8/32px steps and clamp to pane bounds", () => {
   assert.equal(separatorKey("ArrowRight", false, 240, 180, 400), 248);
