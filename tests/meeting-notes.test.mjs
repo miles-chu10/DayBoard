@@ -192,3 +192,9 @@ test("fills search_meetings links from url_template and reads paging", () => {
   assert.equal(granola.granolaHasMore(SEARCH.replace('has_more="false"', 'has_more="true"')), true);
   assert.equal(granola.granolaHasMore(LIST), false);
 });
+
+test("a character code outside Unicode doesn't stop a Granola import", () => {
+  assert.equal(granola.decodeEntities("a&#233;b&#x1F600;"), "aéb😀");
+  for (const bad of ["&#1114112;", "&#x110000;"])
+    assert.equal(granola.decodeEntities(`a${bad}b`), "a\uFFFDb", bad);
+});

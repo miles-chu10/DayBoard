@@ -256,7 +256,9 @@ test("the views count active, new, Pro and version installs", () => {
       { app_version: "1.3.0-beta.19", installs_7_days: 1 },
     ],
   );
-  assert.throws(() => insert.run(randomUUID(), today, "2026-13-01", "1.3.0", "trial"), /CHECK/);
+  // A past day that doesn't exist, and a first day after the check-in.
+  assert.throws(() => insert.run(randomUUID(), today, "2026-02-30", "1.3.0", "trial"), /CHECK/);
+  assert.throws(() => insert.run(randomUUID(), daysAgo(1), today, "1.3.0", "trial"), /CHECK/);
   assert.throws(() => insert.run(randomUUID(), today, today, "1.3.0", "demo"), /CHECK/);
 });
 

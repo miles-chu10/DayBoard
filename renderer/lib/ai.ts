@@ -11,11 +11,12 @@ export const BLOCKED_MESSAGE: Record<string, string> = {
 
 interface RunOptions {
   system: string;
-  prompt: string;
+  /** A function gathers its data first; stopping the run meanwhile aborts its signal. */
+  prompt: string | ((signal: AbortSignal) => Promise<string>);
   /** Provider used to decide which source data belongs in this prompt. */
   expectedProvider?: AIProvider;
   maxOutputTokens: number;
-  /** Adds the user's saved memories to the prompt (reply drafts). */
+  /** Adds the user's saved memories to the prompt (reply drafts, briefings, meeting prep). */
   memory?: boolean;
   /** Lets the run call the user's enabled MCP servers when Settings → MCP allows it. */
   useMcp?: boolean;
@@ -34,16 +35,23 @@ export function useAITask() {
   const [model, setModel] = useState<AssistantModelInfo | null>(null);
   const [cli, setCli] = useState<CliState>({ status: "idle", error: null });
   const streamRef = useRef<string | null>(null);
+  const gatheringRef = useRef<AbortController | null>(null);
 
   useEffect(
     () => () => {
-      if (streamRef.current) window.dayboard.ipc.cancelStream(streamRef.current);
+      if (!streamRef.current) return;
+      window.dayboard.ipc.cancelStream(streamRef.current);
+      // Also ends a run still gathering its prompt, so it never reaches the provider.
+      gatheringRef.current?.abort();
+      streamRef.current = null;
+      setCli({ status: "idle", error: null });
     },
     [],
   );
 
   function stop() {
     if (streamRef.current) {
+      gatheringRef.current?.abort();
       window.dayboard.ipc.cancelStream(streamRef.current);
       streamRef.current = null;
       setCli({ status: "idle", error: null });
@@ -57,13 +65,20 @@ export function useAITask() {
     setModel(null);
     const id = crypto.randomUUID();
     streamRef.current = id;
+    const gathering = new AbortController();
+    gatheringRef.current = gathering;
     setCli({ status: "loading", error: null });
     try {
+      const prompt =
+        typeof options.prompt === "string"
+          ? options.prompt
+          : await options.prompt(gathering.signal);
+      if (streamRef.current !== id) return;
       await window.dayboard.ipc.stream<AIStreamChunk, { text: string; usage?: RequestUsage }>(
         "ai:run",
         {
           system: options.system,
-          prompt: options.prompt,
+          prompt,
           expectedProvider: options.expectedProvider,
           ...(options.memory ? { memory: true } : {}),
           ...(options.useMcp ? { useMcp: true } : {}),

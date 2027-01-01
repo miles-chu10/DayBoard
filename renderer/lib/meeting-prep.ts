@@ -112,6 +112,7 @@ export function useMeetingPrep(event: CalendarEventItem) {
       expectedProvider: settings?.ai.provider,
       prompt: buildMeetingPrepPrompt({ event, attendees, relatedMail, relatedTodos, googleData }),
       maxOutputTokens: 800,
+      memory: true,
       useMcp: true,
     });
   }

@@ -1,5 +1,6 @@
 import { DetailsLayout } from "../components/details-layout";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   Button,
@@ -55,8 +56,9 @@ import {
 } from "../lib/agenda-search";
 import { mayShareGoogleData } from "../lib/google-data";
 import { buildBriefingPrompt } from "../lib/ai-prompts";
+import { briefingMailIds, loadBriefingMail } from "../lib/briefing-mail";
 import { addDays, dayHeading, formatTimeOfDay, parseISODate, toISODate } from "../lib/dates";
-import { openSettings } from "../lib/ipc";
+import { invoke, openSettings } from "../lib/ipc";
 import {
   toggleFocus,
   useAgendaState,
@@ -184,6 +186,16 @@ export function AgendaView({
   const events = identifyCalendarEvents(calendar.data?.state === "ok" ? calendar.data.items : []);
   const messages = mail.data?.state === "ok" ? mail.data.items : [];
   const triage = useTriage(messages);
+  const queryClient = useQueryClient();
+  // Shares its cache with the open email (mail-detail.tsx), so neither loads the same one twice.
+  const readMail = async (id: string) =>
+    (
+      await queryClient.fetchQuery({
+        queryKey: ["mail-body", id],
+        queryFn: () => invoke<{ text: string }>("mail:getBody", { id }),
+        staleTime: Infinity,
+      })
+    ).text;
   const [replyTo, setReplyTo] = useState<MailItem | null>(null);
   const [selectedMailId, setSelectedMailId] = useState<string | undefined>();
   const [prioritize, setPrioritize] = useState(false);
@@ -591,7 +603,7 @@ export function AgendaView({
                     ready={allReady && !mail.isPending}
                     autoGenerate={featureOn(settings, "autoBriefing") && startDate === today}
                     expectedProvider={settings?.ai.provider}
-                    buildPrompt={() =>
+                    buildPrompt={async (signal) =>
                       buildBriefingPrompt({
                         todos,
                         todosAvailable:
@@ -599,6 +611,11 @@ export function AgendaView({
                         calendar: calendar.data,
                         mail: mail.data,
                         triage: triage.map,
+                        mailText: await loadBriefingMail(
+                          briefingMailIds(messages, triage.map),
+                          readMail,
+                          signal,
+                        ),
                         googleData: mayShareGoogleData(settings?.ai.provider),
                       })
                     }

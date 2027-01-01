@@ -14,7 +14,7 @@ const SOURCE_LABEL: Record<MemorySource, string> = {
   learned: "Learned from your edits",
 };
 
-/** Settings → AI → Memory: what DayBoard tells the Assistant and reply drafts about the user. */
+/** Settings → AI → Memory: what DayBoard tells its AI features about the user. */
 export function MemorySettings() {
   const { settings, edit } = useSettingsEditor();
   const memories = useMemories();
@@ -31,7 +31,7 @@ export function MemorySettings() {
   return (
     <FieldSet
       title="Memory"
-      description="Preferences the Assistant and reply drafts follow. Add your own; DayBoard also suggests some from how you edit its reply drafts, and saves one only when you pick Remember."
+      description="Preferences the Assistant, reply drafts, daily briefing and meeting prep follow. Add your own; DayBoard also suggests some from how you edit its reply drafts, and saves one only when you pick Remember."
     >
       <Field
         label="Use memory"

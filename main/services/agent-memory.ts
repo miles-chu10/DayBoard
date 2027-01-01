@@ -1,5 +1,6 @@
 // Agent memory: short preferences the user saved, an outside agent added, or DayBoard learned
-// from how the user edited a reply draft. They go into Assistant and reply-draft prompts.
+// from how the user edited a reply draft. They go into Assistant, reply-draft, daily briefing and
+// meeting prep prompts.
 
 import type { AgentMemory, MemorySource } from "../shared-types.js";
 
