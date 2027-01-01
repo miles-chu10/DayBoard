@@ -59,6 +59,24 @@ test("a held email sends when its undo window ends", async () => {
   assert.deepEqual(results, [[ticket.id, { ok: true }]]);
 });
 
+test("an email counts as unsent while it is held and until its send finishes", async () => {
+  const clock = fakeTimers();
+  let finish;
+  const outbox = createOutbox({
+    send: () => new Promise((resolve) => (finish = resolve)),
+    onResult: () => {},
+    timers: clock.timers,
+  });
+  outbox.queue("hello", 5000);
+  assert.equal(outbox.unsent(), 1);
+  const drained = outbox.drain();
+  assert.equal(outbox.held(), 0);
+  assert.equal(outbox.unsent(), 1);
+  finish();
+  await drained;
+  assert.equal(outbox.unsent(), 0);
+});
+
 test("Undo stops a held email, and only once", async () => {
   const clock = fakeTimers();
   const sent = [];

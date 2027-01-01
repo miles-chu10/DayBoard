@@ -85,5 +85,6 @@ export function createOutbox<T>(options: {
       if (failures.length) throw new MailNotSentError(failures);
     },
     held: () => held.size,
+    unsent: () => held.size + inFlight.size,
   };
 }

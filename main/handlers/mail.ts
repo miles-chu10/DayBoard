@@ -169,6 +169,11 @@ export function heldMailCount(): number {
   return outbox.held();
 }
 
+/** True while an email is held for Undo or being sent. */
+export function hasUnsentMail(): boolean {
+  return outbox.unsent() > 0;
+}
+
 export async function drainMailOutbox(): Promise<void> {
   await outbox.drain();
   await mailSchedule.drain();

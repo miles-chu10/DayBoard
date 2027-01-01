@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import test from "node:test";
 import { loadTs } from "./helpers/load-ts.mjs";
 
-const { createInstallPreparation, NotesNotSavedError } = await loadTs(
+const { createInstallPreparation, MailStillSendingError, NotesNotSavedError } = await loadTs(
   "main/services/install-preparation.ts",
 );
 
@@ -17,6 +17,7 @@ function fixture({ answers = [], ...overrides } = {}) {
     drainOperations: record("operations"),
     closeGate: () => calls.push("close gate"),
     drainWrites: record("writes"),
+    mailUnsent: () => false,
     confirmUnfinished: async (error) => {
       asked.push(error);
       return answers.shift() ?? false;
@@ -70,6 +71,18 @@ test("an unsent email is still asked about after other unfinished work was accep
   assert.equal(calls.at(-1), "resume");
 });
 
+test("an email still being sent gets its own question after other work was accepted", async () => {
+  const { prepare, asked } = fixture({
+    drainOperations: fail("busy"),
+    drainWrites: hang,
+    mailUnsent: () => true,
+    answers: [true],
+  });
+  await assert.rejects(prepare(), MailStillSendingError);
+  assert.equal(asked.length, 2);
+  assert.ok(asked[1] instanceof MailStillSendingError);
+});
+
 test("keeping DayBoard open stops before pending emails and changes go out", async () => {
   const { prepare, calls } = fixture({ drainOperations: fail("busy") });
   await assert.rejects(prepare(), /busy/);
@@ -81,6 +94,12 @@ test("a note that could not be saved is named in its own question", async () => 
   await assert.rejects(prepare(), NotesNotSavedError);
   assert.ok(asked[0] instanceof NotesNotSavedError);
   assert.deepEqual(calls, ["resume"]);
+});
+
+test("a note save that hangs is named in its own question", async () => {
+  const { prepare, asked } = fixture({ flushNotes: hang });
+  await assert.rejects(prepare(), NotesNotSavedError);
+  assert.equal(asked.length, 1);
 });
 
 test("changes that never finish saving ask instead of hanging", async () => {

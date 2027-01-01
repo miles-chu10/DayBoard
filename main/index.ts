@@ -16,11 +16,15 @@ import { startMcpHttpServer } from "./services/mcp-http-server.js";
 import { mcpProjectIdForProfile } from "./services/mcp-port.js";
 import { drainAgendaStore } from "./services/agenda-store.js";
 import { drainProductivityWrites } from "./handlers/productivity.js";
-import { drainMailOutbox, heldMailCount } from "./handlers/mail.js";
+import { drainMailOutbox, hasUnsentMail, heldMailCount } from "./handlers/mail.js";
 import { flushRendererNoteDrafts } from "./handlers/note-drafts.js";
 import { MailNotSentError } from "./services/mail-outbox.js";
 import { createSaveQuitGuard } from "./services/quit-guard.js";
-import { createInstallPreparation, NotesNotSavedError } from "./services/install-preparation.js";
+import {
+  createInstallPreparation,
+  MailStillSendingError,
+  NotesNotSavedError,
+} from "./services/install-preparation.js";
 import { drainPendingWrites } from "./services/pending-writes.js";
 import { drainSettingsStores } from "./services/settings-store.js";
 import { clearAttachmentPicks } from "./services/ai/attachments.js";
@@ -79,6 +83,18 @@ async function confirmUnfinished(error: unknown, action: "quit" | "install"): Pr
       title: "A note isn't saved",
       message: "Your latest changes to a note haven't been saved. Install the update anyway?",
       detail: "Keep DayBoard open to save the note. Installing now may lose those changes.",
+      buttons: ["Keep Open", "Install Anyway"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    return result.response === 1;
+  }
+  if (error instanceof MailStillSendingError) {
+    const result = await dialog.showMessageBox({
+      type: "warning",
+      title: "An email is still sending",
+      message: "An email hasn't finished sending. Install the update anyway?",
+      detail: "Keep DayBoard open to let it finish. Installing now may stop it and lose its text.",
       buttons: ["Keep Open", "Install Anyway"],
       defaultId: 0,
       cancelId: 0,
@@ -207,6 +223,7 @@ if (acquireSingleInstanceLock()) {
           },
           closeGate: pauseAppOperations,
           drainWrites: drainAppWrites,
+          mailUnsent: hasUnsentMail,
           confirmUnfinished: (error) => confirmUnfinished(error, "install"),
           resume: resumeAppOperations,
         }),

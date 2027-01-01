@@ -467,10 +467,24 @@ test("a download macOS rejects while staging fails instead of offering an instal
   assert.match(state.error, /code signature invalid/);
 });
 
-test("a download macOS never confirms is still offered", async () => {
-  const item = fixture({ nativeUpdater: async () => new EventEmitter(), stagingTimeoutMs: 10 });
+test("a download macOS never confirms is not offered, since installing it would hang", async () => {
+  const item = fixture({ nativeUpdater: async () => new EventEmitter(), downloadTimeoutMs: 20 });
   await item.service.check();
-  assert.equal((await item.service.download()).phase, "downloaded");
+  assert.equal((await item.service.download()).phase, "error");
+  assert.equal((await item.service.install()).phase, "error");
+  assert.equal(item.updater.calls.install, 0);
+});
+
+test("an update macOS rejects after the download timed out is not offered", async () => {
+  const native = new EventEmitter();
+  const item = fixture({ nativeUpdater: async () => native, downloadTimeoutMs: 20 });
+  native.on("error", (error) => item.updater.emit("error", error));
+  await item.service.check();
+  assert.equal((await item.service.download()).phase, "error");
+  native.emit("error", new Error("code signature invalid"));
+  await sleep(5);
+  assert.equal(item.service.status().phase, "error");
+  assert.match(item.service.status().error, /code signature invalid/);
 });
 
 test("synchronous native install rejection resumes app use without a second quit", async () => {

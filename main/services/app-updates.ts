@@ -42,7 +42,6 @@ export interface AppUpdatesOptions {
   shouldDownloadAutomatically?: (version: string) => boolean | Promise<boolean>;
   checkTimeoutMs?: number;
   downloadTimeoutMs?: number;
-  stagingTimeoutMs?: number;
   automaticDelayMs?: number;
   automaticIntervalMs?: number;
 }
@@ -70,16 +69,10 @@ function watchStaging(native: NativeUpdater | null) {
   });
   native?.once("update-downloaded", settle);
   native?.once("error", settle);
-  let timer: ReturnType<typeof setTimeout> | undefined;
   return {
-    /** Also resolves after `timeoutMs`: a missed event must not block the update. */
-    finished: (timeoutMs: number): Promise<void> => {
-      if (!native) return Promise.resolve();
-      timer = setTimeout(settle, timeoutMs);
-      return settled;
-    },
+    /** The download's own timeout covers this too; an unconfirmed update can't be installed. */
+    finished: native ? settled : Promise.resolve(),
     stop: () => {
-      if (timer) clearTimeout(timer);
       native?.removeListener("update-downloaded", settle);
       native?.removeListener("error", settle);
     },
@@ -208,6 +201,7 @@ export function createAppUpdates(options: AppUpdatesOptions) {
               return;
             }
             if (!inFlight && state.phase !== "checking" && state.phase !== "downloading") return;
+            downloadedEvent = false;
             publish({
               phase: "error",
               message: "Update failed. Try again later.",
@@ -310,7 +304,7 @@ export function createAppUpdates(options: AppUpdatesOptions) {
       const staging = watchStaging((await options.nativeUpdater?.()) ?? null);
       try {
         await updater.downloadUpdate();
-        await staging.finished(options.stagingTimeoutMs ?? 60_000);
+        await staging.finished;
       } finally {
         staging.stop();
       }

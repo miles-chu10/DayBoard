@@ -6,6 +6,8 @@ interface InstallPreparationOptions {
   closeGate: () => void;
   /** Sends held emails and finishes saving changes. */
   drainWrites: () => Promise<void>;
+  /** True while an email is waiting to go out or being sent. */
+  mailUnsent: () => boolean;
   /** Asked when work did not finish; true installs anyway. */
   confirmUnfinished: (error: unknown) => Promise<boolean>;
   /** Lets the app take new work again after the install is called off. */
@@ -18,6 +20,14 @@ export class NotesNotSavedError extends Error {
   constructor(cause: unknown) {
     super("A note could not be saved.", { cause });
     this.name = "NotesNotSavedError";
+  }
+}
+
+/** An email hasn't finished sending, so installing now could stop it. */
+export class MailStillSendingError extends Error {
+  constructor() {
+    super("An email is still being sent.");
+    this.name = "MailStillSendingError";
   }
 }
 
@@ -49,6 +59,7 @@ export function createInstallPreparation({
   drainOperations,
   closeGate,
   drainWrites,
+  mailUnsent,
   confirmUnfinished,
   resume,
   timeoutMs = 15_000,
@@ -56,12 +67,16 @@ export function createInstallPreparation({
   /** `signal` aborts when the update itself fails, so nothing more is asked or sent. */
   return async (signal?: AbortSignal): Promise<void> => {
     /** Runs one step; resolves true when it didn't finish and the person installs anyway. */
-    async function finish(task: () => Promise<void>, accepted = false): Promise<boolean> {
+    async function finish(
+      task: () => Promise<void>,
+      { accepted = false, describe = (error: unknown) => error } = {},
+    ): Promise<boolean> {
       let unfinished = false;
       try {
         await withTimeout(task(), timeoutMs);
-      } catch (error) {
+      } catch (cause) {
         signal?.throwIfAborted();
+        const error = describe(cause);
         // The same stuck work was already accepted in an earlier step.
         if (!(accepted && error instanceof StillSavingError) && !(await confirmUnfinished(error)))
           throw error;
@@ -72,15 +87,15 @@ export function createInstallPreparation({
     }
 
     try {
-      await finish(() =>
-        flushNotes().catch((error: unknown) => {
-          throw new NotesNotSavedError(error);
-        }),
-      );
+      await finish(flushNotes, { describe: (error) => new NotesNotSavedError(error) });
       const accepted = await finish(drainOperations);
       closeGate();
       // Only once the install is going ahead: this sends emails still inside their Undo time.
-      await finish(drainWrites, accepted);
+      await finish(drainWrites, {
+        accepted,
+        describe: (error) =>
+          error instanceof StillSavingError && mailUnsent() ? new MailStillSendingError() : error,
+      });
     } catch (error) {
       resume();
       throw error;
