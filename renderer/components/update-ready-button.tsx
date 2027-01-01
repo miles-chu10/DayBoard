@@ -30,7 +30,7 @@ export function UpdateReadyButton() {
           {busy ? "Updating…" : "Restart to update"}
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="bottom">{state.message}</TooltipContent>
+      <TooltipContent side="bottom">{state.error ?? state.message}</TooltipContent>
     </Tooltip>
   );
 }

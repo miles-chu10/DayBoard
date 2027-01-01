@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { build } from "esbuild";
+import { loadTs } from "./helpers/load-ts.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
 const bundle = await build({
@@ -26,6 +27,7 @@ const gateBundle = await build({
   write: false,
   logLevel: "silent",
 });
+const { createUpdatePrompt } = await loadTs("main/services/update-prompt.ts");
 let gateSequence = 0;
 async function loadGate() {
   const source = `${gateBundle.outputFiles[0].text}\n// instance ${gateSequence++}`;
@@ -329,6 +331,40 @@ test("install runs save drain first and does not quit on drain failure", async (
   assert.equal(success.updater.calls.install, 1);
   assert.equal((await success.service.install()).phase, "installing");
   assert.equal(success.updater.calls.install, 1);
+});
+
+test("one Install and Relaunch click takes an offered update all the way to the installer", async () => {
+  let prompt;
+  const item = fixture({ onChange: (state) => prompt?.onStateChange(state) });
+  let open = false;
+  prompt = createUpdatePrompt({
+    updates: item.service,
+    preferences: { read: async () => ({ automaticDownload: false, skippedVersion: null }) },
+    window: {
+      show: () => (open = true),
+      close: () => (open = false),
+      isOpen: () => open,
+    },
+  });
+  await prompt.checkNow();
+  await until(() => prompt.windowState()?.mode === "prompt");
+  await prompt.installNow();
+  assert.equal(item.service.status().phase, "installing");
+  assert.equal(item.updater.calls.install, 1);
+});
+
+test("an install that could not start is reported", async () => {
+  const failures = [];
+  const item = fixture({
+    prepareForInstall: async () => {
+      throw new Error("still working");
+    },
+    onInstallFailed: (error) => failures.push(error.message),
+  });
+  await item.service.check();
+  await item.service.download();
+  await item.service.install();
+  assert.deepEqual(failures, ["still working"]);
 });
 
 test("preparing blocks update actions and failed save drain unfreezes app operations", async () => {

@@ -200,6 +200,10 @@ export const ipcMain = {
   ): void {
     registry.registerHandler(channel, handler);
   },
+  /** Stops the streams running on `channel`, as their own Stop button would. */
+  abortStreams(channel: string): void {
+    registry.abortChannel(channel);
+  },
   broadcast(channel: string, params: unknown): void {
     for (const window of BrowserWindow.getAllWindows()) {
       const trusted = trustedWindows.get(window.webContents.id);

@@ -9,7 +9,7 @@ Status: implemented (`index.ts` + modules below). Callers switch their import sp
 `@glaze/core/backend` / `@glaze/core/oauth` to a relative path into this directory; named exports
 match 1:1. No caller imports `@glaze/*` any more.
 
-- `ipc.ts` — `ipcMain.handle/handleStream/broadcast`, the bridge's stream start/cancel protocol
+- `ipc.ts` — `ipcMain.handle/handleStream/abortStreams/broadcast`, the bridge's stream start/cancel protocol
   (via `stream-registry.ts`), and the `nativeTheme`/`systemPreferences` bridge handlers.
 - `stream-registry.ts` — pure stream bookkeeping, unit-tested directly.
 - `safe-storage.ts` — async wrapper over Electron's `safeStorage`.

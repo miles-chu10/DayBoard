@@ -25,6 +25,7 @@ export interface AppUpdatesOptions {
   loadUpdater: () => Promise<UpdateClient>;
   prepareForInstall: () => Promise<void>;
   resumeAfterInstallFailure: () => void;
+  onInstallFailed?: (error: unknown) => void;
   onChange?: (state: AppUpdateState) => void;
   /**
    * Decides whether a background check downloads the update it found. Returning false leaves the
@@ -95,6 +96,7 @@ export function createAppUpdates(options: AppUpdatesOptions) {
 
   function failInstall(error: unknown): void {
     if (state.phase !== "preparing" && state.phase !== "installing") return;
+    options.onInstallFailed?.(error);
     try {
       options.resumeAfterInstallFailure();
       publish({

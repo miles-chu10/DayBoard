@@ -1,9 +1,10 @@
 import * as path from "node:path";
 
-import { app, ipcMain } from "../platform/index.js";
+import { app, ipcMain, logger } from "../platform/index.js";
 import { isAppStoreBuild } from "../../shared/app-store-build.js";
 import { isDemoMode } from "../services/demo-data.js";
 import { createAppUpdates, type UpdateClient } from "../services/app-updates.js";
+import { MailNotSentError } from "../services/mail-outbox.js";
 import { createReleaseNotesReader } from "../services/release-notes.js";
 import { updatePreferences } from "../services/update-preferences.js";
 import { createUpdatePrompt } from "../services/update-prompt.js";
@@ -38,6 +39,13 @@ export function registerUpdateHandlers(options: UpdateHandlerOptions) {
     },
     prepareForInstall: options.prepareForInstall,
     resumeAfterInstallFailure: options.resumeAfterInstallFailure,
+    onInstallFailed: (error) =>
+      // A failed email's error quotes its subject, which stays out of the log.
+      logger.warn(
+        "updates",
+        "Update installation did not start",
+        error instanceof MailNotSentError ? error.name : error,
+      ),
     shouldDownloadAutomatically: (version) => ref.prompt!.shouldDownloadAutomatically(version),
     onChange: (state) => {
       ipcMain.broadcast("updates:changed", state);

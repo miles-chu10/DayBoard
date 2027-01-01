@@ -22,6 +22,7 @@ const CANCEL_MEMORY_MS = 5_000;
 
 interface RunningStream {
   senderId: number;
+  channel: string;
   controller: AbortController;
 }
 
@@ -70,7 +71,7 @@ export class StreamRegistry {
       controller.abort();
     }
 
-    this.running.set(key, { senderId, controller });
+    this.running.set(key, { senderId, channel: request.channel, controller });
     try {
       return await handler(request.args, emitChunk, {
         signal: controller.signal,
@@ -94,6 +95,12 @@ export class StreamRegistry {
       key,
       setTimeout(() => this.recentlyCancelled.delete(key), CANCEL_MEMORY_MS),
     );
+  }
+
+  /** Aborts every running stream on `channel`, whichever window started it. */
+  abortChannel(channel: string): void {
+    for (const entry of this.running.values())
+      if (entry.channel === channel) entry.controller.abort();
   }
 
   /** Aborts every stream owned by a sender whose webContents was destroyed. */
