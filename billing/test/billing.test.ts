@@ -1257,6 +1257,10 @@ test("only a buyer's own receipt can answer, and only with a valid answer", asyn
   const long = { ...good, detail: "漢".repeat(200) };
   assert.equal((await f.call(path, "POST", cookie, long, from(30))).status, 204);
   assert.equal(count(), 1);
+  // A refunded or disputed order can't answer any more.
+  f.db.sql.exec("UPDATE orders SET state='revoked'");
+  assert.equal((await f.call(path, "POST", cookie, good, from(31))).status, 409);
+  assert.equal(count(), 1);
 });
 
 const supportLink = /<a href="mailto:support@getdayboard\.com">support@getdayboard\.com<\/a>/;
@@ -1354,8 +1358,14 @@ test("a blocked copy selects the key and says so beside the buttons, not in the 
 // service's answer. `stored` stands in for the browser's localStorage.
 async function receiptQuestion(reply: () => Promise<Response>, stored = new Map<string, string>()) {
   const order = "A".repeat(32);
-  const nodes: Record<string, Record<string, any>> = {};
-  const node = (id: string) => (nodes[id] ??= { id, textContent: "", hidden: true, focus() {} });
+  interface FakeNode {
+    textContent: string;
+    hidden: boolean;
+    focus(): void;
+    onsubmit?: (event: { preventDefault(): void }) => Promise<void>;
+  }
+  const nodes: Record<string, FakeNode> = {};
+  const node = (id: string) => (nodes[id] ??= { textContent: "", hidden: true, focus() {} });
   const send = { disabled: false };
   Object.assign(node("found"), {
     hidden: false,
@@ -1377,7 +1387,7 @@ async function receiptQuestion(reply: () => Promise<Response>, stored = new Map<
       setItem: (key: string, value: string) => void stored.set(key, value),
     },
   );
-  const submit = () => nodes.found.onsubmit({ preventDefault() {} }) as Promise<void>;
+  const submit = () => nodes.found.onsubmit!({ preventDefault() {} });
   return { nodes, send, posts, stored, submit, order };
 }
 
@@ -1418,7 +1428,7 @@ test("the receipt asks how buyers found DayBoard after the key and its steps", a
     FOUND_VIA_CHOICES.map(({ value, label }) => ({ value, label })),
   );
   assert.match(form, /name="detail"[^>]* maxlength="200"/);
-  assert.match(form, /href="https:\/\/getdayboard\.com\/privacy#found-via"/);
+  assert.match(form, /href="https:\/\/getdayboard\.com\/privacy#found-via-receipt"/);
 });
 
 test("the buy page says tax may be added, and phones see the payment card first", async () => {

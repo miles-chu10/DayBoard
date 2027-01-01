@@ -439,14 +439,14 @@ export function toMarkdown(k) {
     if (m.found_via.length)
       out.push(
         ``,
-        `| Found DayBoard via | Paid |`,
+        `| Found DayBoard via | Answers |`,
         `|---|---:|`,
         ...m.found_via.map((r) => `| ${r.answer} | ${r.paid} |`),
       );
     if (m.found_via_details.length)
       out.push(
         ``,
-        `| Paid on | Via | Which one |`,
+        `| Date | Via | Which one |`,
         `|---|---|---|`,
         ...m.found_via_details.map(
           (r) => `| ${r.day} | ${r.answer} | \`${r.detail.replace(/[`|\p{Cc}]+/gu, " ")}\` |`,

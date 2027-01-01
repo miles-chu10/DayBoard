@@ -7,8 +7,7 @@ import test from "node:test";
 import { loadTs } from "./helpers/load-ts.mjs";
 
 const { createFoundVia } = await loadTs("main/services/found-via.ts");
-const { isFoundViaAnswer, cleanFoundViaDetail, FOUND_VIA_CHOICES } =
-  await loadTs("shared/found-via.ts");
+const { isFoundViaAnswer, cleanFoundViaDetail } = await loadTs("shared/found-via.ts");
 
 const API = "https://api.example.test";
 
@@ -128,14 +127,14 @@ test("the shared check accepts only the known fields", () => {
   assert.equal(cleanFoundViaDetail("x".repeat(300)).length, 200);
 });
 
-test("only release builds ask, the card sits on Home, and checkout offers the same choices", async () => {
-  const [handler, index, home, card, checkout, privacy] = await Promise.all(
+test("only release builds ask, the card sits on Home, and the receipt offers the same choices", async () => {
+  const [handler, index, home, card, receipt, privacy] = await Promise.all(
     [
       "../main/handlers/usage.ts",
       "../main/index.ts",
       "../renderer/main/home-view.tsx",
       "../renderer/components/found-via-card.tsx",
-      "../billing/src/checkout.ts",
+      "../billing/src/pages.ts",
       "../website/privacy.html",
     ].map((path) => readFile(new URL(path, import.meta.url), "utf8")),
   );
@@ -149,9 +148,7 @@ test("only release builds ask, the card sits on Home, and checkout offers the sa
   assert.match(home, /<TrialReminder \/>\s*<FoundViaCard now=\{now\} \/>/);
   assert.match(card, /privacy\.html#found-via/);
   assert.match(privacy, /<li id="found-via">/);
-  for (const { value, label } of FOUND_VIA_CHOICES)
-    assert.ok(
-      checkout.includes(`{ label: "${label}", value: "${value}" }`),
-      `checkout offers ${value}`,
-    );
+  assert.match(privacy, /<li id="found-via-receipt">/);
+  // The billing tests check the rendered choices.
+  assert.match(receipt, /\$\{FOUND_VIA_CHOICES\.map\(/);
 });

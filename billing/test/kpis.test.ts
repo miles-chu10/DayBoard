@@ -121,8 +121,8 @@ test("receipt answers join the older checkout answers, and the app's own are lef
     insert.run("2027-01-03", "reddit", "a thread about planners", "checkout", "licensed");
     insert.run("2027-01-04", "friend", null, "1.3.28", "licensed");
     const fetched = fakeFetch(db, []);
-    // Two paid sales: one answered on Stripe's page before the move, one on its receipt.
-    const twoSales = async (input: string | URL, init: Init = {}) => {
+    // Three paid sales: one answered on Stripe's page before the move, one on a receipt, one not.
+    const moreSales = async (input: string | URL, init: Init = {}) => {
       const response = await fetched(input, init);
       if (!String(input).includes("/checkout/sessions")) return response;
       const body = (await response.json()) as { data: unknown[] };
@@ -130,14 +130,14 @@ test("receipt answers join the older checkout answers, and the app's own are lef
         body.data.push({ id, payment_status: "paid", amount_total: 900, metadata: {} });
       return new Response(JSON.stringify(body));
     };
-    const k = await collectKpis({ env, fetch: twoSales });
+    const k = await collectKpis({ env, fetch: moreSales });
     assert.deepEqual(k.money.found_via, [
       { answer: "no answer", paid: 1 },
       { answer: "reddit", paid: 1 },
       { answer: "youtube", paid: 1 },
     ]);
     assert.doesNotMatch(JSON.stringify(k), /a thread about planners/);
-    const detailed = await collectKpis({ env, fetch: twoSales, includeCheckoutDetails: true });
+    const detailed = await collectKpis({ env, fetch: moreSales, includeCheckoutDetails: true });
     assert.deepEqual(detailed.money.found_via_details, [
       { day: "2027-01-03", answer: "reddit", detail: "a thread about planners" },
       { day: "2026-12-01", answer: "youtube", detail: "a video about widgets" },
@@ -147,7 +147,7 @@ test("receipt answers join the older checkout answers, and the app's own are lef
     const noDb = async (input: string | URL, init: Init = {}) =>
       String(init.body ?? "").includes("found_via_answers")
         ? new Response("{}", { status: 500 })
-        : twoSales(input, init);
+        : moreSales(input, init);
     const partial = await collectKpis({ env, fetch: noDb });
     assert.equal(partial.money.status, "ok");
     assert.deepEqual(partial.money.found_via, [
