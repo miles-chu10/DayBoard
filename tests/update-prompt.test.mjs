@@ -176,6 +176,16 @@ test("reopening the window after closing it does not bring the relaunch back", a
   assert.ok(!item.calls.includes("install"));
 });
 
+test("going back to work in DayBoard during the download calls off the relaunch", async () => {
+  const item = fixture({
+    phase: "available",
+    availableVersion: "1.3.1",
+    whileDownloading: () => item.prompt.cancelRelaunch(),
+  });
+  await item.prompt.installNow();
+  assert.deepEqual(item.calls, ["download"]);
+});
+
 test("a failed download is not installed", async () => {
   const item = fixture({
     phase: "available",

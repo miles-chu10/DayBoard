@@ -200,7 +200,7 @@ export const ipcMain = {
   ): void {
     registry.registerHandler(channel, handler);
   },
-  /** Stops the streams running on `channel`, as their own Stop button would. */
+  /** Stops the streams running on `channel`; their windows get an error, not a partial result. */
   abortStreams(channel: string): void {
     registry.abortChannel(channel);
   },

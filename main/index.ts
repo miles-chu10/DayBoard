@@ -20,7 +20,7 @@ import { drainMailOutbox, heldMailCount } from "./handlers/mail.js";
 import { flushRendererNoteDrafts } from "./handlers/note-drafts.js";
 import { MailNotSentError } from "./services/mail-outbox.js";
 import { createSaveQuitGuard } from "./services/quit-guard.js";
-import { createInstallPreparation } from "./services/install-preparation.js";
+import { createInstallPreparation, NotesNotSavedError } from "./services/install-preparation.js";
 import { drainPendingWrites } from "./services/pending-writes.js";
 import { drainSettingsStores } from "./services/settings-store.js";
 import { clearAttachmentPicks } from "./services/ai/attachments.js";
@@ -28,7 +28,11 @@ import { clearReminderIdentities } from "./services/apple-reminders.js";
 import { drainNativeThemeWrites, loadNativeTheme } from "./platform/native-theme.js";
 import { registerUpdateHandlers } from "./handlers/updates.js";
 import { registerFoundVia, registerUsageCheckIn } from "./handlers/usage.js";
-import { pauseAndDrainAppOperations, resumeAppOperations } from "./services/runtime-activity.js";
+import {
+  pauseAndDrainAppOperations,
+  pauseAppOperations,
+  resumeAppOperations,
+} from "./services/runtime-activity.js";
 
 let updates: ReturnType<typeof registerUpdateHandlers> | undefined;
 async function drainAppWrites(): Promise<void> {
@@ -68,6 +72,18 @@ async function confirmUnfinished(error: unknown, action: "quit" | "install"): Pr
     // The draft reopened in the main window, which may be closed.
     void focusMainWindow().catch(() => undefined);
     return false;
+  }
+  if (error instanceof NotesNotSavedError) {
+    const result = await dialog.showMessageBox({
+      type: "warning",
+      title: "A note isn't saved",
+      message: "Your latest changes to a note haven't been saved. Install the update anyway?",
+      detail: "Keep DayBoard open to save the note. Installing now may lose those changes.",
+      buttons: ["Keep Open", "Install Anyway"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    return result.response === 1;
   }
   const result = await dialog.showMessageBox({
     type: "warning",
@@ -189,6 +205,7 @@ if (acquireSingleInstanceLock()) {
             ipcMain.abortStreams("ai:run");
             await drained;
           },
+          closeGate: pauseAppOperations,
           drainWrites: drainAppWrites,
           confirmUnfinished: (error) => confirmUnfinished(error, "install"),
           resume: resumeAppOperations,

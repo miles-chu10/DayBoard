@@ -1,70 +1,105 @@
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import test from "node:test";
 import { loadTs } from "./helpers/load-ts.mjs";
 
-const { createInstallPreparation } = await loadTs("main/services/install-preparation.ts");
+const { createInstallPreparation, NotesNotSavedError } = await loadTs(
+  "main/services/install-preparation.ts",
+);
 
-function fixture(overrides = {}) {
+/** `answers` are given to the questions in turn; without one left, the answer is Keep Open. */
+function fixture({ answers = [], ...overrides } = {}) {
   const calls = [];
+  const asked = [];
   const record = (name) => async () => void calls.push(name);
   const prepare = createInstallPreparation({
-    flushNotes: record("flush"),
+    flushNotes: record("notes"),
     drainOperations: record("operations"),
+    closeGate: () => calls.push("close gate"),
     drainWrites: record("writes"),
     confirmUnfinished: async (error) => {
-      calls.push(`ask: ${error.message}`);
-      return false;
+      asked.push(error);
+      return answers.shift() ?? false;
     },
     resume: () => calls.push("resume"),
     timeoutMs: 20,
     ...overrides,
   });
-  return { prepare, calls };
+  return { prepare, calls, asked };
 }
-const fail = (message) => async () => {
-  throw new Error(message);
+const fail = (error) => async () => {
+  throw typeof error === "string" ? new Error(error) : error;
 };
+const hang = () => new Promise(() => {});
 
 test("an idle app installs without a question", async () => {
-  const { prepare, calls } = fixture();
+  const { prepare, calls, asked } = fixture();
   await prepare();
-  assert.deepEqual(calls, ["flush", "operations", "writes"]);
+  assert.deepEqual(asked, []);
+  assert.deepEqual(calls, ["notes", "operations", "close gate", "writes"]);
 });
 
-test("unfinished work asks once, and installing anyway still saves pending changes", async () => {
-  const asked = [];
-  const { prepare, calls } = fixture({
+test("installing anyway keeps new work out and still saves pending changes", async () => {
+  const { prepare, calls, asked } = fixture({ drainOperations: fail("busy"), answers: [true] });
+  await prepare();
+  assert.deepEqual(
+    asked.map((error) => error.message),
+    ["busy"],
+  );
+  assert.deepEqual(calls, ["notes", "close gate", "writes"]);
+});
+
+test("work that stays stuck is asked about once", async () => {
+  const { prepare, asked } = fixture({
     drainOperations: fail("busy"),
-    confirmUnfinished: async (error) => {
-      asked.push(error.message);
-      return true;
-    },
+    drainWrites: hang,
+    answers: [true],
   });
   await prepare();
-  assert.deepEqual(asked, ["busy"]);
-  assert.deepEqual(calls, ["flush", "writes"]);
+  assert.equal(asked.length, 1);
+});
+
+test("an unsent email is still asked about after other unfinished work was accepted", async () => {
+  const { prepare, calls, asked } = fixture({
+    drainOperations: fail("busy"),
+    drainWrites: fail("email not sent"),
+    answers: [true],
+  });
+  await assert.rejects(prepare(), /email not sent/);
+  assert.equal(asked.length, 2);
+  assert.equal(calls.at(-1), "resume");
 });
 
 test("keeping DayBoard open stops before pending emails and changes go out", async () => {
   const { prepare, calls } = fixture({ drainOperations: fail("busy") });
   await assert.rejects(prepare(), /busy/);
-  assert.deepEqual(calls, ["flush", "ask: busy", "resume"]);
+  assert.deepEqual(calls, ["notes", "resume"]);
 });
 
-test("a note that could not be saved asks, after other work has finished", async () => {
-  const { prepare, calls } = fixture({ flushNotes: fail("note not saved") });
-  await assert.rejects(prepare(), /note not saved/);
-  assert.deepEqual(calls, ["operations", "ask: note not saved", "resume"]);
-});
-
-test("an email that could not be sent asks before installing", async () => {
-  const { prepare, calls } = fixture({ drainWrites: fail("email not sent") });
-  await assert.rejects(prepare(), /email not sent/);
-  assert.deepEqual(calls, ["flush", "operations", "ask: email not sent", "resume"]);
+test("a note that could not be saved is named in its own question", async () => {
+  const { prepare, calls, asked } = fixture({ flushNotes: fail("no reply") });
+  await assert.rejects(prepare(), NotesNotSavedError);
+  assert.ok(asked[0] instanceof NotesNotSavedError);
+  assert.deepEqual(calls, ["resume"]);
 });
 
 test("changes that never finish saving ask instead of hanging", async () => {
-  const { prepare, calls } = fixture({ drainWrites: () => new Promise(() => {}) });
+  const { prepare, calls, asked } = fixture({ drainWrites: hang });
   await assert.rejects(prepare(), /still saving/);
-  assert.deepEqual(calls.slice(-2), ["ask: Changes are still saving.", "resume"]);
+  assert.equal(asked.length, 1);
+  assert.equal(calls.at(-1), "resume");
+});
+
+test("an install that already failed asks nothing and sends nothing", async () => {
+  const controller = new AbortController();
+  const { prepare, calls, asked } = fixture({
+    drainOperations: async () => {
+      controller.abort(new Error("rejected by macOS"));
+      await sleep(1);
+      throw new Error("cancelled");
+    },
+  });
+  await assert.rejects(prepare(controller.signal), /rejected by macOS/);
+  assert.deepEqual(asked, []);
+  assert.deepEqual(calls, ["notes", "resume"]);
 });

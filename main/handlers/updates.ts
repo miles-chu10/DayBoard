@@ -15,7 +15,7 @@ import { parseWhatsNew, whatsNewDecision } from "../services/whats-new.js";
 import { focusMainWindow, isMainRoute } from "../window.js";
 
 export interface UpdateHandlerOptions {
-  prepareForInstall: () => Promise<void>;
+  prepareForInstall: (signal: AbortSignal) => Promise<void>;
   resumeAfterInstallFailure: () => void;
 }
 
@@ -37,6 +37,8 @@ export function registerUpdateHandlers(options: UpdateHandlerOptions) {
       if (!updater) throw new Error("The update service is unavailable.");
       return updater as unknown as UpdateClient;
     },
+    nativeUpdater: async () =>
+      process.platform === "darwin" ? (await import("electron")).autoUpdater : null,
     prepareForInstall: options.prepareForInstall,
     resumeAfterInstallFailure: options.resumeAfterInstallFailure,
     onInstallFailed: (error) =>
@@ -55,6 +57,9 @@ export function registerUpdateHandlers(options: UpdateHandlerOptions) {
   const host = createUpdateWindowHost({ onClosed: () => ref.prompt?.closed() });
   const prompt = createUpdatePrompt({ updates, preferences: updatePreferences, window: host });
   ref.prompt = prompt;
+  app.on("browser-window-focus", (_event, focused) => {
+    if (!host.owns(focused)) prompt.cancelRelaunch();
+  });
   const readReleaseNotes = createReleaseNotesReader();
 
   ipcMain.handle("updates:status", () => updates.status());

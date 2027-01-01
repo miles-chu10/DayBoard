@@ -24,6 +24,8 @@ interface RunningStream {
   senderId: number;
   channel: string;
   controller: AbortController;
+  /** Set when main stopped the stream, whose window still waits for a result. */
+  stopped?: boolean;
 }
 
 /**
@@ -71,11 +73,16 @@ export class StreamRegistry {
       controller.abort();
     }
 
-    this.running.set(key, { senderId, channel: request.channel, controller });
+    const entry: RunningStream = { senderId, channel: request.channel, controller };
+    this.running.set(key, entry);
     try {
-      return await handler(request.args, emitChunk, {
+      const result = await handler(request.args, emitChunk, {
         signal: controller.signal,
       });
+      // An aborted handler can still return what it had; the window would save that as finished.
+      if (entry.stopped)
+        throw new Error("Stopped because DayBoard is preparing to install an update.");
+      return result;
     } finally {
       this.running.delete(key);
     }
@@ -97,10 +104,13 @@ export class StreamRegistry {
     );
   }
 
-  /** Aborts every running stream on `channel`, whichever window started it. */
+  /** Aborts every running stream on `channel`, whichever window started it. Each one rejects. */
   abortChannel(channel: string): void {
-    for (const entry of this.running.values())
-      if (entry.channel === channel) entry.controller.abort();
+    for (const entry of this.running.values()) {
+      if (entry.channel !== channel) continue;
+      entry.stopped = true;
+      entry.controller.abort();
+    }
   }
 
   /** Aborts every stream owned by a sender whose webContents was destroyed. */
