@@ -642,14 +642,14 @@ async function createAgendaBlock(
   const googleData = await verifyAgendaTodo(input);
   const destination = await newEventTarget();
   const target = destinationKey(destination);
+  const sent = { destination: target, ...(googleData ? { googleTaskTitle: input.title } : {}) };
   const prepared = await prepareAgendaBlock(scope, {
     requestId: input.requestId,
     taskKey: input.task.key,
     date: input.date,
     startTime: input.startTime,
     endTime: input.endTime,
-    destination: target,
-    ...(googleData ? { googleTaskTitle: input.title } : {}),
+    ...sent,
   });
   if (prepared.block) {
     if (
@@ -680,15 +680,14 @@ async function createAgendaBlock(
     endTime: input.endTime,
     requestId: input.requestId,
   });
-  if (prepared.resumed) {
-    const sentTo = prepared.pending.destination ?? "google";
+  const sentTo = prepared.resumed ? (prepared.pending.destination ?? "google") : null;
+  if (sentTo) {
     const existing = await findPlannedEvent(scope, input, sentTo, target);
     if (existing) {
       const block = link(existing);
       await persistAgendaBlock(scope, block, googleData);
       return block;
     }
-    if (sentTo !== target) await redirectAgendaBlock(scope, input.requestId, target);
   }
 
   try {
@@ -697,6 +696,8 @@ async function createAgendaBlock(
     await abandonAgendaBlock(scope, input.requestId);
     throw error;
   }
+  // Only now: until the calendar was listed, the old record could still identify an earlier event.
+  if (sentTo) await redirectAgendaBlock(scope, input.requestId, sent);
   const event: CreateEventInput = {
     title: input.title,
     date: input.date,
@@ -712,9 +713,12 @@ async function createAgendaBlock(
       ? (await createAgendaEvent(event, input.requestId)).id
       : await addAppleEvent(event, destination.calendarId, googleData);
   } catch (error) {
-    // The calendar refused it, so there is nothing to find later. An earlier attempt may have worked.
     const refused = toGoogle ? error instanceof GoogleAuthError : !(error instanceof NoReplyError);
-    if (refused && !prepared.resumed) await abandonAgendaBlock(scope, input.requestId);
+    if (refused) {
+      // Nothing was added now. Google's lookup is exact, but an earlier iCloud try may still show up.
+      if (!sentTo || sentTo === "google") await abandonAgendaBlock(scope, input.requestId);
+      else await redirectAgendaBlock(scope, input.requestId, { destination: sentTo });
+    }
     throw error;
   }
   const block = link(eventId);

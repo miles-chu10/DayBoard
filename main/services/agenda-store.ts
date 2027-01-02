@@ -334,15 +334,15 @@ export function prepareAgendaBlock(
   });
 }
 
-/** Records where a resumed request is about to be created, so a later retry looks there. */
+/** Records where a resumed request is being sent, and the title its event gets, for a later retry. */
 export function redirectAgendaBlock(
   scope: string,
   requestId: string,
-  destination: string,
+  sent: Pick<PendingBlock, "destination" | "googleTaskTitle">,
 ): Promise<void> {
   return update(scope, (state) => {
     state.pendingBlocks = state.pendingBlocks.map((entry) =>
-      entry.requestId === requestId ? { ...entry, destination } : entry,
+      entry.requestId === requestId ? { ...entry, ...sent } : entry,
     );
   });
 }
