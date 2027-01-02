@@ -1431,11 +1431,11 @@ test("the receipt asks how buyers found DayBoard after the key and its steps", a
   assert.match(form, /href="https:\/\/getdayboard\.com\/privacy#found-via-receipt"/);
 });
 
-test("the buy page says tax may be added, and phones see the payment card first", async () => {
+test("the buy page says tax is included, and phones see the payment card first", async () => {
   const html = await (await setup().call("/buy")).text();
   assert.match(
     html,
-    /<b>\$5<\/b><\/p><p class="tax">Plus tax where it applies\.<\/p><button id="buy"/,
+    /<b>\$5<\/b><\/p><p class="tax">Tax included\.<\/p><button id="buy"/,
   );
   const phone = html.slice(html.indexOf("@media (max-width:860px)"));
   assert.match(phone, /\.card\{position:static;order:-1;/);

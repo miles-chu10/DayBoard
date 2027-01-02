@@ -177,10 +177,10 @@ test("the thanks page's button states the price it charges, once", async () => {
   assert.equal(main.match(/\$9/g).length, 1);
 });
 
-test("the pricing card says tax may be added", async () => {
+test("the pricing card says tax is included", async () => {
   const page = flatten(await readFile(new URL("../website/pricing.html", import.meta.url), "utf8"));
   const card = page.slice(page.indexOf('id="buy"'), page.indexOf("</aside>"));
-  assert.match(card, /Plus tax where it applies\./);
+  assert.match(card, /Tax included\./);
 });
 
 test("only buy links that sit beside a stated price ask checkout to skip its price page", async () => {
