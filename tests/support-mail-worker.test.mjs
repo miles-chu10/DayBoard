@@ -449,6 +449,44 @@ test("an alert that can't be sent never throws and is tried again next time", as
   assert.equal(ALERT_EMAIL.sent.length, 1);
 });
 
+test("a catch-up run survives an alert that can't be sent", async () => {
+  const ALERT_EMAIL = {
+    async send() {
+      throw new Error("no");
+    },
+  };
+  const env = makeEnv({ ALERT_EMAIL });
+  await withFetch(REFUSED, async () => {
+    await worker.email(fakeMessage(), env);
+    await worker.email(fakeMessage(), env);
+    await env.FEEDBACK_COOLDOWN.runAlarm();
+  });
+  assert.equal(env.FEEDBACK_COOLDOWN.getAlarm(), null);
+});
+
+test("two failures at the same moment send one alert", async () => {
+  const ALERT_EMAIL = fakeAlertEmail();
+  const env = makeEnv({ ALERT_EMAIL });
+  const report = () =>
+    env.FEEDBACK_COOLDOWN.get().fetch("https://feedback-cooldown/start-failed", {
+      method: "POST",
+      body: "HTTP 401",
+    });
+  await Promise.all([report(), report()]);
+  assert.equal(ALERT_EMAIL.sent.length, 1);
+});
+
+test("an API error that repeats the task id or token is redacted", async () => {
+  const ALERT_EMAIL = fakeAlertEmail();
+  const error = { type: "not_found_error", message: "trig_test not found for token-value" };
+  await withFetch(
+    async () => new Response(JSON.stringify({ error }), { status: 404 }),
+    () => worker.email(fakeMessage(), makeEnv({ ALERT_EMAIL })),
+  );
+  assert.match(ALERT_EMAIL.sent[0].text, /not_found_error: \[hidden\] not found for \[hidden\]/);
+  assert.doesNotMatch(ALERT_EMAIL.sent[0].text, /trig_test|token-value/);
+});
+
 test("Worker config can email alerts only from the alerts address", () => {
   const text = readFileSync(join(root, "support-mail-worker", "wrangler.jsonc"), "utf8");
   const config = JSON.parse(text.replace(/^\s*\/\/.*$/gm, "").replace(/,(\s*[}\]])/g, "$1"));

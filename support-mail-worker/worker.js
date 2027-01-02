@@ -45,10 +45,13 @@ export class FeedbackCooldown {
       console.warn("Alert email not bound; the failed start is only in the logs");
       return;
     }
-    const now = Date.now();
-    const last = await this.storage.get("lastAlert");
-    if (last !== undefined && now - last < ALERT_INTERVAL_MS) return;
+    // Another failure can arrive while the send is in flight, before lastAlert is saved.
+    if (this.alerting) return;
+    this.alerting = true;
     try {
+      const now = Date.now();
+      const last = await this.storage.get("lastAlert");
+      if (last !== undefined && now - last < ALERT_INTERVAL_MS) return;
       await this.env.ALERT_EMAIL.send({
         from: ALERT_FROM,
         to: this.env.FORWARD_TO,
@@ -59,6 +62,8 @@ export class FeedbackCooldown {
       console.log("Alert email sent");
     } catch (error) {
       console.error(`Alert email not sent: ${error?.code ?? error?.name ?? "error"}`);
+    } finally {
+      this.alerting = false;
     }
   }
 }
@@ -173,7 +178,7 @@ export async function startFeedbackCheck(
       console.log("Feedback task started");
       return "started";
     }
-    reason = `HTTP ${response.status}${await errorDetail(response)}`;
+    reason = `HTTP ${response.status}${await errorDetail(response, env)}`;
   } catch (error) {
     reason = error?.name ?? "error";
   }
@@ -182,11 +187,15 @@ export async function startFeedbackCheck(
   return "failed";
 }
 
-/** The API's error type and message, which name the cause without any token or mail content. */
-async function errorDetail(response) {
+/** The API's error type and message, which name the cause, without the task's id or token. */
+async function errorDetail(response, env) {
   try {
     const { error } = await response.json();
-    const detail = [error?.type, error?.message].filter(Boolean).join(": ");
+    const detail = [error?.type, error?.message]
+      .filter(Boolean)
+      .join(": ")
+      .replaceAll(env.FEEDBACK_TASK_TOKEN, "[hidden]")
+      .replaceAll(env.FEEDBACK_TASK_ID, "[hidden]");
     return detail ? ` (${detail.replace(/[\r\n]+/g, " ").slice(0, 200)})` : "";
   } catch {
     return "";
