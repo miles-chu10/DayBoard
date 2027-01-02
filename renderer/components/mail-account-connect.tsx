@@ -65,8 +65,9 @@ function useConnectMailAccount() {
     };
   }, []);
   const mutation = useMutation({
-    // The request holds the password, so it isn't kept once the answer is in.
-    gcTime: 0,
+    // The request holds the password, so it isn't kept long once the answer is in. Zero would
+    // make React Query check without a pause while a cancelled attempt finishes.
+    gcTime: 1000,
     mutationFn: (request: ConnectRequest) =>
       invoke<AccountsStatus>("mailAccount:connect", { ...request }),
     onSuccess: (status) => {

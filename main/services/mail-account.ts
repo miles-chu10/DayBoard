@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
-import { app, logger, safeStorage } from "../platform/index.js";
+import { app, safeStorage } from "../platform/index.js";
 import type { MailProviderId, MailServer } from "../../shared/mail-providers.js";
 
 import { createSerialQueue, readFileIfExists, writeFileAtomic } from "./file-store.js";
@@ -59,6 +59,10 @@ export function mailAccountScope(account: Pick<MailAccount, "email">): string {
   return `imap:${mailAccountTag(account.email)}`;
 }
 
+/**
+ * Throws when an account is saved but can't be read. Answering "none" would hand its mail to
+ * Gmail, and a Keychain that opens in the middle of a send would hand the rest back.
+ */
 export function readMailAccount(): Promise<MailAccount | null> {
   return queue(async () => {
     if (cached !== undefined) return cached;
@@ -66,12 +70,14 @@ export function readMailAccount(): Promise<MailAccount | null> {
     if (!stored) return (cached = null);
     try {
       const parsed: unknown = JSON.parse(await safeStorage.decryptString(stored));
-      return (cached = isAccount(parsed) ? parsed : null);
+      if (!isAccount(parsed)) throw new Error("The saved email account is incomplete");
+      return (cached = parsed);
     } catch (error) {
-      // Google and Reminders are read along with this account, so it must not fail them. Not
-      // remembered, since a Keychain that is locked when DayBoard starts can open later.
-      logger.warn("mail", "Could not read the saved email account", error);
-      return null;
+      // Not remembered, since a Keychain that is locked when DayBoard starts can open later.
+      throw new Error(
+        "DayBoard couldn't read your saved email account. Try again, or connect it again in Settings → Sources.",
+        { cause: error },
+      );
     }
   });
 }

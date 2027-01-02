@@ -591,17 +591,30 @@ test("a Keychain that is locked at first doesn't lose the account", async (t) =>
   await connect();
   app = await openDayBoard();
   fixture.locked = true;
-  assert.equal((await app.imap.getMailAccountStatus()).connected, false);
+  const status = await app.imap.getMailAccountStatus();
+  assert.deepEqual([status.connected, status.unreadable], [false, true]);
+  // Mail waits. Gmail must not take over, or a send could start in one account and end in another.
+  const sent = server.state.sent.length;
+  for (const act of [
+    () => app.service.otherMailScope(),
+    () => app.service.listInbox(5),
+    () => app.service.sendMail({ to: ["ana@x.test"], subject: "Hi", body: "Hi" }),
+  ])
+    await assert.rejects(act(), /couldn't read your saved email account/);
+  assert.equal(server.state.sent.length, sent);
   fixture.locked = false;
   assert.equal((await app.imap.getMailAccountStatus()).email, "me@example.test");
 });
 
-test("an unreadable account file is treated as no account", async () => {
+test("a damaged account file is reported, and disconnecting clears it", async () => {
   for (const text of ["{}", "not JSON"]) {
     await writeFile(accountFile, [...text].reverse().join(""));
     app = await openDayBoard();
-    assert.equal(await app.service.otherMailScope(), null);
-    assert.equal((await app.imap.getMailAccountStatus()).connected, false);
+    await assert.rejects(app.service.otherMailScope(), /couldn't read/);
+    assert.equal((await app.imap.getMailAccountStatus()).unreadable, true);
   }
   assert.ok(fixture.warnings.length);
+  await app.imap.disconnectMailAccount();
+  assert.equal(await app.service.otherMailScope(), null);
+  assert.equal((await app.imap.getMailAccountStatus()).unreadable, undefined);
 });

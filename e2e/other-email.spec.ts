@@ -217,16 +217,27 @@ test("connects, reads, replies from and disconnects an email account that isn't 
     await dialogIn(page).getByRole("button", { name: "Connect Email" }).click();
     await expect(page.getByRole("button", { name: "Open email from Alex Kim" })).toHaveCount(2);
 
-    await page.evaluate(() =>
-      (globalThis as AppGlobal).dayboard.ipc.invoke("window:openSettings", { tab: "sources" }),
-    );
-    const isSettings = (window: Page) => /settings-window/.test(window.url());
-    await expect.poll(() => demo.app.windows().some(isSettings)).toBe(true);
-    const settings = demo.app.windows().find(isSettings)!;
-    const section = settings.locator("#settings-search-other-email");
+    let settings = await openSources(demo);
+    let section = settings.locator("#settings-search-other-email");
     await expect(section.getByText("me@example.test")).toBeVisible();
     await section.scrollIntoViewIfNeeded();
     await settings.screenshot({ path: testInfo.outputPath("other-email-settings.png") });
+
+    // A saved account that can't be decrypted stops mail and can still be disconnected.
+    await demo.close(false);
+    await writeFile(path.join(profile, "mail-account.bin"), "damaged");
+    demo = await launch(profile, certificate.certFile, helper);
+    page = demo.page;
+    await openInbox(page);
+    await expect(page.getByText(/couldn't read your saved email account/).first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await shot("unreadable");
+    settings = await openSources(demo);
+    section = settings.locator("#settings-search-other-email");
+    await expect(section.getByText("Can’t be read")).toBeVisible();
+    await section.scrollIntoViewIfNeeded();
+    await settings.screenshot({ path: testInfo.outputPath("unreadable-settings.png") });
     await section.getByRole("button", { name: "Disconnect" }).click();
     await expect(section.getByText("Not connected")).toBeVisible();
     await expect(page.getByRole("button", { name: "Use Another Email Account" })).toBeVisible();
@@ -239,5 +250,14 @@ test("connects, reads, replies from and disconnects an email account that isn't 
     await rm(helper, { recursive: true, force: true });
   }
 });
+
+async function openSources(demo: Awaited<ReturnType<typeof launch>>) {
+  await demo.page.evaluate(() =>
+    (globalThis as AppGlobal).dayboard.ipc.invoke("window:openSettings", { tab: "sources" }),
+  );
+  const isSettings = (window: Page) => /settings-window/.test(window.url());
+  await expect.poll(() => demo.app.windows().some(isSettings)).toBe(true);
+  return demo.app.windows().find(isSettings)!;
+}
 
 const dialogIn = (page: Page) => page.getByTestId("mail-account-connect");

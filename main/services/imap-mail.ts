@@ -72,7 +72,15 @@ async function activeAccount(): Promise<MailAccount> {
 }
 
 export async function getMailAccountStatus(): Promise<MailAccountStatus> {
-  const account = await readMailAccount();
+  const none = { connected: false, email: null, rejected: false, provider: null, scope: null };
+  let account: MailAccount | null;
+  try {
+    account = await readMailAccount();
+  } catch (error) {
+    // Google and Reminders are read along with this status, so it must not fail them.
+    logger.warn("mail", "Could not read the saved email account", error);
+    return { ...none, unreadable: true };
+  }
   return account
     ? {
         connected: rejected !== account,
@@ -84,7 +92,7 @@ export async function getMailAccountStatus(): Promise<MailAccountStatus> {
         smtp: { host: account.smtp.host, port: account.smtp.port },
         ...(account.smtp.user === account.email ? {} : { username: account.smtp.user }),
       }
-    : { connected: false, email: null, rejected: false, provider: null, scope: null };
+    : none;
 }
 
 // ── Errors ──────────────────────────────────────────────────────────────

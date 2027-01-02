@@ -394,6 +394,8 @@ export interface MailAccountStatus {
   email: string | null;
   /** The server turned the saved password down. */
   rejected: boolean;
+  /** An account is saved, but this Mac couldn't decrypt it. Mail stops until it can. */
+  unreadable?: boolean;
   provider: MailProviderId | null;
   /** What drafts, snoozes and follow-ups from this account carry; null when there is none. */
   scope: string | null;

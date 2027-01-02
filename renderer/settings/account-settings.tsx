@@ -178,13 +178,17 @@ export function OtherMailSettings({ accounts }: { accounts: AccountsStatus }) {
             ? `The server stopped accepting the saved password for ${status.email}. Enter a new one.`
             : status?.email
               ? `${status.email}${gmailSaved ? ". Your Gmail connection is kept. Emails you snoozed there wait until you disconnect this account." : ""}`
-              : "Connect an email account that isn’t Gmail."
+              : status?.unreadable
+                ? "DayBoard couldn’t read the saved account. Connect it again, or disconnect it to use Gmail."
+                : "Connect an email account that isn’t Gmail."
         }
       >
         {status?.rejected ? (
           <Status variant="warning">Needs a new password</Status>
         ) : status?.connected ? (
           <Status variant="success">Connected</Status>
+        ) : status?.unreadable ? (
+          <Status variant="warning">Can’t be read</Status>
         ) : (
           <Status variant="neutral">Not connected</Status>
         )}
@@ -193,7 +197,7 @@ export function OtherMailSettings({ accounts }: { accounts: AccountsStatus }) {
         <MailAccountConnect
           label={status?.email ? "Change Account or Password" : "Connect Email"}
         />
-        {status?.email ? (
+        {status?.email || status?.unreadable ? (
           <Button onClick={() => disconnect.mutate()} disabled={disconnect.isPending}>
             Disconnect
           </Button>

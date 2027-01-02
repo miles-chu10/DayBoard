@@ -66,8 +66,10 @@ password). The other account, its servers and its password are one file encrypte
   the implicit TLS ones must offer STARTTLS.
 - `shared/mail-providers.ts` lists the known providers and turns away Microsoft addresses, which need
   OAuth, and Gmail addresses, which use the Google sign-in.
-- Snoozing first checks that the server can find the email by its Message-ID, since a server that
-  doesn't search headers would leave it in Archive for good.
+- Snoozing and following up first check that the server can find the email by its Message-ID. A server
+  that doesn't search headers would leave a snoozed email in Archive and never find a reply.
+- If the saved account can't be decrypted, mail stops with an error and Settings offers to disconnect
+  it. Gmail doesn't take over, so an email can't start in one account and leave from the other.
 
 ## Web services and releases
 

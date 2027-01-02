@@ -344,6 +344,10 @@ export function registerMailHandlers(): void {
     if (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > 30)
       throw new Error(`${channel}: "days" must be 1 to 30`);
     const entry = scheduleEntry(input, channel, "follow-up", Date.now() + days * DAY);
+    if (!isDemoMode() && !(await canFindLater(entry.messageId)))
+      throw new Error(
+        "DayBoard can't look for replies to this email on your email server, so it can't follow up.",
+      );
     await mailSchedule.add(entry);
     return entry;
   });

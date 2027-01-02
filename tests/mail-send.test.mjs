@@ -524,16 +524,18 @@ test("snoozing archives the email and records when it comes back", async () => {
   assert.deepEqual(await invoke("mail:schedule"), []);
 });
 
-test("an email that couldn't be found again later can't be snoozed", async () => {
+test("an email that couldn't be found again later can't be snoozed or followed up", async () => {
   const before = modified.length;
-  globalThis.__mailFixture.blind = true;
+  Object.assign(globalThis.__mailFixture, { blind: true, demoData: false });
   try {
     await assert.rejects(
       invoke("mail:snooze", { ...lunch, until: Date.now() + 3_600_000 }),
       /can't find this email again/,
     );
+    await assert.rejects(invoke("mail:followUp", { ...lunch, days: 3 }), /can't look for replies/);
   } finally {
     delete globalThis.__mailFixture.blind;
+    delete globalThis.__mailFixture.demoData;
   }
   assert.equal(modified.length, before);
   assert.deepEqual(await invoke("mail:schedule"), []);
