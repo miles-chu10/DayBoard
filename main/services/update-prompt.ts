@@ -101,9 +101,8 @@ export function createUpdatePrompt(options: UpdatePromptOptions) {
     await show("progress", state.availableVersion);
     if (state.phase === "available" || state.phase === "downloading")
       state = await options.updates.download();
-    const relaunch = relaunchRequested;
+    if (state.phase !== "downloaded" || !relaunchRequested) return state;
     relaunchRequested = false;
-    if (state.phase !== "downloaded" || !relaunch) return state;
     return options.updates.install();
   }
 
@@ -138,7 +137,6 @@ export function createUpdatePrompt(options: UpdatePromptOptions) {
     cancelRelaunch: () => {
       relaunchRequested = false;
     },
-    relaunchRequested: () => relaunchRequested,
     windowState: () => current,
     closed: () => {
       current = null;

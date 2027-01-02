@@ -46,8 +46,8 @@ const standIns = {
   window: `
     export const acquireSingleInstanceLock = () => true;
     export const createMainWindow = async () => {};
-    export const focusMainWindow = async () => {};
-    export const getMainWindow = () => null;
+    export const focusMainWindow = async () => globalThis.quitTest.focus("main");
+    export const getMainWindow = () => globalThis.quitTest.mainWindow;
     export const isMainRoute = () => false;
     export const keepMainWindowLoadedWhile = () => {};
     export const setupApplicationMenu = () => {};`,
@@ -99,6 +99,7 @@ async function launch(t, { answer = "Keep Open", flushNotes = async () => {} } =
   const sending = new Map();
   const handlers = new Map();
   const asked = [];
+  let focused = "update";
   let quits = 0;
   let installs = 0;
   let finishDownload;
@@ -145,6 +146,16 @@ async function launch(t, { answer = "Keep Open", flushNotes = async () => {} } =
       once: (event, listener) => event === "update-downloaded" && listener(),
       removeListener() {},
     },
+    focus: (name) => {
+      focused = name;
+      app.emit("browser-window-focus", {}, name);
+    },
+    mainWindow: {
+      isFocused: () => focused === "main",
+      isDestroyed: () => false,
+      isEnabled: () => true,
+      setEnabled() {},
+    },
     dialog: {
       showMessageBox: async ({ title, buttons }) => {
         asked.push(title);
@@ -188,8 +199,8 @@ async function launch(t, { answer = "Keep Open", flushNotes = async () => {} } =
         await settle();
       };
     },
-    /** Going back to the dashboard, which calls off a relaunch that is still downloading. */
-    focusDashboard: () => app.emit("browser-window-focus", {}, "main"),
+    /** Focusing any window but the update's calls off a relaunch that is still downloading. */
+    focus: quitTest.focus,
     fail: async (name) => {
       sending.get(name)();
       await settle();
@@ -222,26 +233,50 @@ test("quitting asks about an email that fails while it saves", async (t) => {
   assert.equal(item.installs(), 0);
 });
 
-test("quitting asks about an email that failed while an update waits to install", async (t) => {
-  const item = await launch(t);
+/** Downloads the update, then clicks Install while other work keeps it waiting. */
+async function installWhileBusy(item) {
   const downloaded = item.call("updates:download");
   await settle();
   await item.finishDownload();
   await downloaded;
   const finishWork = item.startWork();
-  item.queue("reply");
-  const installed = item.call("updates:install");
+  const installed = item.call("updates:installNow");
   await settle();
   assert.equal(item.phase(), "preparing");
-  // The draft reopens behind the "Preparing update" message.
+  return { finishWork, installed };
+}
+
+test("quitting asks once about an email that failed while an update waits to install", async (t) => {
+  const item = await launch(t);
+  const { finishWork, installed } = await installWhileBusy(item);
+  item.queue("reply");
   await item.fail("reply");
+  // The draft reopens behind the "Preparing update" message, even with the dashboard in front.
+  item.focus("main");
   const pressed = item.pressQuit();
   await finishWork();
   await pressed;
-  assert.equal(item.asked[0], NOT_SENT);
-  assert.equal(item.quits(), 0);
   await installed;
-  assert.equal(item.installs(), 0);
+  assert.deepEqual([item.asked, item.quits(), item.installs()], [[NOT_SENT], 0, 0]);
+  assert.equal(item.phase(), "downloaded");
+  // The question brought the dashboard and the draft to the front.
+  await item.pressQuit();
+  assert.deepEqual([item.asked, item.quits()], [[NOT_SENT], 1]);
+});
+
+test("keeping DayBoard open also calls off an update still waiting for work", async (t) => {
+  const item = await launch(t);
+  const { installed } = await installWhileBusy(item);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pressed = item.pressQuit();
+  await settle();
+  t.mock.timers.tick(3_500);
+  await settle();
+  t.mock.timers.reset();
+  await installed;
+  void pressed;
+  assert.deepEqual([item.asked, item.quits()], [["Changes are still saving"], 0]);
+  assert.deepEqual([item.installs(), item.phase()], [0, "downloaded"]);
 });
 
 test("quitting asks about an email that failed while an update downloads to install", async (t) => {
@@ -265,27 +300,43 @@ test("choosing to discard the email quits", async (t) => {
   assert.deepEqual([item.asked, item.quits()], [[NOT_SENT], 1]);
 });
 
-for (const [what, callOff] of [
-  ["going back to DayBoard", (item) => item.focusDashboard()],
-  [
-    "a failed download",
-    async (item) => {
-      item.failDownload();
-      await settle();
-    },
-  ],
-]) {
-  test(`after ${what} calls the install off, a quit no longer counts from its click`, async (t) => {
-    const item = await launch(t);
-    void item.call("updates:installNow");
-    await settle();
-    await callOff(item);
-    item.queue("reply");
-    await item.fail("reply");
-    await item.pressQuit();
-    assert.deepEqual([item.asked, item.quits()], [[], 1]);
-  });
-}
+test("quitting asks about an email that failed before the update's download did", async (t) => {
+  const item = await launch(t);
+  void item.call("updates:installNow");
+  await settle();
+  item.queue("reply");
+  await item.fail("reply");
+  item.failDownload();
+  await settle();
+  // Settings doesn't show the draft either.
+  item.focus("settings");
+  await item.pressQuit();
+  assert.deepEqual([item.asked, item.quits()], [[NOT_SENT], 0]);
+});
+
+test("installing again asks about an email that failed during the first try", async (t) => {
+  const item = await launch(t);
+  void item.call("updates:installNow");
+  await settle();
+  item.queue("reply");
+  await item.fail("reply");
+  item.focus("settings");
+  const installed = item.call("updates:installNow");
+  await item.finishDownload();
+  await installed;
+  assert.deepEqual([item.asked, item.installs()], [[NOT_SENT], 0]);
+});
+
+test("once the dashboard has been in front, a quit no longer asks about its draft", async (t) => {
+  const item = await launch(t);
+  void item.call("updates:installNow");
+  await settle();
+  item.queue("reply");
+  await item.fail("reply");
+  item.focus("main");
+  await item.pressQuit();
+  assert.deepEqual([item.asked, item.quits()], [[], 1]);
+});
 
 test("an update asks about a failed email itself, then installs without a second question", async (t) => {
   const item = await launch(t, { answer: "Install and Discard" });

@@ -27,13 +27,12 @@ export function createWriteDrain({
 
   return {
     /**
-     * Call when the person asks to close the app, before anything else is waited for. Pass the
-     * `startedAt` of another way of closing that is still going, to also report its failures.
+     * Call when the person asks to close the app, before anything else is waited for. Pass an
+     * earlier `mailFailureCount` to also report emails that failed since then.
      */
     begin(from = mailFailureCount()): void {
       since = from;
     },
-    startedAt: (): number => since,
     /** Why an email hasn't gone out, if one hasn't. Check it when `drain` takes too long. */
     mailProblem: (): Error | undefined =>
       mailFailureSince(since) ?? (hasUnsentMail() ? new MailStillSendingError() : undefined),

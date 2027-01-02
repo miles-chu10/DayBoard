@@ -63,6 +63,26 @@ const writes = {
 const quitWrites = createWriteDrain(writes);
 const installWrites = createWriteDrain(writes);
 
+// The failed emails counted at the Install click. A later one reopens its draft behind the update,
+// so quitting and installing both report it until the dashboard has been in front.
+let unseenFrom: number | undefined;
+// Command-Q while an update prepares asks about unfinished work, so the update doesn't ask too.
+let quitAsks = false;
+
+const preparingUpdate = () => updates?.status().phase === "preparing";
+
+/** While an update prepares, its message covers the dashboard. */
+function noteDashboardSeen(): void {
+  if (!preparingUpdate() && getMainWindow()?.isFocused()) unseenFrom = undefined;
+}
+
+function beginInstall(): void {
+  noteDashboardSeen();
+  unseenFrom ??= mailFailureCount();
+  installWrites.begin(unseenFrom);
+  if (!preparingUpdate()) quitAsks = false;
+}
+
 // macOS is shutting down, restarting or logging out. A question here would hold that up, so
 // held emails are sent without asking, as they were before the confirmation existed.
 let systemShuttingDown = false;
@@ -81,6 +101,7 @@ async function confirmUnfinished(error: unknown, action: "quit" | "install"): Pr
       defaultId: 0,
       cancelId: 0,
     });
+    unseenFrom = undefined;
     if (result.response === 1) return true;
     // The draft reopened in the main window, which may be closed.
     void focusMainWindow().catch(() => undefined);
@@ -134,9 +155,9 @@ async function confirmUnfinished(error: unknown, action: "quit" | "install"): Pr
 
 const saveBeforeQuit = createSaveQuitGuard({
   confirmBeforeDrain: async () => {
-    // An email that failed since Install was clicked reopened behind the update, so nobody has
-    // seen it yet.
-    quitWrites.begin(updates?.installPending() ? installWrites.startedAt() : undefined);
+    noteDashboardSeen();
+    quitWrites.begin(unseenFrom);
+    quitAsks = preparingUpdate();
     if (systemShuttingDown || !heldMailCount()) return true;
     const result = await dialog.showMessageBox({
       type: "warning",
@@ -197,6 +218,7 @@ if (acquireSingleInstanceLock()) {
   });
 
   app.on("will-quit", stopSystemPanels);
+  app.on("browser-window-focus", noteDashboardSeen);
 
   app.on("activate", () => {
     // Only the dashboard counts: a Dock click while Settings, the update window or a panel is
@@ -223,7 +245,7 @@ if (acquireSingleInstanceLock()) {
       await loadNativeTheme();
       registerHandlers();
       updates = registerUpdateHandlers({
-        onInstallRequested: installWrites.begin,
+        onInstallRequested: beginInstall,
         prepareForInstall: createInstallPreparation({
           flushNotes: flushRendererNoteDrafts,
           drainOperations: async () => {
@@ -237,7 +259,7 @@ if (acquireSingleInstanceLock()) {
           closeGate: pauseAppOperations,
           drainWrites: installWrites.drain,
           mailProblem: installWrites.mailProblem,
-          confirmUnfinished: (error) => confirmUnfinished(error, "install"),
+          confirmUnfinished: async (error) => !quitAsks && confirmUnfinished(error, "install"),
           resume: resumeAppOperations,
         }),
         resumeAfterInstallFailure: resumeAppOperations,
