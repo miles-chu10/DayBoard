@@ -148,7 +148,7 @@ test("every site buy link names where it sits, and its HTML link carries that ta
   ]);
 });
 
-test("every page's header offers Pro at its price, before the main Download button", async () => {
+test("every page's header offers Pro at its price as the filled button, before a quiet Download", async () => {
   const address = source.match(/buyUrl: "([^"]*)"/)[1];
   const pages = (await readdir(new URL("../website/", import.meta.url))).filter((name) =>
     name.endsWith(".html"),
@@ -157,7 +157,7 @@ test("every page's header offers Pro at its price, before the main Download butt
   for (const name of pages) {
     const page = flatten(await readFile(new URL(`../website/${name}`, import.meta.url), "utf8"));
     const nav = page.slice(page.indexOf('<nav class="nav wrap"'), page.indexOf("</nav>"));
-    const link = nav.match(/<a class="button button-quiet nav-buy".*?<\/a>/)?.[0];
+    const link = nav.match(/<a class="button nav-buy".*?<\/a>/)?.[0];
     assert.ok(link, name);
     assert.ok(
       link.includes(`data-buy="header" href="${address}?from=header" data-buy-quoted`),
@@ -165,8 +165,18 @@ test("every page's header offers Pro at its price, before the main Download butt
     );
     assert.equal(link.replace(/<[^>]*>/g, "").trim(), "Get Pro, $9", name);
     assert.match(link, /<span data-price>\$9<\/span>/, name);
-    assert.ok(nav.indexOf("nav-buy") < nav.indexOf('<a class="button" href="/download"'), name);
+    const download = nav.indexOf('<a class="button button-quiet" href="/download"');
+    assert.ok(download > nav.indexOf("nav-buy"), name);
   }
+});
+
+test("the homepage's top line keeps its text in one flex item, so Pro and $9 stay a space apart", async () => {
+  const page = flatten(await readFile(new URL("../website/index.html", import.meta.url), "utf8"));
+  const badge = page.match(/<p class="c-badge.*?<\/p>/)[0];
+  assert.match(
+    badge,
+    /<span ?>DayBoard [^<]* · Pro <span data-price>\$9<\/span><\/span ?> ?<\/p>$/,
+  );
 });
 
 test("the thanks page's button states the price it charges, once", async () => {
