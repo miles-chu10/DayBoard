@@ -353,6 +353,110 @@ test("automated messages do not consume the cooldown", async () => {
   assert.equal(fires, 1);
 });
 
+const REFUSED = async () =>
+  new Response(
+    JSON.stringify({ error: { type: "authentication_error", message: "Invalid token" } }),
+    { status: 401 },
+  );
+
+function fakeAlertEmail() {
+  const sent = [];
+  return {
+    sent,
+    async send(message) {
+      sent.push(message);
+      return { messageId: "<alert@getdayboard.com>" };
+    },
+  };
+}
+
+test("a refused start emails the inbox what failed, with nothing from the customer's mail", async () => {
+  const ALERT_EMAIL = fakeAlertEmail();
+  const message = fakeMessage({ Subject: "Private question" }, "customer@example.com");
+  await withFetch(REFUSED, () => worker.email(message, makeEnv({ ALERT_EMAIL })));
+
+  assert.deepEqual(message.calls, [["forward", "inbox@example.com"]]);
+  assert.equal(ALERT_EMAIL.sent.length, 1);
+  const [alert] = ALERT_EMAIL.sent;
+  assert.equal(alert.to, "inbox@example.com");
+  assert.equal(alert.from.email, "alerts@getdayboard.com");
+  assert.match(alert.subject, /feedback check/i);
+  assert.match(alert.text, /HTTP 401 \(authentication_error: Invalid token\)/);
+  assert.doesNotMatch(
+    JSON.stringify(alert),
+    /customer@example\.com|Private question|token-value|trig_test/,
+  );
+});
+
+test("a start that works sends no alert", async () => {
+  const ALERT_EMAIL = fakeAlertEmail();
+  await withFetch(
+    async () => new Response("", { status: 200 }),
+    () => worker.email(fakeMessage(), makeEnv({ ALERT_EMAIL })),
+  );
+  assert.equal(ALERT_EMAIL.sent.length, 0);
+});
+
+test("repeated refusals send one alert a day", async (t) => {
+  const now = 1_000_000;
+  const day = 24 * 60 * 60_000;
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const ALERT_EMAIL = fakeAlertEmail();
+  const env = makeEnv({ ALERT_EMAIL });
+  await withFetch(REFUSED, async () => {
+    await worker.email(fakeMessage(), env);
+    t.mock.timers.setTime(now + day - 1);
+    await worker.email(fakeMessage(), env);
+    assert.equal(ALERT_EMAIL.sent.length, 1);
+    t.mock.timers.setTime(now + day + 5 * 60_000);
+    await worker.email(fakeMessage(), env);
+    assert.equal(ALERT_EMAIL.sent.length, 2);
+  });
+});
+
+test("a refused catch-up run sends the alert too", async () => {
+  const ALERT_EMAIL = fakeAlertEmail();
+  const env = makeEnv({ ALERT_EMAIL });
+  await withFetch(
+    async () => new Response("", { status: 200 }),
+    async () => {
+      await worker.email(fakeMessage(), env);
+      await worker.email(fakeMessage(), env);
+    },
+  );
+  await withFetch(REFUSED, () => env.FEEDBACK_COOLDOWN.runAlarm());
+  assert.equal(ALERT_EMAIL.sent.length, 1);
+  assert.match(ALERT_EMAIL.sent[0].text, /HTTP 401/);
+});
+
+test("an alert that can't be sent never throws and is tried again next time", async (t) => {
+  const now = 1_000_000;
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const ALERT_EMAIL = fakeAlertEmail();
+  const send = ALERT_EMAIL.send;
+  ALERT_EMAIL.send = async () => {
+    throw Object.assign(new Error("no"), { code: "E_DELIVERY_FAILED" });
+  };
+  const env = makeEnv({ ALERT_EMAIL });
+  const message = fakeMessage();
+  await withFetch(REFUSED, async () => {
+    await worker.email(message, env);
+    assert.deepEqual(message.calls, [["forward", "inbox@example.com"]]);
+    ALERT_EMAIL.send = send;
+    t.mock.timers.setTime(now + 5 * 60_000);
+    await worker.email(fakeMessage(), env);
+  });
+  assert.equal(ALERT_EMAIL.sent.length, 1);
+});
+
+test("Worker config can email alerts only from the alerts address", () => {
+  const text = readFileSync(join(root, "support-mail-worker", "wrangler.jsonc"), "utf8");
+  const config = JSON.parse(text.replace(/^\s*\/\/.*$/gm, "").replace(/,(\s*[}\]])/g, "$1"));
+  assert.deepEqual(config.send_email, [
+    { name: "ALERT_EMAIL", allowed_sender_addresses: ["alerts@getdayboard.com"] },
+  ]);
+});
+
 test("Worker config declares the feedback cooldown Durable Object", () => {
   const text = readFileSync(join(root, "support-mail-worker", "wrangler.jsonc"), "utf8");
   const config = JSON.parse(text.replace(/^\s*\/\/.*$/gm, "").replace(/,(\s*[}\]])/g, "$1"));

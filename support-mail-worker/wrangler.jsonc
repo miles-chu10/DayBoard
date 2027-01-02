@@ -13,6 +13,9 @@
   "durable_objects": {
     "bindings": [{ "name": "FEEDBACK_COOLDOWN", "class_name": "FeedbackCooldown" }],
   },
+  // Alerts the inbox when the feedback task doesn't start. The recipient is the FORWARD_TO secret;
+  // sending to a verified Email Routing address is free and needs no other setup.
+  "send_email": [{ "name": "ALERT_EMAIL", "allowed_sender_addresses": ["alerts@getdayboard.com"] }],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FeedbackCooldown"] }],
   // Logs say only whether the task started, never who wrote or what they said.
   "observability": { "enabled": true },
