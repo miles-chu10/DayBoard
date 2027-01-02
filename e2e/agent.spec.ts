@@ -320,6 +320,8 @@ test("Notes keeps an unsaved draft available when a quit save fails", async () =
       (globalThis as AppGlobal).dayboard.ipc.invoke<Note>("notes:save", {
         title: "Original note",
         body: "Original text",
+        // As a note saved from a chat that saw Google data is.
+        googleData: true,
       }),
     );
     await navigate(page, "Notes");
@@ -366,6 +368,11 @@ test("Notes keeps an unsaved draft available when a quit save fails", async () =
     await expect(
       page.getByRole("list", { name: "Notes" }).getByText("My unsaved text"),
     ).toBeVisible();
+    // The copy may repeat what the original held, so it keeps the mark.
+    const saved = await page.evaluate(() =>
+      (globalThis as AppGlobal).dayboard.ipc.invoke<Note[]>("notes:list"),
+    );
+    expect(saved.find((item) => item.body === "My unsaved text")?.googleData).toBe(true);
     expect(initial.errors).toEqual([]);
   } finally {
     await initial.close();

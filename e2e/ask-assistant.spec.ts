@@ -191,6 +191,44 @@ test("a chat switched to a provider that can't get Google data leaves its earlie
   }
 });
 
+test("a reminder added from an answer given with Google data is marked with it", async () => {
+  const demo = await launchDemo();
+  try {
+    await leaveRendererDemo(demo);
+    await demo.app.evaluate(({ ipcMain }) => {
+      const added: unknown[] = [];
+      Object.assign(globalThis, { added });
+      ipcMain.removeHandler("reminders:create");
+      ipcMain.handle("reminders:create", (_event, input) => void added.push(input));
+    });
+    const addFrom = async (provider: AppSettings["ai"]["provider"], title: string) => {
+      await switchProvider(demo.page, provider);
+      await demo.page.reload();
+      await waitForWindowReady(demo.page);
+      await openAssistant(demo.page);
+      const actions = JSON.stringify([{ type: "reminder", title }]);
+      await answerNext(demo, "main-window.html", `Here it is.<actions>${actions}</actions>`);
+      await demo.page.getByRole("textbox", { name: "Message" }).fill("Suggest a reminder");
+      await demo.page.getByRole("button", { name: "Send", exact: true }).click();
+      const answer = demo.page.locator('[data-from="assistant"]').last();
+      await answer.getByRole("button", { name: "Add", exact: true }).click();
+      await expect(answer.getByRole("button", { name: "Added", exact: true })).toBeVisible();
+    };
+    await addFrom("openai", "Prepare for the Falcon board review");
+    await addFrom("claude", "Water the plants");
+    const added = await demo.app.evaluate(
+      () => (globalThis as typeof globalThis & { added: object[] }).added,
+    );
+    expect(added).toEqual([
+      expect.objectContaining({ title: "Prepare for the Falcon board review", googleData: true }),
+      expect.not.objectContaining({ googleData: expect.anything() }),
+    ]);
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
 test("an iCloud event mentioned earlier still reaches a provider that can't get Google data", async () => {
   const demo = await launchDemo();
   try {
@@ -336,7 +374,7 @@ test("a reminder synced from Google Tasks stays away from a provider that can't 
           ...result,
           items: result.items.map((item) =>
             "title" in item && item.title === "Pick up dry cleaning"
-              ? { ...item, title, fromGoogleTask: true }
+              ? { ...item, title, googleData: true }
               : item,
           ),
         };
@@ -354,7 +392,7 @@ test("a reminder synced from Google Tasks stays away from a provider that can't 
     const dialog = demo.page.getByRole("dialog", { name: synced });
     await expect(dialog.getByRole("button", { name: "Ask Assistant" })).toBeDisabled();
     await expect(
-      dialog.getByText(/^Ask Assistant isn't available for reminders synced from Google Tasks/),
+      dialog.getByText(/^Ask Assistant isn't available for reminders that hold Google data/),
     ).toBeVisible();
     await demo.page.screenshot({
       path: testInfo.outputPath("synced-reminder.png"),

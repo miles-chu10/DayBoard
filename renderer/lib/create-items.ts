@@ -14,7 +14,12 @@ export const KIND_SOURCE: Record<ItemKind, SourceId> = {
   event: "calendar",
 };
 
-export async function createItem(draft: ItemDraft, queryClient: QueryClient): Promise<void> {
+/** `googleData`: the draft came from an AI answer that may repeat Google tasks or events. */
+export async function createItem(
+  draft: ItemDraft,
+  queryClient: QueryClient,
+  googleData = false,
+): Promise<void> {
   const title = draft.title.trim();
   if (draft.kind === "task") {
     await invoke("tasks:create", { title, notes: draft.notes, due: draft.date || undefined });
@@ -25,6 +30,7 @@ export async function createItem(draft: ItemDraft, queryClient: QueryClient): Pr
       notes: draft.notes,
       dueDate: draft.date || undefined,
       dueTime: draft.date && draft.time ? draft.time : undefined,
+      ...(googleData ? { googleData } : {}),
     });
     void queryClient.invalidateQueries({ queryKey: queryKeys.reminders });
   } else {

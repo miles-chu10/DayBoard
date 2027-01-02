@@ -29,6 +29,7 @@ import { registerNavigationGuard } from "../lib/navigation-guard";
 import { errorMessage } from "../lib/ipc";
 import { createNoteAutosave, type NoteSaveState } from "../lib/note-autosave";
 import { registerNoteDraft } from "../lib/note-drafts";
+import { noteHasGoogleData } from "../../shared/ai-google-data";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -239,7 +240,9 @@ function NoteEditor({
     if (recovering) return;
     setRecovering(true);
     try {
-      if (await autosave.saveCopy({ title, body })) onBack();
+      const source = lastSave.note ?? note;
+      const googleData = source !== null && noteHasGoogleData(source);
+      if (await autosave.saveCopy({ title, body, ...(googleData ? { googleData } : {}) })) onBack();
     } finally {
       setRecovering(false);
     }

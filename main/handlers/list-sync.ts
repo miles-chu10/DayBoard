@@ -84,20 +84,13 @@ async function finishPairLink(scope: string, pair: SyncPair): Promise<void> {
   });
 }
 
-async function recordCopy(
-  scope: string,
-  task: TaskItem,
-  reminder: ReminderItem,
-  googleReminders: string[] = [],
-): Promise<void> {
+async function recordCopy(scope: string, task: TaskItem, reminder: ReminderItem): Promise<void> {
   const keys = { taskKey: taskKey(task), reminderKey: reminderAgendaKey(reminder) };
   const pair = syncedPair(keys, task, reminder);
   // Keep the provider IDs if linking fails. Title/date matching cannot recover a renamed copy.
-  await updateListSyncState(
-    scope,
-    (state) => state.pairs.push({ ...pair, pendingLink: true }),
-    googleReminders,
-  );
+  await updateListSyncState(scope, (state) => {
+    state.pairs.push({ ...pair, pendingLink: true });
+  });
   await finishPairLink(scope, pair);
 }
 
@@ -174,8 +167,9 @@ async function apply(
         notes: task.notes ?? undefined,
         dueDate: task.due ?? undefined,
         listId: config.reminderListId,
+        googleData: true,
       });
-      await recordCopy(scope, task, reminder, reminderIds(reminder));
+      await recordCopy(scope, task, reminder);
       return { tasks: false, reminders: true, agenda: true };
     }
     case "update": {

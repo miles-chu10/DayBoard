@@ -42,37 +42,48 @@ function stableIdentity(reminder: NativeReminder): string {
     : reminder.ref.value;
 }
 
+function idsOf(reminder: NativeReminder): string[] {
+  return [reminder.ref.value, ...(reminder.externalId ? [reminder.externalId] : [])];
+}
+
+/** Records reminders that hold Google data. They count until DayBoard quits even if that fails. */
+async function recordGoogleReminders(ids: string[]): Promise<void> {
+  await addGoogleReminders(ids).catch((error) =>
+    logger.warn("reminders", "Could not record a reminder that holds Google data", error),
+  );
+}
+
 /**
- * Which of these reminders hold a Google task's data. A reminder is recognized by its ref, its
- * external ID or the ref it had before a change, and any of them not recorded yet is added. When
- * the record can't be read, every reminder counts.
+ * Which of these reminders hold Google data. A reminder is recognized by its ref, its external ID
+ * or the ref it had before a change, and any of them not recorded yet is added. When the record
+ * can't be read, every reminder counts; when it was lost, every one created before that does.
  */
 async function googleReminders(
   found: NativeReminder[],
   previousRef?: string,
 ): Promise<ReadonlySet<NativeReminder>> {
   let recorded: ReadonlySet<string>;
+  let lostAt: number | null;
   try {
-    recorded = await readGoogleReminders();
+    ({ ids: recorded, lostAt } = await readGoogleReminders());
   } catch (error) {
-    logger.warn("reminders", "Could not read which reminders came from Google Tasks", error);
+    logger.warn("reminders", "Could not read which reminders hold Google data", error);
     return new Set(found);
   }
-  if (!recorded.size) return new Set();
+  if (!recorded.size && lostAt === null) return new Set();
   const followed = previousRef !== undefined && recorded.has(previousRef);
   const fromGoogle = new Set<NativeReminder>();
   const unrecorded: string[] = [];
   for (const reminder of found) {
-    const ids = [reminder.ref.value, ...(reminder.externalId ? [reminder.externalId] : [])];
-    if (!followed && !ids.some((id) => recorded.has(id))) continue;
+    const ids = idsOf(reminder);
+    const known = followed || ids.some((id) => recorded.has(id));
+    // An unknown creation date fails the comparison and counts too.
+    const before = lostAt !== null && !(Date.parse(reminder.creationDate ?? "") > lostAt);
+    if (!known && !before) continue;
     fromGoogle.add(reminder);
-    unrecorded.push(...ids.filter((id) => !recorded.has(id)));
+    if (known) unrecorded.push(...ids.filter((id) => !recorded.has(id)));
   }
-  if (unrecorded.length) {
-    await addGoogleReminders(unrecorded).catch((error) =>
-      logger.warn("reminders", "Could not record a reminder from Google Tasks", error),
-    );
-  }
+  if (unrecorded.length) await recordGoogleReminders(unrecorded);
   return fromGoogle;
 }
 
@@ -103,7 +114,7 @@ function toItem(
     completed: reminder.isCompleted,
     completedAt: reminder.completionDate,
     recurring: reminder.recurrenceRules.length > 0,
-    ...(fromGoogle?.has(reminder) ? { fromGoogleTask: true } : {}),
+    ...(fromGoogle?.has(reminder) ? { googleData: true } : {}),
   };
 }
 
@@ -295,9 +306,9 @@ export async function getReminderInList(
   return toItem(reminder, new Map(), identity);
 }
 
-function createNativeReminder(input: CreateReminderInput): Promise<NativeReminder> {
+async function createNativeReminder(input: CreateReminderInput): Promise<NativeReminder> {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return reminders.createReminder({
+  const created = await reminders.createReminder({
     title: input.title,
     calendarId: input.listId || undefined,
     notes: input.notes || undefined,
@@ -307,6 +318,8 @@ function createNativeReminder(input: CreateReminderInput): Promise<NativeReminde
         : { kind: "date", date: input.dueDate }
       : undefined,
   });
+  if (input.googleData) await recordGoogleReminders(idsOf(created));
+  return created;
 }
 
 /** Returns the new reminder's reference, so Quick Capture can undo exactly this reminder. */

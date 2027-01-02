@@ -811,6 +811,7 @@ export function registerProductivityHandlers(): void {
         notes: optionalString(input, "notes", channel),
         dueDate: optionalString(input, "dueDate", channel, DATE_RE),
         dueTime: optionalString(input, "dueTime", channel, TIME_RE),
+        googleData: input.googleData === true,
       }),
     );
     ipcMain.broadcast("data:changed", { source: "reminders" });

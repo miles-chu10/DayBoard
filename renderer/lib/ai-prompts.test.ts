@@ -199,7 +199,7 @@ const syncedReminder = todo({
     completed: false,
     completedAt: null,
     recurring: false,
-    fromGoogleTask: true,
+    googleData: true,
   },
 });
 const GOOGLE_TEXT = ["Google board meeting", "Google tax filing", "Google visa renewal"];

@@ -458,8 +458,11 @@ export interface ReminderItem {
   completedAt: string | null;
   /** EventKit exposes a recurring series as its next incomplete occurrence. */
   recurring: boolean;
-  /** List sync put a Google task's data in this reminder, or matched it to one. */
-  fromGoogleTask?: true;
+  /**
+   * Holds Google Tasks or Google Calendar data: list sync filled it from a task or matched it to
+   * one, or it was added from an AI answer given with that data.
+   */
+  googleData?: true;
 }
 
 export interface MailItem {
@@ -565,6 +568,8 @@ export interface CreateReminderInput {
   dueTime?: string;
   /** Reminders list; the default list when omitted. */
   listId?: string;
+  /** The text comes from Google Tasks or Google Calendar, so the reminder is marked with it. */
+  googleData?: boolean;
 }
 
 export interface CreateEventInput {

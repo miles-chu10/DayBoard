@@ -75,7 +75,7 @@ export function createNoteAutosave(options: {
     flush,
     hasPendingChanges: () => pending !== null || saving,
     /** Preserve a conflicting draft as a separate note before permitting navigation. */
-    saveCopy(draft: NoteDraft): Promise<boolean> {
+    saveCopy(draft: NoteDraft & { googleData?: boolean }): Promise<boolean> {
       clearTimeout(timer);
       chain = chain.then(async () => {
         saving = true;

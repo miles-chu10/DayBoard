@@ -25,7 +25,6 @@ import { calendarRangeDays } from "./calendar-range.js";
 import { reconcileAgendaKeys } from "./agenda-store.js";
 import { isDemoMode } from "./demo-data.js";
 import { isValidMcpBearer } from "./mcp-access-key.js";
-import { noteHasGoogleData } from "./notes.js";
 import { stableMcpPort } from "./mcp-port.js";
 import { getSettings } from "./settings-store.js";
 import { inShownLists } from "./list-visibility.js";
@@ -49,7 +48,7 @@ import type {
   ReminderItem,
   SourceId,
 } from "../shared-types.js";
-import { aiMayReceiveGoogleData } from "../../shared/ai-google-data.js";
+import { aiMayReceiveGoogleData, noteHasGoogleData } from "../../shared/ai-google-data.js";
 import { newEventDestination } from "../../shared/apple-calendar.js";
 import { replacementAgendaKey } from "../../shared/agenda-identities.js";
 
@@ -274,15 +273,15 @@ const GOOGLE_WITHHELD_EXTERNAL =
 const NOTE_WITHHELD =
   "This note was saved from an Assistant chat that may include Google Calendar or Google Tasks data, which isn't shared with outside AI tools. The user can open it in DayBoard.";
 
-/** Open or completed reminders to share, and a note about those synced from Google Tasks. */
+/** Open or completed reminders to share, and a note about those that hold Google data. */
 function shareableReminders(items: ReminderItem[], includeGoogle: boolean) {
-  const shared = includeGoogle ? items : items.filter((item) => !item.fromGoogleTask);
+  const shared = includeGoogle ? items : items.filter((item) => !item.googleData);
   const withheld = items.length - shared.length;
   return {
     shared,
     note: withheld
       ? {
-          note: `${withheld} ${withheld === 1 ? "reminder synced from Google Tasks isn't" : "reminders synced from Google Tasks aren't"} shared with this AI tool.`,
+          note: `${withheld} ${withheld === 1 ? "reminder with Google Tasks or Google Calendar data isn't" : "reminders with Google Tasks or Google Calendar data aren't"} shared with this AI tool.`,
         }
       : {},
   };
@@ -313,7 +312,7 @@ function registerReadOnlyTools(
     "list_reminders",
     {
       title: "List reminders",
-      description: `List open Apple Reminders in the lists shown in DayBoard (up to ${MAX_LIST}) with list, due date/time, and priority.${includeGoogle ? "" : " Reminders synced from Google Tasks aren't included."}`,
+      description: `List open Apple Reminders in the lists shown in DayBoard (up to ${MAX_LIST}) with list, due date/time, and priority.${includeGoogle ? "" : " Reminders that hold Google Tasks or Google Calendar data aren't included."}`,
       inputSchema: {},
     },
     run("reminders", async () => {
@@ -393,7 +392,7 @@ function registerReadOnlyTools(
       title: "Weekly review",
       description: includeGoogle
         ? `Everything finished in the past 7 days: completed tasks, completed reminders, and past events (up to ${MAX_LIST} each). Turned-off or disconnected sources are noted, and lists turned off in DayBoard are left out.`
-        : `Everything finished in the past 7 days: completed Apple Reminders and past Mac calendar events (up to ${MAX_LIST} each). Google Tasks, reminders synced from them, Google Calendar and lists turned off in DayBoard aren't included.`,
+        : `Everything finished in the past 7 days: completed Apple Reminders and past Mac calendar events (up to ${MAX_LIST} each). Google Tasks, Google Calendar, reminders that hold their data and lists turned off in DayBoard aren't included.`,
       inputSchema: {},
     },
     async () => {

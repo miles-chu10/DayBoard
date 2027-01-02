@@ -932,11 +932,11 @@ test("MCP tools keep saved chats and reminders synced from Google Tasks from too
   };
   globalThis.__mcpReminders = [
     { ref: "r-1", listId: "home", title: "Call the plumber" },
-    { ref: "r-2", listId: "home", title: "Google tax filing", fromGoogleTask: true },
+    { ref: "r-2", listId: "home", title: "Google tax filing", googleData: true },
   ];
   globalThis.__mcpCompletedReminders = [
     { ref: "r-3", listId: "home", title: "Paid the rent" },
-    { ref: "r-4", listId: "home", title: "Google visa renewal", fromGoogleTask: true },
+    { ref: "r-4", listId: "home", title: "Google visa renewal", googleData: true },
   ];
   const external = new Client({ name: "google-copies", version: "1.0.0" });
   const externalTransport = new StreamableHTTPClientTransport(
@@ -986,7 +986,7 @@ test("MCP tools keep saved chats and reminders synced from Google Tasks from too
     for (const client of [external, await assistantFor("mistral")]) {
       const reminders = (await call(client, "list_reminders")).text;
       assert.match(reminders, /Call the plumber/);
-      assert.match(reminders, /1 reminder synced from Google Tasks isn't shared/);
+      assert.match(reminders, /1 reminder with Google Tasks or Google Calendar data isn't shared/);
       assert.doesNotMatch(reminders, /tax filing/);
       const review = (await call(client, "get_weekly_review")).text;
       assert.match(review, /Paid the rent/);

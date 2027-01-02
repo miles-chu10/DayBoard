@@ -401,7 +401,7 @@ export function AgendaDetailDialog({
         <Text variant="small" color="secondary">
           Ask Assistant isn't available for{" "}
           {todo.source === "reminders"
-            ? "reminders synced from Google Tasks and for Google Calendar items"
+            ? "reminders that hold Google data and for Google Calendar items"
             : "Google Tasks and Google Calendar items"}{" "}
           with the Assistant's current model. Choose an OpenAI, Anthropic, xAI, Groq or OpenRouter
           API model in the Assistant; you add their keys in Settings → AI.

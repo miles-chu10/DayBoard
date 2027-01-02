@@ -1,18 +1,11 @@
 // Notes: local markdown notes the user writes, saves from an Assistant chat, or an agent creates.
 
+import { noteHasGoogleData } from "../../shared/ai-google-data.js";
 import type { Note } from "../shared-types.js";
 
 export const MAX_NOTES = 500;
 export const MAX_NOTE_TITLE = 200;
 export const MAX_NOTE_BODY = 100_000;
-
-/** How `chatAsNote` starts a saved chat; notes saved before `googleData` existed have only this. */
-const SAVED_CHAT = "_Saved from the Assistant on ";
-
-/** Whether a note may hold Google Calendar or Google Tasks data. */
-export function noteHasGoogleData(note: Pick<Note, "body" | "googleData">): boolean {
-  return note.googleData === undefined ? note.body.includes(SAVED_CHAT) : note.googleData !== false;
-}
 
 function isNote(value: unknown): value is Note {
   if (typeof value !== "object" || value === null) return false;
