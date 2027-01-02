@@ -26,6 +26,7 @@ function fixture({
   whileDownloading = () => {},
 } = {}) {
   const calls = [];
+  const requested = [];
   const shown = [];
   let open = false;
   let state = { phase, availableVersion, currentVersion: "1.3.0", message: "", error: null };
@@ -64,10 +65,12 @@ function fixture({
       },
       isOpen: () => open,
     },
+    onInstallRequested: () => requested.push([...calls]),
   });
   return {
     prompt,
     calls,
+    requested,
     shown,
     set state(next) {
       state = { ...state, ...next };
@@ -139,6 +142,12 @@ test("one Install and Relaunch click downloads the update and then installs it",
   await item.prompt.installNow();
   assert.equal(item.shown.at(-1).mode, "progress");
   assert.deepEqual(item.calls, ["download", "install"]);
+});
+
+test("Install counts from the click, before the download", async () => {
+  const item = fixture({ phase: "available", availableVersion: "1.3.1" });
+  await item.prompt.installNow();
+  assert.deepEqual(item.requested, [[]]);
 });
 
 test("Install and Relaunch installs an update that is already downloaded", async () => {

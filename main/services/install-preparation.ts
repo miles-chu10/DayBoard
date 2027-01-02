@@ -23,7 +23,7 @@ export class NotesNotSavedError extends Error {
   }
 }
 
-/** An email hasn't finished sending, so installing now could stop it. */
+/** An email hasn't finished sending, so closing the app now could stop it. */
 export class MailStillSendingError extends Error {
   constructor() {
     super("An email is still being sent.");

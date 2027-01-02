@@ -143,6 +143,32 @@ test("quitting reports a held email that failed to send", async () => {
   await outbox.drain();
 });
 
+test("an install hears about an email that failed while it waited for other work", async () => {
+  const clock = fakeTimers();
+  const outbox = createOutbox({
+    send: async (payload) => {
+      throw new Error(`${payload} failed`);
+    },
+    onResult: () => {},
+    timers: clock.timers,
+  });
+  outbox.queue("earlier", 1000);
+  clock.advance(1000);
+  await settle();
+  const start = outbox.failureCount();
+  // Its Undo time ends, and the send fails, before the install gets to draining emails.
+  outbox.queue("meanwhile", 5000);
+  clock.advance(5000);
+  await settle();
+  outbox.queue("held", 5000);
+  await assert.rejects(outbox.drain(start), (error) => {
+    assert.deepEqual(error.failures, ["meanwhile failed", "held failed"]);
+    return true;
+  });
+  // Without a starting point, only what this drain sends counts.
+  await outbox.drain();
+});
+
 test("no undo window sends at once and returns the failure", async () => {
   const outbox = createOutbox({
     send: async () => {
