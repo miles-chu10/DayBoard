@@ -11,6 +11,7 @@ import {
   MODEL_NOT_RECORDED,
   modelChoices,
   modelSummary,
+  savedModel,
   savedModelEffort,
   type ModelLists,
 } from "./model-choices";
@@ -48,6 +49,7 @@ function settings(overrides: Partial<AppSettings["ai"]> = {}): AppSettings["ai"]
     claudeEffort: "default",
     claudeFast: false,
     codexModel: "",
+    chatgptModel: "",
     codexEffort: "",
     codexServiceTier: "",
     geminiModel: "",
@@ -123,6 +125,21 @@ test("each provider lists its default first, then its models, then a saved unlis
     sublabel: "Currently gpt-6-astra",
   });
   assert.equal(openai[1].sublabel, undefined);
+});
+
+test("ChatGPT lists the account's models after its recommended default and keeps no effort", () => {
+  const api = [{ id: "plan-model", name: "Plan Model", contextWindow: null }];
+  const ai = settings({ assistantEffort: { chatgpt: "high" } });
+  assert.deepEqual(modelChoices("chatgpt", ai, { api }), [
+    { value: "", label: "ChatGPT recommended" },
+    { value: "plan-model", label: "Plan Model" },
+  ]);
+  applyModelChoice(ai, "chatgpt", "plan-model", { api });
+  assert.equal(ai.chatgptModel, "plan-model");
+  assert.equal(savedModel(ai, "chatgpt"), "plan-model");
+  assert.deepEqual(savedModelEffort(ai, "chatgpt", { api }).levels, []);
+  ai.chatgptModel = "gone";
+  assert.equal(modelChoices("chatgpt", ai, { api }).at(-1)?.value, "gone");
 });
 
 test("Codex default is its first listed model for effort, speed and the saved model's levels", () => {

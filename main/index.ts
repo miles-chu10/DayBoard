@@ -34,6 +34,7 @@ import {
 } from "./services/install-preparation.js";
 import { drainPendingWrites } from "./services/pending-writes.js";
 import { drainSettingsStores } from "./services/settings-store.js";
+import { disposeChatGPT } from "./services/ai/chatgpt-auth.js";
 import { clearAttachmentPicks } from "./services/ai/attachments.js";
 import { clearReminderIdentities } from "./services/apple-reminders.js";
 import { drainNativeThemeWrites, loadNativeTheme } from "./platform/native-theme.js";
@@ -172,6 +173,7 @@ const saveBeforeQuit = createSaveQuitGuard({
   isUpdateInstallReady: () => updates?.status().phase === "installing",
   confirmUnfinished: (error) => confirmUnfinished(quitWrites.mailProblem() ?? error, "quit"),
   resumeQuit: () => {
+    disposeChatGPT();
     clearAttachmentPicks();
     clearReminderIdentities();
     app.quit();

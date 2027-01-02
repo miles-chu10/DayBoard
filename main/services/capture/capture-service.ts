@@ -54,7 +54,7 @@ export interface CaptureDeps {
   getAccounts(): Promise<{ google: { connected: boolean }; reminders: string; calendar?: string }>;
   /** The license check every AI action runs: starts the AI trial on first use, throws once locked. */
   assertAiAccess(): Promise<void>;
-  complete(system: string, prompt: string): Promise<string>;
+  complete(system: string, prompt: string, chatgptSession: AbortSignal): Promise<string>;
   create: {
     task(draft: ItemDraft, listId?: string): Promise<TaskRef>;
     reminder(draft: ItemDraft, listId?: string): Promise<ReminderRef>;
@@ -171,7 +171,7 @@ export function createCaptureService(deps: CaptureDeps) {
     return { kind, scope, expires: deps.now().getTime() + UNDO_MS, ref };
   }
 
-  async function submit(input: CaptureSubmit): Promise<CaptureRecord> {
+  async function submit(input: CaptureSubmit, chatgptSession: AbortSignal): Promise<CaptureRecord> {
     if (deps.isDemoMode()) throw new Error("Quick Capture is turned off in demo mode.");
     const text = "text" in input && typeof input.text === "string" ? input.text.trim() : "";
     if ("text" in input && (!text || text.length > MAX_TEXT))
@@ -243,6 +243,7 @@ export function createCaptureService(deps: CaptureDeps) {
           output = await deps.complete(
             CAPTURE_SYSTEM,
             buildCapturePrompt(text, available, deps.now()),
+            chatgptSession,
           );
         } catch (error) {
           assertCurrent(started);

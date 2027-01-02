@@ -61,6 +61,14 @@ async function loadProviderResolution() {
       {
         name: "offline-provider-fixture",
         setup(api) {
+          api.onResolve({ filter: /chatgpt-auth\.js$/ }, () => ({
+            path: "chatgpt",
+            namespace: "chatgpt-fixture",
+          }));
+          api.onLoad({ filter: /.*/, namespace: "chatgpt-fixture" }, () => ({
+            contents: `export const getChatGPTState=async()=>({sharing:globalThis.__chatgptSharing ?? false});`,
+            loader: "js",
+          }));
           api.onResolve({ filter: /(?:api-keys|cli-binaries)\.js$/ }, (args) => ({
             path: args.path,
             namespace: "provider-fixture",
@@ -288,4 +296,17 @@ test("Tasks from email go to Google Tasks unless Apple Reminders is chosen", () 
   assert.equal(normalizeSettings({}).mail.tasksTo, "tasks");
   assert.equal(normalizeSettings({ mail: { tasksTo: "reminders" } }).mail.tasksTo, "reminders");
   assert.equal(normalizeSettings({ mail: { tasksTo: "notes" } }).mail.tasksTo, "tasks");
+});
+
+test("a saved ChatGPT provider or override requires a new choice outside preview builds", () => {
+  for (const input of [
+    { provider: "chatgpt" },
+    { provider: "openai", assistantProvider: "chatgpt" },
+  ]) {
+    const { ai } = normalizeSettings({ ai: { enabled: true, providerChosen: true, ...input } });
+    assert.equal(ai.enabled, false);
+    assert.equal(ai.providerChosen, false);
+    assert.notEqual(ai.provider, "chatgpt");
+    assert.notEqual(ai.assistantProvider, "chatgpt");
+  }
 });

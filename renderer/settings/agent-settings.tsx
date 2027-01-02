@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Badge, Button, Field, FieldSet, Input, Status, Switch, Text } from "@renderer/ui";
 import type { AgentActivityEntry, MemorySource } from "@main/shared-types";
 
+import { ChatGPTManageUsage } from "../components/chatgpt-plan";
+import { chatGPTPreviewAvailable } from "../lib/chatgpt";
 import { useActivity, useMemories, useMemoryActions, useUsage } from "../lib/agent-data";
 import { todayISO } from "../lib/dates";
 import { errorMessage } from "../lib/ipc";
@@ -148,6 +150,14 @@ export function UsageSettings() {
           ))}
         </div>
       </Field>
+      {chatGPTPreviewAvailable() ? (
+        <Field
+          label="ChatGPT plan usage"
+          description="Review your plan usage and limits in ChatGPT settings."
+        >
+          <ChatGPTManageUsage />
+        </Field>
+      ) : null}
       {models.length ? (
         <table aria-label="Usage by model" className="mx-3 mb-2 text-regular">
           <thead>

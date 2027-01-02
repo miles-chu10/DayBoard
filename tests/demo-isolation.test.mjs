@@ -392,6 +392,14 @@ test("demo Assistant replies locally without CLI, provider API, or MCP access", 
     setup(api) {
       const stubs = new Map([
         [
+          "./chatgpt-auth.js",
+          `export const captureChatGPTSession=signal=>signal; export const getChatGPTState=async()=>{globalThis.__demoLiveCalls += 1; throw Error("Live ChatGPT auth forbidden")};`,
+        ],
+        [
+          "./chatgpt-provider.js",
+          `export const resolveChatGPTModel=async()=>{globalThis.__demoLiveCalls += 1; throw Error("Live ChatGPT requests forbidden")}; export const runChatGPTCompletion=resolveChatGPTModel;`,
+        ],
+        [
           "ai",
           `export const stepCountIs = () => { globalThis.__demoLiveCalls += 1; }; export const streamText = () => { globalThis.__demoLiveCalls += 1; }; export const tool = () => { globalThis.__demoLiveCalls += 1; };`,
         ],
@@ -499,6 +507,14 @@ test("demo ai:run handler returns a fixture without provider, settings, or CLI a
     name: "demo-ai-handler-boundary",
     setup(api) {
       const stubs = new Map([
+        [
+          "../services/ai/chatgpt-auth.js",
+          `export const captureChatGPTSession=signal=>signal; export const getChatGPTState=async()=>{globalThis.__aiCounters.provider += 1; throw Error("Live ChatGPT auth forbidden")};`,
+        ],
+        [
+          "../services/ai/chatgpt-provider.js",
+          `export const resolveChatGPTModel=async()=>{globalThis.__aiCounters.provider += 1; throw Error("Live ChatGPT requests forbidden")}; export const runChatGPTCompletion=resolveChatGPTModel;`,
+        ],
         [
           "dayboard:platform",
           `export const ipcMain = globalThis.__aiIpc; export const logger = { error() {} }; export const clipboard = { writeText() {} }; export const shell = { openPath: async () => { globalThis.__aiCounters.cli += 1; return ""; } };`,

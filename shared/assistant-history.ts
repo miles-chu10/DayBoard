@@ -3,6 +3,7 @@ import type { RequestUsage } from "./ai-usage.js";
 /** Durable Assistant chat data shared by the renderer and backend. */
 
 export const ASSISTANT_PROVIDERS = [
+  "chatgpt",
   "glaze",
   "claude",
   "codex",

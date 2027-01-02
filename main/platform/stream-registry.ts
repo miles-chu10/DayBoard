@@ -3,6 +3,7 @@
 
 export interface StreamContext {
   signal: AbortSignal;
+  providerSignal?: AbortSignal;
 }
 
 export type StreamHandler<TPayload = unknown, TChunk = unknown, TResult = unknown> = (

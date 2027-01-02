@@ -1,9 +1,11 @@
 import type { AIProvider, CliProviderId } from "../../shared-types.js";
+import { getChatGPTState } from "./chatgpt-auth.js";
 import { getApiKey, isApiProvider } from "./api-keys.js";
 import { resolveCli } from "./cli-binaries.js";
 
 /** A saved choice is never replaced by another provider implicitly. */
 export async function resolveConfiguredProvider(preferred: AIProvider): Promise<AIProvider | null> {
+  if (preferred === "chatgpt") return (await getChatGPTState()).sharing ? preferred : null;
   if (isApiProvider(preferred)) {
     return (await getApiKey(preferred)) ? preferred : null;
   }

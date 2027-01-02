@@ -19,6 +19,7 @@ import type { AIProvider, ApiProviderId, CliProviderId, SourceId } from "@main/s
 import appIcon from "../../app-icon.png";
 import { acceleratorKeys } from "@shared/accelerator";
 import { FEEDBACK_EMAIL } from "@shared/feedback";
+import { chatGPTPreviewAvailable } from "../lib/chatgpt";
 import { isRendererDemoMode } from "../lib/demo";
 import { sendFeedback } from "../lib/feedback";
 import { nothingConnected } from "../lib/home";
@@ -44,6 +45,7 @@ import { shortcutKeys, SHORTCUTS } from "../lib/shortcuts";
 import { useStartAtLogin } from "../lib/use-start-at-login";
 import { API_KEY_HELP, useApiKeyMutations, useApiKeyStatuses } from "../settings/provider-accounts";
 import { SettingSelect } from "../settings/setting-select";
+import { ChatGPTOnboarding } from "./chatgpt-plan";
 import { AIConsentDialog } from "./ai-consent-dialog";
 import { GmailConnect } from "./gmail-connect";
 import { GoogleConnect } from "./google-sign-in";
@@ -440,6 +442,7 @@ function AiStep({
   const plan = aiPlanCopy(useLicenseStatus().data?.status);
   const selected = isSubscriptionProvider(choice) ? choice : undefined;
   const selectedStatus = useProviderStatus(selected).data;
+  const chatgptPreview = chatGPTPreviewAvailable();
   const subscriptions = SUBSCRIPTION_PROVIDERS.length > 0;
   const apiProvider = choice !== "" && isApiKeyProvider(choice) ? choice : undefined;
   const apiKeys = useApiKeyStatuses().data;
@@ -447,9 +450,11 @@ function AiStep({
   return (
     <>
       <StepHeading title="Set up AI (optional)">
-        {subscriptions
-          ? "DayBoard’s AI runs on a subscription you already have, through its command-line tool on this Mac, or on your own API key."
-          : "Choose an AI provider and paste its API key."}
+        {chatgptPreview
+          ? "Choose an AI account to connect. You can also set it up later in Settings."
+          : subscriptions
+            ? "DayBoard’s AI runs on a subscription you already have, through its command-line tool on this Mac, or on your own API key."
+            : "Choose an AI provider and paste its API key."}
       </StepHeading>
       {subscriptions ? (
         <RadioGroupPrimitive.Root
@@ -493,6 +498,7 @@ function AiStep({
           </div>
         </div>
       )}
+      {chatgptPreview ? <ChatGPTOnboarding /> : null}
       {plan ? (
         <Callout color="secondary" icon={<Sparkles />} className="mt-2">
           {plan}

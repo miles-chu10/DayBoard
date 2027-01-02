@@ -21,6 +21,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  Text,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -67,6 +68,9 @@ import {
   isApiKeyProvider,
   useSettingsEditor,
 } from "../lib/settings";
+import { chatGPTPreviewAvailable, useChatGPTModels, useChatGPTState } from "../lib/chatgpt";
+import { usesChatGPTPlan } from "../lib/chatgpt-usage";
+import { ChatGPTManageUsage } from "./chatgpt-plan";
 import { useDictation } from "../lib/use-dictation";
 import { ProviderMark } from "./provider-logo";
 import {
@@ -94,7 +98,7 @@ import { ComposerMenu, type ComposerMenuModel } from "./composer-menu";
 import { EffortPanel } from "./effort-panel";
 import { MentionChip, MentionIcon } from "./mention-chip";
 
-const PICKER_PROVIDERS: AIProvider[] = [...SUBSCRIPTION_PROVIDERS, ...API_KEY_PROVIDERS];
+const PICKER_PROVIDERS: AIProvider[] = ["chatgpt", ...SUBSCRIPTION_PROVIDERS, ...API_KEY_PROVIDERS];
 
 export const PERMISSION_OPTIONS: {
   value: AssistantPermission;
@@ -220,6 +224,13 @@ export function AssistantComposer({
   const provider = assistantProvider(settings);
   const available = useProviderAvailability().data;
   const codexModels = useCodexModels(Boolean(available?.codex));
+  const chatgptState = useChatGPTState().data;
+  const chatgptActive = usesChatGPTPlan(
+    provider,
+    chatGPTPreviewAvailable() && Boolean(available?.chatgpt),
+    chatgptState,
+  );
+  const chatgptModels = useChatGPTModels(Boolean(available?.chatgpt));
   const geminiModels = useGeminiModels(Boolean(available?.gemini));
   const apiModels = useAllApiModels(available);
   const claudeModels = useClaudeModels().data;
@@ -227,7 +238,11 @@ export function AssistantComposer({
     settings,
     codexModels.data,
     provider,
-    isApiKeyProvider(provider) ? apiModels[provider] : undefined,
+    provider === "chatgpt"
+      ? chatgptModels.data
+      : isApiKeyProvider(provider)
+        ? apiModels[provider]
+        : undefined,
     claudeModels,
   );
 
@@ -235,7 +250,12 @@ export function AssistantComposer({
     return {
       codex: codexModels.data,
       gemini: geminiModels.data,
-      api: isApiKeyProvider(option) ? apiModels[option] : undefined,
+      api:
+        option === "chatgpt"
+          ? chatgptModels.data
+          : isApiKeyProvider(option)
+            ? apiModels[option]
+            : undefined,
       claude: claudeModels,
     };
   }
@@ -503,6 +523,14 @@ export function AssistantComposer({
         onDismiss={() => setDismissed(input)}
       />
       <AIChat.Composer.Surface ref={surfaceRef} className="@container">
+        {chatgptActive ? (
+          <div className="flex flex-wrap items-center gap-x-1 px-2 pt-1">
+            <Text variant="small" color="secondary">
+              Using ChatGPT plan
+            </Text>
+            <ChatGPTManageUsage />
+          </div>
+        ) : null}
         {attachments.length || mentions.length ? (
           <div className="flex flex-wrap gap-1.5 px-2 pt-2">
             {mentions.map((mention) => (
@@ -698,7 +726,9 @@ export function AssistantComposer({
                     <>
                       <DropdownMenuLabel>Provider</DropdownMenuLabel>
                       {PICKER_PROVIDERS.filter(
-                        (option) => available?.[option] || option === provider,
+                        (option) =>
+                          (option !== "chatgpt" || chatGPTPreviewAvailable()) &&
+                          (available?.[option] || option === provider),
                       ).map((option) => (
                         <DropdownMenuSub
                           key={option}

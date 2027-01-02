@@ -5,6 +5,7 @@
  */
 
 import { appHandlers } from "./app.js";
+import { registerChatGPTHandlers } from "./chatgpt.js";
 import { registerAIHandlers } from "./ai.js";
 import { registerAssistantHistoryHandlers } from "./assistant-history.js";
 import { registerItemEditingHandlers } from "./item-editing.js";
@@ -75,6 +76,7 @@ export function registerHandlers(): void {
   registerMailHandlers();
   registerItemEditingHandlers();
   registerAIHandlers();
+  registerChatGPTHandlers();
   registerAssistantHistoryHandlers();
   registerProfileHandlers();
   registerStartupHandlers();

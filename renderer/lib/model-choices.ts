@@ -89,6 +89,7 @@ export const DEFAULT_MODEL_LABEL = {
   gemini: "Antigravity default",
   grok: "Grok Build default",
   api: "Newest available",
+  chatgpt: "ChatGPT recommended",
 } as const;
 
 const CLI_PROVIDERS: readonly AIProvider[] = ["claude", "codex", "gemini", "grok"];
@@ -104,6 +105,7 @@ export function savedModel(ai: AppSettings["ai"], provider: AIProvider): string 
   if (provider === "gemini") return ai.geminiModel;
   // Grok always runs its CLI's own default model.
   if (provider === "grok") return "";
+  if (provider === "chatgpt") return ai.chatgptModel;
   return ai.apiModels[provider];
 }
 
@@ -172,6 +174,15 @@ export function modelChoices(
       saved,
     );
   if (provider === "grok") return [{ value: "", label: DEFAULT_MODEL_LABEL[provider] }];
+  // The connected account's models, which `lists.api` carries for this provider.
+  if (provider === "chatgpt")
+    return withSaved(
+      [
+        { value: "", label: DEFAULT_MODEL_LABEL.chatgpt },
+        ...(lists.api ?? []).map((model) => ({ value: model.id, label: model.name })),
+      ],
+      saved,
+    );
   const newest = lists.api?.[0];
   return withSaved(
     [
@@ -220,7 +231,11 @@ export function applyModelChoice(
       ai.codexServiceTier = "";
   } else if (provider === "gemini") ai.geminiModel = value;
   else if (provider === "grok") return;
-  else if (!known) ai.apiModels[provider] = value;
+  // The ChatGPT route sends no effort, so there is none to keep or drop.
+  else if (provider === "chatgpt") {
+    ai.chatgptModel = value;
+    return;
+  } else if (!known) ai.apiModels[provider] = value;
   else {
     ai.apiModels[provider] = value;
     const kept = supportedEffort(

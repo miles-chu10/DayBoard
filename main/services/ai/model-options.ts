@@ -114,6 +114,16 @@ export function describeModel(
   provider: AIProvider = ai.provider,
   apiModel?: ApiModelInfo,
 ): AssistantModelInfo {
+  if (provider === "chatgpt") {
+    return {
+      provider,
+      name: apiModel?.name ?? "ChatGPT",
+      id: apiModel?.id ?? null,
+      fast: false,
+      effort: null,
+      contextWindow: apiModel?.contextWindow ?? null,
+    };
+  }
   if (isApiProvider(provider)) {
     const label = API_LABEL[provider];
     return {
@@ -182,6 +192,7 @@ export function modelSystemNote(info: AssistantModelInfo): string {
     : {
         claude: "Claude Code (the user's Claude subscription)",
         codex: "the Codex CLI (the user's ChatGPT subscription)",
+        chatgpt: "Sign in with ChatGPT (the user's ChatGPT plan)",
         gemini: "Google Antigravity (the user's Gemini subscription)",
         grok: "xAI's Grok Build CLI (the user's SuperGrok or X subscription)",
       }[info.provider];
