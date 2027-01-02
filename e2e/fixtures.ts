@@ -24,7 +24,7 @@ export interface DemoApp {
 /** The variables a launched Electron needs from this shell, including Linux's X display. */
 export function launchEnvironment(): Record<string, string> {
   return Object.fromEntries(
-    ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "DISPLAY", "XAUTHORITY"]
+    ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "DISPLAY", "XAUTHORITY", "TZ"]
       .filter((key) => process.env[key] !== undefined)
       .map((key) => [key, process.env[key] as string]),
   );

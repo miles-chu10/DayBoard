@@ -16,9 +16,16 @@ import { startMcpHttpServer } from "./services/mcp-http-server.js";
 import { mcpProjectIdForProfile } from "./services/mcp-port.js";
 import { drainAgendaStore } from "./services/agenda-store.js";
 import { drainProductivityWrites } from "./handlers/productivity.js";
-import { drainMailOutbox, hasUnsentMail, heldMailCount } from "./handlers/mail.js";
+import {
+  drainMailOutbox,
+  hasUnsentMail,
+  heldMailCount,
+  mailFailureCount,
+  mailFailureSince,
+} from "./handlers/mail.js";
 import { flushRendererNoteDrafts } from "./handlers/note-drafts.js";
 import { MailNotSentError } from "./services/mail-outbox.js";
+import { createWriteDrain } from "./services/write-drain.js";
 import { createSaveQuitGuard } from "./services/quit-guard.js";
 import {
   createInstallPreparation,
@@ -39,22 +46,22 @@ import {
 } from "./services/runtime-activity.js";
 
 let updates: ReturnType<typeof registerUpdateHandlers> | undefined;
-/** The email failure from the latest drain, known before its other saves finish. */
-let mailError: unknown;
-async function drainAppWrites(): Promise<void> {
-  // Held emails go out now (their sends are pending writes the next step waits for). One that
-  // fails is reported after the other saves finish, so quitting anyway still loses nothing else.
-  mailError = undefined;
-  await drainMailOutbox().catch((error: unknown) => {
-    mailError = error;
-  });
-  await drainProductivityWrites();
-  await drainPendingWrites();
-  await drainSettingsStores();
-  await drainAgendaStore();
-  await drainNativeThemeWrites();
-  if (mailError) throw mailError;
-}
+// Quitting and installing an update each remember which emails had already failed when they began.
+const writes = {
+  drainMail: drainMailOutbox,
+  mailFailureCount,
+  mailFailureSince,
+  hasUnsentMail,
+  saves: [
+    drainProductivityWrites,
+    drainPendingWrites,
+    drainSettingsStores,
+    drainAgendaStore,
+    drainNativeThemeWrites,
+  ],
+};
+const quitWrites = createWriteDrain(writes);
+const installWrites = createWriteDrain(writes);
 
 // macOS is shutting down, restarting or logging out. A question here would hold that up, so
 // held emails are sent without asking, as they were before the confirmation existed.
@@ -95,9 +102,9 @@ async function confirmUnfinished(error: unknown, action: "quit" | "install"): Pr
     const result = await dialog.showMessageBox({
       type: "warning",
       title: "An email is still sending",
-      message: "An email hasn't finished sending. Install the update anyway?",
-      detail: "Keep DayBoard open to let it finish. Installing now may stop it and lose its text.",
-      buttons: ["Keep Open", "Install Anyway"],
+      message: `An email hasn't finished sending. ${quitting ? "Quit" : "Install the update"} anyway?`,
+      detail: `Keep DayBoard open to let it finish. ${quitting ? "Quitting" : "Installing"} now may stop it and lose its text.`,
+      buttons: ["Keep Open", quitting ? "Quit Anyway" : "Install Anyway"],
       defaultId: 0,
       cancelId: 0,
     });
@@ -127,6 +134,7 @@ async function confirmUnfinished(error: unknown, action: "quit" | "install"): Pr
 
 const saveBeforeQuit = createSaveQuitGuard({
   confirmBeforeDrain: async () => {
+    quitWrites.begin();
     if (systemShuttingDown || !heldMailCount()) return true;
     const result = await dialog.showMessageBox({
       type: "warning",
@@ -154,7 +162,7 @@ const saveBeforeQuit = createSaveQuitGuard({
     // An unanswered macOS permission prompt is not a change to save.
     reminders.abandonAccessRequests();
     await pauseAndDrainAppOperations();
-    await drainAppWrites();
+    await quitWrites.drain();
   },
   onCancelled: () => {
     resumeAppOperations();
@@ -162,7 +170,7 @@ const saveBeforeQuit = createSaveQuitGuard({
     restoreDashboardInput = undefined;
   },
   isUpdateInstallReady: () => updates?.status().phase === "installing",
-  confirmUnfinished: (error) => confirmUnfinished(error, "quit"),
+  confirmUnfinished: (error) => confirmUnfinished(quitWrites.mailProblem() ?? error, "quit"),
   resumeQuit: () => {
     clearAttachmentPicks();
     clearReminderIdentities();
@@ -213,6 +221,7 @@ if (acquireSingleInstanceLock()) {
       await loadNativeTheme();
       registerHandlers();
       updates = registerUpdateHandlers({
+        onInstallRequested: installWrites.begin,
         prepareForInstall: createInstallPreparation({
           flushNotes: flushRendererNoteDrafts,
           drainOperations: async () => {
@@ -224,9 +233,8 @@ if (acquireSingleInstanceLock()) {
             await drained;
           },
           closeGate: pauseAppOperations,
-          drainWrites: drainAppWrites,
-          mailProblem: () =>
-            mailError ?? (hasUnsentMail() ? new MailStillSendingError() : undefined),
+          drainWrites: installWrites.drain,
+          mailProblem: installWrites.mailProblem,
           confirmUnfinished: (error) => confirmUnfinished(error, "install"),
           resume: resumeAppOperations,
         }),
