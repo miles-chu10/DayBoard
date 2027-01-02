@@ -28,6 +28,9 @@ concurrency:
   group: macos-e2e-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  DAYBOARD_PARALLEL_BUILD: "1"
+
 jobs:
   e2e:
     # Two Macs each run half of the spec files, still one test at a time on each.

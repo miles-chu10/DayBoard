@@ -28,6 +28,9 @@ concurrency:
   group: packaging-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  DAYBOARD_PARALLEL_BUILD: "1"
+
 jobs:
   beta-package:
     name: Beta app, DMG and ZIP configuration
