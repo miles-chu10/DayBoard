@@ -6,6 +6,7 @@ import type { CalendarEventItem, MailItem, SourceResult } from "@main/shared-typ
 
 import { addDays, formatMailDate, todayISO } from "../lib/dates";
 import { invoke } from "../lib/ipc";
+import { ownAddresses } from "../lib/mail-account";
 import { createPersonCardVisibility, emailOf, nameFromEmail, summarizePerson } from "../lib/people";
 import { useAccounts, useCalendarRange, useReminders, useTasks } from "../lib/queries";
 import { sourceOn, useSettings } from "../lib/settings";
@@ -158,10 +159,10 @@ export function PersonCard({
   const accounts = useAccounts();
   const [open, setOpen] = useState(false);
   const email = emailOf(person);
-  const self = accounts.data?.google.email?.toLowerCase();
+  const self = ownAddresses(accounts.data);
   const [visibility] = useState(() => createPersonCardVisibility(setOpen));
   useEffect(() => visibility.cancel, [visibility]);
-  if (!email || email === self) return <>{children}</>;
+  if (!email || self.includes(email)) return <>{children}</>;
 
   const displayName = name?.trim() && !name.includes("@") ? name.trim() : null;
   const hover = {

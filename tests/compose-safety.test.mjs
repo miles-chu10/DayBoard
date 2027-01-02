@@ -92,7 +92,7 @@ test("a draft is not sent from an account it wasn't written in", async () => {
   reply.state.scope = "google:b";
   await replyElement.type(replyElement.props).props.onConfirm();
   assert.equal(reply.state.invokes.length, 0);
-  assert.ok(reply.state.values.some((value) => /different Google account/.test(value)));
+  assert.ok(reply.state.values.some((value) => /different email account/.test(value)));
 });
 
 test("a send names the account the draft was written in", async () => {

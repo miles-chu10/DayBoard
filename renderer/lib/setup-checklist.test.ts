@@ -47,6 +47,21 @@ test("a new install is offered the one-click sources before Google", () => {
   );
 });
 
+test("another email account finishes the email step without Google", () => {
+  const otherMail = {
+    connected: true,
+    email: "me@example.test",
+    rejected: false,
+    provider: "other" as const,
+    scope: "imap:0123456789ab",
+  };
+  const email = (overrides: Partial<AccountsStatus>) =>
+    steps({ accounts: accounts(overrides) }).find((step) => step.id === "gmail");
+  assert.equal(email({ otherMail })?.done, true);
+  assert.equal(email({ otherMail, google: google(true) })?.done, true);
+  assert.equal(email({ otherMail: { ...otherMail, connected: false, rejected: true } }), undefined);
+});
+
 test("Gmail is a step only once Google is signed in", () => {
   const signedIn = steps({ accounts: accounts({ google: google(true) }) });
   assert.deepEqual(

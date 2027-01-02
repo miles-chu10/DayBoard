@@ -277,7 +277,8 @@ const stubs = {
       };
       export const isDemoMode = () => globalThis.__mailFixture.demoData !== false;
       export const demoSubscriptionMessages = () => [];`,
-      "../services/gmail-imap.js": `export const getReplyContext = async (id) => ({
+      "../services/mail-service.js": `export const otherMailScope = async () => globalThis.__mailFixture.otherScope ?? null;
+      export const getReplyContext = async (id) => ({
         to: "Sam Patel <sam@y.org>", subject: "Lunch today?", messageId: "<m-" + id + "@mail>",
         references: "<m-" + id + "@mail>", threadId: "t-" + id,
       });
@@ -424,6 +425,30 @@ test("a held email is not sent from a different account than the one that wrote 
   }
 });
 
+test("an email held for Gmail is not sent from another email account connected meanwhile", async () => {
+  globalThis.__mailFixture.undoSeconds = 5;
+  try {
+    const before = sent.length;
+    await invoke("mail:send", { kind: "new", to: "a@x.com", subject: "Hi", body: "From Gmail" });
+    globalThis.__mailFixture.otherScope = "imap:0123456789ab";
+    await assert.rejects(mail.drainMailOutbox(), /email account changed/);
+    assert.equal(sent.length, before);
+    // What is written in the other account goes out while it is connected.
+    await call("mail:send", {
+      kind: "new",
+      to: "a@x.com",
+      subject: "Hi",
+      body: "From the other account",
+      expectedScope: "imap:0123456789ab",
+    });
+    await mail.drainMailOutbox();
+    assert.equal(sent.length, before + 1);
+  } finally {
+    delete globalThis.__mailFixture.otherScope;
+    globalThis.__mailFixture.undoSeconds = 0;
+  }
+});
+
 test("a draft is refused when the account changed while it was being written", async () => {
   const before = sent.length;
   await assert.rejects(
@@ -475,6 +500,20 @@ test("snoozing archives the email and records when it comes back", async () => {
 
   await invoke("mail:unsnooze", { messageId: "m6" });
   assert.deepEqual(modified.at(-1), ["m6", [], ["INBOX"]]);
+  assert.deepEqual(await invoke("mail:schedule"), []);
+});
+
+test("an email that couldn't be found again later can't be snoozed", async () => {
+  const before = modified.length;
+  await assert.rejects(
+    invoke("mail:snooze", {
+      ...lunch,
+      messageId: "imap:0123456789ab:u:7:42",
+      until: Date.now() + 3_600_000,
+    }),
+    /no ID to find it by later/,
+  );
+  assert.equal(modified.length, before);
   assert.deepEqual(await invoke("mail:schedule"), []);
 });
 

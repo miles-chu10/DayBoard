@@ -1,5 +1,5 @@
 import * as React from "react";
-import { CalendarDays, CircleCheck, Power, Sparkles } from "lucide-react";
+import { CalendarDays, CircleCheck, Mail, Power, Sparkles } from "lucide-react";
 import { Button, Text, toast } from "@renderer/ui";
 import { cn } from "@renderer/ui/utils";
 import type { AccountsStatus } from "@main/shared-types";
@@ -118,10 +118,14 @@ function SetupChecklistCard({
       action: <GoogleConnect />,
     },
     gmail: {
-      icon: <GmailLogo className="size-4 text-support-red" />,
-      title: "Gmail",
+      icon: accounts.otherMail?.connected ? (
+        <Mail className="size-4 text-support-red" />
+      ) : (
+        <GmailLogo className="size-4 text-support-red" />
+      ),
+      title: accounts.otherMail?.connected ? "Email" : "Gmail",
       detail: "Your inbox, with an app password from your Google account. Takes a few minutes.",
-      doneDetail: accounts.gmail.email ?? "Connected",
+      doneDetail: accounts.otherMail?.email ?? accounts.gmail.email ?? "Connected",
       action: <GmailConnect size="small" />,
     },
     login: {

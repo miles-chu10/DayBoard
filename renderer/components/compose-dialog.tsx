@@ -1,9 +1,15 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Dialog, Field, FieldGroup, Input, Text, Textarea, toast } from "@renderer/ui";
-import type { MailSendRequest, MailSendResult, MailSendTicket } from "@main/shared-types";
+import type {
+  AccountsStatus,
+  MailSendRequest,
+  MailSendResult,
+  MailSendTicket,
+} from "@main/shared-types";
 
 import { errorMessage, invoke } from "../lib/ipc";
+import { mailScope } from "../lib/mail-account";
 import { queryKeys } from "../lib/queries";
 
 export interface ComposeDraft {
@@ -43,7 +49,11 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
   const waitingDrafts = useRef<ComposeDraft[]>([]);
   const tickets = useRef(new Map<string, { toastId: string | number; restore: () => void }>());
   const queryClient = useQueryClient();
-  const currentScope = () => queryClient.getQueryData<string>(queryKeys.agendaScope);
+  const currentScope = () =>
+    mailScope(
+      queryClient.getQueryData<AccountsStatus>(queryKeys.accounts),
+      queryClient.getQueryData<string>(queryKeys.agendaScope),
+    );
 
   function openCompose(next?: Partial<ComposeDraft>, options?: { recovered?: boolean }) {
     const opened = { ...EMPTY, ...next, scope: next?.scope ?? currentScope() };
@@ -175,14 +185,14 @@ function ComposeDialog({
     if (current && current !== expectedScope) {
       if (reply) {
         setError(
-          "This reply was started in a different Google account. Switch back to that account to send it.",
+          "This reply was started in a different email account. Switch back to that account to send it.",
         );
         return;
       }
       // Sending from the new account has to be a deliberate second press.
       setValue((draft) => ({ ...draft, scope: current }));
       setError(
-        "Your Google account changed while you were writing. Press Send again to send this from the account that's connected now.",
+        "Your email account changed while you were writing. Press Send again to send this from the account that's connected now.",
       );
       return;
     }

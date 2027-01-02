@@ -6,6 +6,7 @@ import type { MailItem, SourceResult } from "@main/shared-types";
 
 import { formatMailDate } from "../lib/dates";
 import { errorMessage, invoke, openExternal } from "../lib/ipc";
+import { emailTaskNotes, gmailMessageUrl } from "../lib/mail-account";
 import { useAddEmailTask } from "../lib/email-task";
 import { queryKeys, useAccounts } from "../lib/queries";
 import { TRIAGE_LABEL, type TriageResult } from "../lib/triage";
@@ -92,7 +93,7 @@ export function MailRow({
 
   const addTask = useAddEmailTask();
 
-  const gmailUrl = `https://mail.google.com/mail/${email ? `?authuser=${encodeURIComponent(email)}` : ""}#all/${message.threadId}`;
+  const gmailUrl = gmailMessageUrl(message, email);
   const badge = triage ? TRIAGE_LABEL[triage.category] : null;
 
   const actions = (
@@ -118,7 +119,7 @@ export function MailRow({
           onClick={() =>
             addTask.mutate({
               title: triage.task,
-              notes: `From email: ${message.subject}\n${gmailUrl}`,
+              notes: emailTaskNotes(message, email),
             })
           }
         >
@@ -138,16 +139,18 @@ export function MailRow({
           <Archive />
         </Button>
       ) : null}
-      <Button
-        size="small"
-        variant="transparent"
-        iconOnly
-        aria-label="Open in Gmail"
-        title="Open in Gmail"
-        onClick={() => void openExternal(gmailUrl)}
-      >
-        <ExternalLink />
-      </Button>
+      {gmailUrl ? (
+        <Button
+          size="small"
+          variant="transparent"
+          iconOnly
+          aria-label="Open in Gmail"
+          title="Open in Gmail"
+          onClick={() => void openExternal(gmailUrl)}
+        >
+          <ExternalLink />
+        </Button>
+      ) : null}
     </>
   );
 

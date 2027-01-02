@@ -631,7 +631,7 @@ test("demo MCP endpoints reject before any source service can run", async () => 
     export const getMessageBody = createEvent; export const listCompletedTasks = createEvent;
     export const listEventsBetweenWithCoverage = createEvent;
     export const listInbox = createEvent; export const listTasks = createEvent;
-    export const modifyMessage = createEvent; export const setTaskCompleted = createEvent;
+    export const modifyMessage = createEvent; export const otherMailScope = createEvent; export const setTaskCompleted = createEvent;
   `;
   const plugin = {
     name: "demo-mcp-boundary",
@@ -642,7 +642,7 @@ test("demo MCP endpoints reject before any source service can run", async () => 
           `export const ipcMain = { broadcast() {} }; export const logger = { error() {}, warn() {}, info() {} };`,
         ],
         ["./google-api.js", sourceStub],
-        ["./gmail-imap.js", sourceStub],
+        ["./mail-service.js", sourceStub],
         [
           "./google-auth.js",
           `export class GoogleAuthError extends Error {}; export const getGoogleStatus = async () => ({ connected: false, email: null });`,

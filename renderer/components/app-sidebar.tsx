@@ -35,6 +35,7 @@ import { assistantProvider } from "../lib/ai-models";
 import { eventDayKey, formatTimeOfDay, isEventPast, toISODate } from "../lib/dates";
 import { connectionStatus } from "../lib/connection-status";
 import { sidebarRows, type NavItem } from "../lib/navigation";
+import { usesOtherMail } from "../lib/mail-account";
 import { needsYou } from "../lib/home";
 import { readTriageMap, useTriageChanges } from "../lib/triage";
 import { dueFollowUps, useMailSchedule } from "../lib/mail-schedule";
@@ -43,13 +44,14 @@ import { invoke, openExternal, openSettings } from "../lib/ipc";
 import { useProfileAvatar } from "../lib/profile-avatar";
 import { useAccounts, useCalendar, useMail, useReminders, useTasks } from "../lib/queries";
 import { featureOn, sourceOn, useSettings } from "../lib/settings";
-import { COLOR_CLASS, SOURCE_META, sourceColor, sourceColorVar } from "../lib/sources";
+import { COLOR_CLASS, sourceColor, sourceColorVar } from "../lib/sources";
 import { buildTodos } from "../lib/todos";
 import { useAgendaClock } from "../lib/use-agenda-clock";
 import { NewItemButton } from "./new-item-button";
 import { EventDetail } from "./event-detail";
 import { ProviderMark } from "./provider-logo";
 import { LicenseStatusControl, ProBadge } from "./license-gate";
+import { SourceLogo } from "./source-dot";
 import { sourceStatusShort } from "./source-gate";
 
 /**
@@ -94,14 +96,17 @@ function plural(count: number, word: string): string {
 }
 
 /** What is wrong with a source, if anything. A healthy source shows only its count. */
-function sourceProblem(query: {
-  isPending: boolean;
-  isError: boolean;
-  data?: SourceResult<unknown>;
-}): string | undefined {
+function sourceProblem(
+  query: {
+    isPending: boolean;
+    isError: boolean;
+    data?: SourceResult<unknown>;
+  },
+  otherMail?: boolean,
+): string | undefined {
   if (query.isPending) return undefined;
   if (!query.data) return "Unavailable";
-  if (query.data.state !== "ok") return sourceStatusShort(query.data) ?? undefined;
+  if (query.data.state !== "ok") return sourceStatusShort(query.data, otherMail) ?? undefined;
   if (query.isError || query.data.refreshError) return "Refresh failed";
   if (query.data.coverage?.complete === false) return "Partially loaded";
   return undefined;
@@ -181,7 +186,7 @@ export function AppSidebar() {
   const problems: Record<SourceId, string | undefined> = {
     tasks: sourceProblem(tasks),
     reminders: sourceProblem(reminders),
-    mail: sourceProblem(mail),
+    mail: sourceProblem(mail, usesOtherMail(accounts.data)),
     calendar: sourceProblem(calendar),
   };
 
@@ -247,7 +252,6 @@ export function AppSidebar() {
           <NotebookPen className="size-[18px]" strokeWidth={1.75} />
         </SidebarSymbol>
       );
-    const Icon = SOURCE_META[id].icon;
     const color = sourceColor(settings, id);
     return (
       <SidebarSymbol
@@ -256,7 +260,7 @@ export function AppSidebar() {
           background: `color-mix(in srgb, ${sourceColorVar(color)} 12%, transparent)`,
         }}
       >
-        <Icon className="size-[18px]" />
+        <SourceLogo source={id} className="size-[18px]" />
       </SidebarSymbol>
     );
   }

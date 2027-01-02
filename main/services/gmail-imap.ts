@@ -3,8 +3,6 @@
 // security assessment every year. IDs stay in the Gmail API's hex form, so saved snoozes,
 // follow-ups and links keep working.
 
-import { randomUUID } from "node:crypto";
-
 import { ImapFlow, type FetchMessageObject, type MailboxLockObject } from "imapflow";
 import nodemailer from "nodemailer";
 
@@ -24,27 +22,13 @@ import {
   replySubject,
   type ComposedMessage,
 } from "./mail-compose.js";
+import { internalTime, messageBody, newMessageId, searchUids, snippets } from "./mail-fetch.js";
 import type { SubscriptionMessage } from "./mail-subscriptions.js";
-import {
-  addressOf,
-  cleanBody,
-  decodePart,
-  formatAddress,
-  gmailDecimalId,
-  gmailHexId,
-  htmlToText,
-  parseHeaders,
-  snippetFrom,
-  textPartOf,
-  type BodyStructure,
-  type TextPart,
-} from "./mail-text.js";
+import { addressOf, formatAddress, gmailDecimalId, gmailHexId, parseHeaders } from "./mail-text.js";
 
 const IMAP_HOST = "imap.gmail.com";
 const SMTP_HOST = "smtp.gmail.com";
 const IDLE_LOGOUT_MS = 60_000;
-const SNIPPET_BYTES = 3000;
-const BODY_BYTES = 512 * 1024;
 const RELATED_THREAD_LIMIT = 3;
 const THREAD_FETCH_BATCH = 200;
 
@@ -247,21 +231,11 @@ export async function disconnectGmail(): Promise<void> {
 
 // ── Reading ─────────────────────────────────────────────────────────────
 
-async function searchUids(client: ImapFlow, query: object, max?: number): Promise<number[]> {
-  const uids = (await client.search(query, { uid: true })) || [];
-  return uids.sort((a, b) => b - a).slice(0, max);
-}
-
 async function uidFor(client: ImapFlow, id: string): Promise<number> {
   const decimal = gmailDecimalId(id);
   const uid = decimal ? (await searchUids(client, { emailId: decimal }, 1))[0] : undefined;
   if (!uid) throw new Error("That email is no longer in Gmail.");
   return uid;
-}
-
-function internalTime(message: FetchMessageObject): number {
-  const date = message.internalDate;
-  return date instanceof Date ? date.getTime() : date ? Date.parse(date) || 0 : 0;
 }
 
 function mailItem(message: FetchMessageObject, emailId: string, snippet = ""): MailItem {
@@ -277,29 +251,6 @@ function mailItem(message: FetchMessageObject, emailId: string, snippet = ""): M
     date: new Date(internalTime(message) || Date.now()).toISOString(),
     unread: !message.flags?.has("\\Seen"),
   };
-}
-
-/** The start of each message's text, with one FETCH per distinct MIME section. */
-async function snippets(
-  client: ImapFlow,
-  parts: Map<number, TextPart>,
-): Promise<Map<number, string>> {
-  const byKey = new Map<string, number[]>();
-  for (const [uid, part] of parts) byKey.set(part.key, [...(byKey.get(part.key) ?? []), uid]);
-  const result = new Map<number, string>();
-  for (const [key, uids] of byKey) {
-    for await (const message of client.fetch(
-      uids.join(","),
-      { uid: true, bodyParts: [{ key, maxLength: SNIPPET_BYTES }] },
-      { uid: true },
-    )) {
-      const raw = message.bodyParts?.values().next().value;
-      const part = parts.get(message.uid);
-      if (!raw || !part) continue;
-      result.set(message.uid, snippetFrom(decodePart(raw, part, !!message.binaryParts?.size)));
-    }
-  }
-  return result;
 }
 
 async function listMessages(query: string, max: number): Promise<MailItem[]> {
@@ -320,12 +271,7 @@ async function listMessages(query: string, max: number): Promise<MailItem[]> {
       { uid: true },
     ))
       messages.push(message);
-    const parts = new Map<number, TextPart>();
-    for (const message of messages) {
-      const part = textPartOf(message.bodyStructure as BodyStructure | undefined);
-      if (part) parts.set(message.uid, part);
-    }
-    const previews = await snippets(client, parts);
+    const previews = await snippets(client, messages);
     return messages
       .filter((message) => message.emailId)
       .sort((a, b) => internalTime(b) - internalTime(a))
@@ -404,31 +350,8 @@ export function searchRelatedMail(
   return distinctThreads ? listRecentThreads(query) : listMessages(query, 8);
 }
 
-async function streamText(content: NodeJS.ReadableStream): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of content) chunks.push(Buffer.from(chunk as Buffer));
-  return Buffer.concat(chunks).toString("utf8");
-}
-
 export function getMessageBody(id: string): Promise<string> {
-  return withGmail("read", async ({ client }) => {
-    const uid = await uidFor(client, id);
-    const message = await client.fetchOne(
-      String(uid),
-      { uid: true, bodyStructure: true },
-      { uid: true },
-    );
-    const part = message ? textPartOf(message.bodyStructure as BodyStructure | undefined) : null;
-    if (!part) return "";
-    // download() removes the transfer encoding and converts the charset to UTF-8.
-    const download = await client.download(String(uid), part.key, {
-      uid: true,
-      maxBytes: BODY_BYTES,
-    });
-    if (!download.content) return "";
-    const text = await streamText(download.content);
-    return cleanBody(part.html ? htmlToText(text) : text);
-  });
+  return withGmail("read", async ({ client }) => messageBody(client, await uidFor(client, id)));
 }
 
 export interface ReplyContext {
@@ -553,10 +476,6 @@ export function modifyMessage(
     if (addLabelIds.includes("UNREAD")) await client.messageFlagsRemove(uid, ["\\Seen"], options);
     if (removeLabelIds.includes("UNREAD")) await client.messageFlagsAdd(uid, ["\\Seen"], options);
   });
-}
-
-function newMessageId(email: string): string {
-  return `<${randomUUID()}@${email.split("@")[1] || "dayboard.app"}>`;
 }
 
 export function createReplyDraft(id: string, body: string): Promise<{ draftId: string }> {

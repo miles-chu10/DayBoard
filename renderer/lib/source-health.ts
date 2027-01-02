@@ -5,6 +5,7 @@ export type SourceHealth = "ok" | "loading" | "not-connected" | "problem";
 interface Accounts {
   google: Pick<AccountsStatus["google"], "connected">;
   gmail: Pick<AccountsStatus["gmail"], "email" | "rejected">;
+  otherMail?: Pick<NonNullable<AccountsStatus["otherMail"]>, "email">;
 }
 
 /**
@@ -35,7 +36,9 @@ export function sourceHealth(
       return unless(accounts?.google.connected);
     case "mail-not-connected":
       // A saved address means a password was accepted once, even before its rejection is known.
-      return unless(Boolean(accounts?.gmail.email) || accounts?.gmail.rejected);
+      return unless(
+        Boolean(accounts?.gmail.email || accounts?.otherMail?.email) || accounts?.gmail.rejected,
+      );
     case "no-access":
       // Once macOS has asked, access may have worked until it was turned off.
       return data.access === "not-determined" ? "not-connected" : "problem";

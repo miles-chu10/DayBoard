@@ -353,7 +353,7 @@ export function GeneralTab() {
           <MailSettings />
 
           <FieldSet title="Data" id="settings-search-data" tabIndex={-1}>
-            <Field label="Inbox size" description="How many recent Gmail inbox messages to load.">
+            <Field label="Inbox size" description="How many recent inbox messages to load.">
               <SettingSelect
                 label="Inbox size"
                 value={String(settings.mail.maxMessages)}

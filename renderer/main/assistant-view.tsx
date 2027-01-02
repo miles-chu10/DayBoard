@@ -61,6 +61,7 @@ import {
 import { KIND_LABEL, KIND_SOURCE, createItem } from "../lib/create-items";
 import { dayHeading, formatClock, todayISO } from "../lib/dates";
 import { errorMessage, invoke, openSettings } from "../lib/ipc";
+import { mailAddress } from "../lib/mail-account";
 import { chatAsNote } from "../lib/chat-note";
 import { useAssistantHistory } from "../lib/assistant-history";
 import type { AssistantViewAction } from "../lib/assistant-commands";
@@ -556,7 +557,7 @@ function AssistantSession({
       calendar: calendar.data,
       mail: mail.data,
       triage: readTriageMap(),
-      userEmail: accounts.data?.google.email ?? null,
+      userEmail: mailAddress(accounts.data),
       userName: displayName(settings, accounts.data?.google.email, accounts.data?.macName),
       permission,
       canCreate: {

@@ -11,6 +11,7 @@ import { useAITask } from "./ai";
 import { PREP_SYSTEM, buildMeetingPrepPrompt } from "./ai-prompts";
 import { formatTimeOfDay } from "./dates";
 import { invoke } from "./ipc";
+import { ownAddresses } from "./mail-account";
 import { useAccounts, useReminders, useTasks } from "./queries";
 import { sourceOn, useSettings } from "./settings";
 import { readStored, writeStored } from "./storage";
@@ -61,8 +62,8 @@ export function useMeetingPrep(event: CalendarEventItem) {
     () => readStored(STORAGE_KEY, isPrepMap)?.[event.id] ?? null,
   );
 
-  const selfEmail = accounts.data?.google.email?.toLowerCase();
-  const attendees = event.attendees.filter((email) => email.toLowerCase() !== selfEmail);
+  const self = ownAddresses(accounts.data);
+  const attendees = event.attendees.filter((email) => !self.includes(email.toLowerCase()));
   const mailOn = sourceOn(settings, "mail");
 
   const related = useQuery({

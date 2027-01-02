@@ -57,6 +57,18 @@ test("the owner is the connected account; an unknown address means nothing is ca
     "google:alex@example.com|gmail:alex@example.com",
   );
   assert.equal(launchCacheOwner(accounts(null)), "google:|gmail:");
+  // Mail saved from Gmail is never shown for another email account, or the other way round.
+  const otherMail = {
+    connected: true,
+    email: "Me@Example.test",
+    rejected: false,
+    provider: "other" as const,
+    scope: "imap:0123456789ab",
+  };
+  assert.equal(
+    launchCacheOwner({ ...accounts(null), otherMail }),
+    "google:|gmail:|mail:me@example.test",
+  );
   const unknown = accounts("a@example.com");
   unknown.google.email = null;
   assert.equal(launchCacheOwner(unknown), null);

@@ -1,5 +1,6 @@
 import type { RequestUsage } from "../shared/ai-usage.js";
 import type { AILanguage } from "../shared/ai-language.js";
+import type { MailProviderId, MailServer } from "../shared/mail-providers.js";
 
 // Types shared by the backend handlers and the renderer (renderer imports these type-only).
 
@@ -383,11 +384,29 @@ export interface GmailAccountStatus {
   rejected: boolean;
 }
 
+/** An email account other than Gmail. While one is saved, DayBoard's mail comes from it. */
+export interface MailAccountStatus {
+  connected: boolean;
+  email: string | null;
+  /** The server turned the saved password down. */
+  rejected: boolean;
+  provider: MailProviderId | null;
+  /** What drafts, snoozes and follow-ups from this account carry; null when there is none. */
+  scope: string | null;
+  /** How it signs in, so a new password doesn't mean typing these again. */
+  imap?: MailServer;
+  smtp?: MailServer;
+  /** Only when it isn't the email address. */
+  username?: string;
+}
+
 export interface AccountsStatus {
   /** The full name on this Mac's user account, when it has one. Never set in demo mode. */
   macName?: string;
   google: GoogleAccountStatus;
   gmail: GmailAccountStatus;
+  /** Missing in a status saved by a version that only had Gmail. */
+  otherMail?: MailAccountStatus;
   reminders: RemindersAccess;
   /** Access to the Mac's Calendar app (iCloud, Exchange and other accounts set up there). */
   calendar: RemindersAccess;

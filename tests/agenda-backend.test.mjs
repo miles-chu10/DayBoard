@@ -93,12 +93,21 @@ const gmailStub = `
 export async function getGmailStatus() { return { connected: false, email: null, rejected: false }; }
 export async function connectGmail() {}
 export async function disconnectGmail() {}
+`;
+const mailServiceStub = `
 export async function createReplyDraft() { return { draftId: "draft" }; }
 export async function getMessage() { throw new Error("unexpected Gmail read"); }
 export async function getMessageBody() { return ""; }
 export async function listInbox() { return []; }
 export async function modifyMessage() {}
 export async function searchRelatedMail() { return []; }
+`;
+
+const otherMailStub = `
+export async function getMailAccountStatus() { return { connected: false, email: null, rejected: false, provider: null, scope: null }; }
+export async function verifyMailAccount() {}
+export async function connectMailAccount() {}
+export async function disconnectMailAccount() {}
 `;
 
 const authStub = `
@@ -154,6 +163,8 @@ function providerPlugin() {
     ["dayboard:platform", backendStub],
     ["../services/google-api.js", googleStub],
     ["../services/gmail-imap.js", gmailStub],
+    ["../services/mail-service.js", mailServiceStub],
+    ["../services/imap-mail.js", otherMailStub],
     ["../services/google-auth.js", authStub],
     ["../services/apple-reminders.js", remindersStub],
     ["../services/apple-calendar.js", macCalendarOffStub],

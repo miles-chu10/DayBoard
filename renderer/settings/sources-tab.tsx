@@ -12,8 +12,13 @@ import { EMAIL_TASK_TARGET_LABEL } from "../lib/email-task";
 import { errorMessage, invoke } from "../lib/ipc";
 import { useAccounts, useCalendars, useConnectGoogle, useItemLists } from "../lib/queries";
 import { useSettingsEditor } from "../lib/settings";
-import { COLOR_OPTIONS, SOURCE_IDS, SOURCE_META } from "../lib/sources";
-import { GmailSettings, GoogleSettings, RemindersSettings } from "./account-settings";
+import { COLOR_OPTIONS, SOURCE_IDS, useSourceLabel } from "../lib/sources";
+import {
+  GmailSettings,
+  GoogleSettings,
+  OtherMailSettings,
+  RemindersSettings,
+} from "./account-settings";
 import { MacCalendarSettings } from "./mac-calendar-settings";
 import { SettingSelect } from "./setting-select";
 
@@ -265,6 +270,7 @@ function ListSyncSettings() {
 export function SourcesTab() {
   const { settings, edit } = useSettingsEditor();
   const accounts = useAccounts();
+  const sourceLabel = useSourceLabel();
 
   return (
     <>
@@ -279,7 +285,7 @@ export function SourcesTab() {
             <Field key={id} label={<SourceHeading source={id} />}>
               <div className="flex items-center gap-3">
                 <SettingSelect
-                  label={`${SOURCE_META[id].label} color`}
+                  label={`${sourceLabel(id)} color`}
                   value={settings.sources[id].color}
                   options={COLOR_OPTIONS}
                   onChange={(value) =>
@@ -295,7 +301,7 @@ export function SourcesTab() {
                       draft.sources[id].enabled = checked;
                     })
                   }
-                  aria-label={`Show ${SOURCE_META[id].label}`}
+                  aria-label={`Show ${sourceLabel(id)}`}
                 />
               </div>
             </Field>
@@ -328,7 +334,13 @@ export function SourcesTab() {
       </FieldSet>
 
       <GoogleSettings status={accounts.data?.google} />
-      {accounts.data?.google.connected ? <GmailSettings status={accounts.data.gmail} /> : null}
+      {accounts.data?.google.connected ? (
+        <GmailSettings
+          status={accounts.data.gmail}
+          waiting={Boolean(accounts.data.otherMail?.email)}
+        />
+      ) : null}
+      {accounts.data ? <OtherMailSettings accounts={accounts.data} /> : null}
       {accounts.data?.google.connected ? <CalendarsSettings /> : null}
       <MacCalendarSettings
         access={accounts.data?.calendar}

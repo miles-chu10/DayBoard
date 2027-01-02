@@ -10,6 +10,7 @@ import type {
 import { errorMessage, invoke } from "../lib/ipc";
 import { queryKeys, useRequestRemindersAccess } from "../lib/queries";
 import { GmailConnect } from "../components/gmail-connect";
+import { MailAccountConnect } from "../components/mail-account-connect";
 import {
   GoogleConnect,
   GoogleReconnectButton,
@@ -90,7 +91,14 @@ export function GoogleSettings({ status }: { status: GoogleAccountStatus | undef
   );
 }
 
-export function GmailSettings({ status }: { status: GmailAccountStatus }) {
+export function GmailSettings({
+  status,
+  waiting,
+}: {
+  status: GmailAccountStatus;
+  /** Another email account is showing instead. */
+  waiting: boolean;
+}) {
   const queryClient = useQueryClient();
   const disconnect = useMutation({
     mutationFn: () => invoke<AccountsStatus>("gmail:disconnect"),
@@ -118,6 +126,8 @@ export function GmailSettings({ status }: { status: GmailAccountStatus }) {
       >
         {status.rejected ? (
           <Status variant="warning">Needs a new password</Status>
+        ) : status.connected && waiting ? (
+          <Status variant="neutral">Not shown while other email is connected</Status>
         ) : status.connected ? (
           <Status variant="success">Connected</Status>
         ) : (
@@ -129,6 +139,61 @@ export function GmailSettings({ status }: { status: GmailAccountStatus }) {
           label={status.connected || status.rejected ? "Change App Password" : "Connect Gmail"}
         />
         {status.connected || status.rejected ? (
+          <Button onClick={() => disconnect.mutate()} disabled={disconnect.isPending}>
+            Disconnect
+          </Button>
+        ) : null}
+      </Field>
+    </FieldSet>
+  );
+}
+
+/** An email account other than Gmail, which takes Gmail's place while it is saved. */
+export function OtherMailSettings({ accounts }: { accounts: AccountsStatus }) {
+  const queryClient = useQueryClient();
+  const status = accounts.otherMail;
+  const gmailSaved = accounts.gmail.connected || accounts.gmail.rejected;
+  const disconnect = useMutation({
+    mutationFn: () => invoke<AccountsStatus>("mailAccount:disconnect"),
+    onSuccess: (next) => {
+      queryClient.setQueryData(queryKeys.accounts, next);
+      toast.success(
+        next.gmail.connected ? "Email disconnected. Gmail is back." : "Email disconnected",
+      );
+    },
+    onError: (error) => toast.error(`Couldn't disconnect this email: ${errorMessage(error)}`),
+  });
+
+  return (
+    <FieldSet
+      title="Other Email"
+      id="settings-search-other-email"
+      tabIndex={-1}
+      description="For IONOS, GoDaddy, iCloud, Yahoo, Fastmail and other IMAP accounts. DayBoard shows one inbox at a time, so this account replaces Gmail while it’s connected."
+    >
+      <Field
+        label="Account"
+        description={
+          status?.rejected
+            ? `The server stopped accepting the saved password for ${status.email}. Enter a new one.`
+            : status?.email
+              ? `${status.email}${gmailSaved ? ". Your Gmail connection is kept. Emails you snoozed there wait until you disconnect this account." : ""}`
+              : "Connect an email account that isn’t Gmail."
+        }
+      >
+        {status?.rejected ? (
+          <Status variant="warning">Needs a new password</Status>
+        ) : status?.connected ? (
+          <Status variant="success">Connected</Status>
+        ) : (
+          <Status variant="neutral">Not connected</Status>
+        )}
+      </Field>
+      <Field>
+        <MailAccountConnect
+          label={status?.email ? "Change Account or Password" : "Connect Email"}
+        />
+        {status?.email ? (
           <Button onClick={() => disconnect.mutate()} disabled={disconnect.isPending}>
             Disconnect
           </Button>

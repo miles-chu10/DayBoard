@@ -35,7 +35,9 @@ export function launchCacheOwner(status: AccountsStatus | undefined): string | n
   const google = status.google.connected ? status.google.email?.trim().toLowerCase() : "";
   const gmail = status.gmail.connected ? status.gmail.email?.trim().toLowerCase() : "";
   if (google === undefined || google === null || gmail === undefined || gmail === null) return null;
-  return `google:${google}|gmail:${gmail}`;
+  // While another email account is saved, the mail is that account's.
+  const other = status.otherMail?.email?.trim().toLowerCase();
+  return `google:${google}|gmail:${gmail}${other ? `|mail:${other}` : ""}`;
 }
 
 function isOkResult(value: unknown): value is OkResult {

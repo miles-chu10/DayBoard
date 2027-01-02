@@ -16,17 +16,22 @@ import {
   listEventsBetweenWithCoverage,
   setTaskCompleted,
 } from "../services/google-api.js";
+import { connectGmail, disconnectGmail, getGmailStatus } from "../services/gmail-imap.js";
 import {
-  connectGmail,
+  connectMailAccount,
+  disconnectMailAccount,
+  getMailAccountStatus,
+  verifyMailAccount,
+} from "../services/imap-mail.js";
+import { parseMailAccountInput } from "../services/mail-account-input.js";
+import {
   createReplyDraft,
-  disconnectGmail,
-  getGmailStatus,
   getMessage,
   getMessageBody,
   listInbox,
   modifyMessage,
   searchRelatedMail,
-} from "../services/gmail-imap.js";
+} from "../services/mail-service.js";
 import {
   GoogleAuthError,
   authorizeGoogle,
@@ -212,13 +217,14 @@ function requireUUID(value: unknown, channel: string): string {
 
 export async function getAccountsStatus(): Promise<AccountsStatus> {
   if (isDemoMode()) return demoAccounts;
-  const [google, gmail, reminders, calendar] = await Promise.all([
+  const [google, gmail, otherMail, reminders, calendar] = await Promise.all([
     getGoogleStatus(),
     getGmailStatus(),
+    getMailAccountStatus(),
     getRemindersAccess(),
     getCalendarAccess(),
   ]);
-  return { google, gmail, reminders, calendar };
+  return { google, gmail, otherMail, reminders, calendar };
 }
 
 async function agendaScope(): Promise<string | null> {
@@ -700,6 +706,27 @@ export function registerProductivityHandlers(): void {
     return status;
   });
 
+  ipcMain.handle("mailAccount:connect", async (_event, payload: unknown) => {
+    const channel = "mailAccount:connect";
+    assertNotDemo(channel);
+    const input = parseMailAccountInput(asObject(payload, channel));
+    // Checking both servers can take a while, so the account is only locked for the switch.
+    const account = await googleMutation(channel, () => verifyMailAccount(input));
+    while (hasPendingWrites()) await drainPendingWrites();
+    const status = await changeAccount(() =>
+      googleMutation(channel, () => connectMailAccount(account)),
+    );
+    ipcMain.broadcast("data:changed", { source: "mail" });
+    return status;
+  });
+
+  ipcMain.handle("mailAccount:disconnect", async () => {
+    assertNotDemo("mailAccount:disconnect");
+    const status = await changeAccount(disconnectMailAccount);
+    ipcMain.broadcast("data:changed", { source: "mail" });
+    return status;
+  });
+
   // Google Tasks
   ipcMain.handle("tasks:list", async () => {
     const result = isDemoMode()
@@ -816,7 +843,7 @@ export function registerProductivityHandlers(): void {
     ipcMain.broadcast("data:changed", { source: "reminders" });
   });
 
-  // Gmail
+  // Email: Gmail, or the other account when one is connected.
   ipcMain.handle("mail:list", async () => {
     const settings = await getSettings();
     if (isDemoMode()) return demoMail(settings.mail.maxMessages);

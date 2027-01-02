@@ -115,6 +115,7 @@ export function nothingConnected(accounts: AccountsStatus | undefined): boolean 
   return (
     accounts !== undefined &&
     !accounts.google.connected &&
+    !accounts.otherMail?.connected &&
     accounts.reminders !== "full-access" &&
     accounts.calendar !== "full-access"
   );
