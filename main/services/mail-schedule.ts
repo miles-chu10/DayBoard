@@ -152,7 +152,7 @@ export function createMailSchedule(deps: {
       try {
         list = await entries();
       } catch (error) {
-        // For example a locked Keychain at launch. Nothing else would start the timers later.
+        // Nothing else would start the timers once the account or the file can be read.
         arm(STORE_RETRY_WAIT);
         throw error;
       }

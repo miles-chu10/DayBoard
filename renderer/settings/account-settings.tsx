@@ -179,7 +179,7 @@ export function OtherMailSettings({ accounts }: { accounts: AccountsStatus }) {
             : status?.email
               ? `${status.email}${gmailSaved ? ". Your Gmail connection is kept. Emails you snoozed there wait until you disconnect this account." : ""}`
               : status?.unreadable
-                ? "DayBoard couldn’t read the saved account. Connect it again, or disconnect it to use Gmail."
+                ? "DayBoard couldn’t read the saved account. Quit and reopen DayBoard. If that doesn’t help, connect the account again, or disconnect it to use Gmail."
                 : "Connect an email account that isn’t Gmail."
         }
       >

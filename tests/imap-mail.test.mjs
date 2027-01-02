@@ -600,7 +600,10 @@ test("a Keychain that is locked at first doesn't lose the account", async (t) =>
     () => app.service.listInbox(5),
     () => app.service.sendMail({ to: ["ana@x.test"], subject: "Hi", body: "Hi" }),
   ])
-    await assert.rejects(act(), /couldn't read your saved email account/);
+    await assert.rejects(
+      act(),
+      /couldn't read your saved email account\. Quit and reopen DayBoard\./,
+    );
   assert.equal(server.state.sent.length, sent);
   fixture.locked = false;
   assert.equal((await app.imap.getMailAccountStatus()).email, "me@example.test");

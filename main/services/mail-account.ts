@@ -73,9 +73,10 @@ export function readMailAccount(): Promise<MailAccount | null> {
       if (!isAccount(parsed)) throw new Error("The saved email account is incomplete");
       return (cached = parsed);
     } catch (error) {
-      // Not remembered, since a Keychain that is locked when DayBoard starts can open later.
+      // Not remembered, so a passing failure can clear. After a failed Keychain read, Electron
+      // doesn't ask the Keychain again until DayBoard restarts.
       throw new Error(
-        "DayBoard couldn't read your saved email account. Try again, or connect it again in Settings → Sources.",
+        "DayBoard couldn't read your saved email account. Quit and reopen DayBoard. If that doesn't help, connect the account again in Settings → Sources.",
         { cause: error },
       );
     }
