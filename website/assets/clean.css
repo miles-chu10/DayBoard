@@ -995,6 +995,14 @@ html:not(.js) .nav-menu:is(:hover, :focus-within) > .nav-panel {
 .compare-table tbody tr:last-child > * {
   border-bottom: 0;
 }
+/* Two columns fit a phone without sideways scrolling once the row names wrap. */
+.compare-table.is-two-col {
+  min-width: 0;
+}
+.compare-table.is-two-col tbody th {
+  width: 40%;
+  white-space: normal;
+}
 .compare-table tr.is-us > * {
   color: var(--ink);
   background: color-mix(in srgb, var(--tasks-ink) 9%, transparent);
