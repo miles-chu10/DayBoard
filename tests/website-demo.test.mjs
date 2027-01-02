@@ -39,6 +39,17 @@ test("task inputs are bounded and blank additions do not change the sample", () 
   assert.equal(new Set(state.tasks.map((item) => item.id)).size, state.tasks.length);
 });
 
+test("an item added on the Reminders page is a reminder", () => {
+  const added = (source) =>
+    reduceDemo(createDemoState(), { type: "add-task", title: "Buy stamps", source }).tasks.at(-1);
+  assert.deepEqual(
+    [added("Reminders").source, added("Reminders").list],
+    ["Reminders", "Reminders"],
+  );
+  for (const source of ["Tasks", undefined, "Other"])
+    assert.deepEqual([added(source).source, added(source).list], ["Tasks", "Work"]);
+});
+
 test("unknown items and unsupported mail operations leave state intact", () => {
   const state = createDemoState();
   assert.equal(reduceDemo(state, { type: "mail-status", id: "m1", status: "send" }), state);

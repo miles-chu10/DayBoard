@@ -1,0 +1,52 @@
+name: Screenshots
+
+# Takes the README and website pictures from the fictional demo on a throwaway Mac. Nothing is
+# committed or published: download the artifact, look at every picture, then copy them in.
+
+on:
+  pull_request:
+    paths:
+      - "scripts/capture-screenshots.mjs"
+      - ".github/workflows/screenshots.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screenshots-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    name: Capture the demo app (macOS)
+    if: github.repository == 'miles-chu10/dayboard'
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --include=dev
+      # The demo's events and tasks are dated from today, so a weekday afternoon fills the week view
+      # and leaves meetings still to come. The clock is put back afterwards, because the upload
+      # needs the real time and the runner cannot reach a time server.
+      - name: Capture on Tuesday, January 5, 2027, 2:15 PM
+        run: |
+          defaults write -g AppleShowScrollBars -string WhenScrolling
+          sudo systemsetup -setusingnetworktime off
+          real=$(date +%s)
+          sudo date 010514152027
+          demo=$(date +%s)
+          trap 'sudo date "$(date -r $((real + $(date +%s) - demo)) +%m%d%H%M%Y.%S)"' EXIT
+          npm run screenshots
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: screenshots
+          path: docs/screenshots/*.png
+          retention-days: 7
+          if-no-files-found: error
