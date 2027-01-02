@@ -255,6 +255,8 @@ test("a menu-bar follow-up leaves out an answer given with Google data after a s
     );
     const panel = await opened;
     const input = panel.getByRole("textbox", { name: "Add, ask or search" });
+    // The window exists before its page has loaded, and `answerNext` finds it by its address.
+    await expect(input).toBeVisible();
     const ask = async (question: string, reply: string) => {
       const request = await answerNext(demo, "#menubar", reply);
       await input.fill(question);
