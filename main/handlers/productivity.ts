@@ -592,6 +592,7 @@ async function persistAgendaBlock(
 
 /** The event an earlier attempt at this request created, looked up where that attempt sent it. */
 async function findPlannedEvent(
+  scope: string,
   input: AgendaCreateBlockInput,
   sentTo: string,
   target: string,
@@ -604,12 +605,17 @@ async function findPlannedEvent(
       );
     return (await findAppleEvent(input, nativeCalendarId(sentTo) ? sentTo : null))?.eventId ?? null;
   }
+  // This scope is only used while signed out of Google, so nothing was ever added there.
+  if (scope === "local") return null;
   try {
     const event = await findAgendaEvent(input.requestId, new Date(`${input.date}T00:00:00.000Z`));
     return event?.id ?? null;
   } catch (error) {
-    // Without Google Calendar there is nothing to find, and new events no longer go there.
-    if (target !== "google" && error instanceof GoogleAuthError) return null;
+    // Without access the event can't be seen, which must not be read as "never created".
+    if (target !== "google" && error instanceof GoogleAuthError)
+      throw new Error(
+        "This block may already be on your Google Calendar. Reconnect Google Calendar and try again, or choose another time.",
+      );
     throw error;
   }
 }
@@ -676,7 +682,7 @@ async function createAgendaBlock(
   });
   if (prepared.resumed) {
     const sentTo = prepared.pending.destination ?? "google";
-    const existing = await findPlannedEvent(input, sentTo, target);
+    const existing = await findPlannedEvent(scope, input, sentTo, target);
     if (existing) {
       const block = link(existing);
       await persistAgendaBlock(scope, block, googleData);
@@ -699,18 +705,17 @@ async function createAgendaBlock(
     timeZone: input.timeZone,
     notes: input.notes,
   };
+  const toGoogle = destination.kind === "google";
   let eventId: string;
-  if (destination.kind === "google") {
-    eventId = (await createAgendaEvent(event, input.requestId)).id;
-  } else {
-    try {
-      eventId = await addAppleEvent(event, destination.calendarId, googleData);
-    } catch (error) {
-      // Calendar refused it, so there is nothing to find later. An earlier attempt may have worked.
-      if (!prepared.resumed && !(error instanceof NoReplyError))
-        await abandonAgendaBlock(scope, input.requestId);
-      throw error;
-    }
+  try {
+    eventId = toGoogle
+      ? (await createAgendaEvent(event, input.requestId)).id
+      : await addAppleEvent(event, destination.calendarId, googleData);
+  } catch (error) {
+    // The calendar refused it, so there is nothing to find later. An earlier attempt may have worked.
+    const refused = toGoogle ? error instanceof GoogleAuthError : !(error instanceof NoReplyError);
+    if (refused && !prepared.resumed) await abandonAgendaBlock(scope, input.requestId);
+    throw error;
   }
   const block = link(eventId);
   await persistAgendaBlock(scope, block, googleData);
