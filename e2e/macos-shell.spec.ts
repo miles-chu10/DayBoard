@@ -292,7 +292,7 @@ test("an opened email gets a readable pane that can be dragged wider", async ({
       .filter({ has: page.getByText("Inbox", { exact: true }) })
       .click();
     await page
-      .getByRole("button", { name: /^Open / })
+      .getByRole("button", { name: /^Open email from / })
       .first()
       .click();
     const separator = page.getByRole("separator", { name: "Resize details" });
