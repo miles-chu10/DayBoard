@@ -1,9 +1,9 @@
-import { fixtureImport, macCalendarOffStub } from "./fixture-imports.mjs";
+import { fixtureImport } from "./fixture-imports.mjs";
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { URL } from "node:url";
 import process from "node:process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -21,7 +21,7 @@ function settings() {
       mail: { enabled: true },
       calendar: { enabled: true },
     },
-    calendar: { visibility: {}, range: "next-7-days" },
+    calendar: { visibility: {}, range: "next-7-days", newEvents: "" },
     lists: { tasks: {}, reminders: {} },
     mail: { maxMessages: 25 },
   };
@@ -34,6 +34,12 @@ function fixture(userData) {
     broadcasts: [],
     settings: settings(),
     email: "agenda@example.test",
+    googleConnected: true,
+    googleCalendarError: null,
+    macAccess: "not-determined",
+    macEvents: [],
+    macCalls: { creates: [], finds: [] },
+    failMacCreateOnce: null,
     tasks: new Set(["list-1:task-1"]),
     reminders: new Set(["reminder-1"]),
     calendarItems: [],
@@ -64,11 +70,13 @@ export async function getTaskInList(listId, taskId) {
 }
 export async function listEventsBetweenWithCoverage(start, end) {
   fixture().calls.calendarRanges.push({ start: new Date(start), end: new Date(end) });
+  if (fixture().googleCalendarError) throw fixture().googleCalendarError();
   return { items: fixture().calendarItems, coverage: { complete: true, loaded: fixture().calendarItems.length } };
 }
 export async function createAgendaEvent(input, requestId) {
   const state = fixture();
   state.calls.creates += 1;
+  if (state.googleCalendarError) throw state.googleCalendarError();
   if (state.failCreateOnce) { state.failCreateOnce = false; throw new Error("synthetic transient remote failure"); }
   const id = "event-" + requestId;
   state.remoteEvents.set(requestId, { id, input });
@@ -77,6 +85,7 @@ export async function createAgendaEvent(input, requestId) {
 }
 export async function findAgendaEvent(requestId) {
   fixture().calls.finds += 1;
+  if (fixture().googleCalendarError) throw fixture().googleCalendarError();
   return fixture().remoteEvents.get(requestId) ?? null;
 }
 export async function listTasksWithCoverage() { return { items: [], coverage: { complete: true, loaded: 0 } }; }
@@ -105,7 +114,8 @@ const authStub = `
 const fixture = () => globalThis.__agendaFixture;
 export const GOOGLE_REDIRECT_URI = "https://example.test/callback";
 export class GoogleAuthError extends Error { constructor(reason, message) { super(message); this.reason = reason; } }
-export async function getGoogleStatus() { return { hasCredentials: true, connected: true, email: fixture().email, clientIdHint: null, missingAccess: [] }; }
+fixture().authError = (reason, message) => new GoogleAuthError(reason, message);
+export async function getGoogleStatus() { return { hasCredentials: true, connected: fixture().googleConnected, email: fixture().email, clientIdHint: null, missingAccess: [] }; }
 export async function clearGoogleCredentials() {}
 export async function authorizeGoogle() { await fixture().onAuthorize?.(); return { accessToken: "fixture" }; }
 export async function completeGoogleSignIn() { await fixture().onConnect?.(); }
@@ -124,6 +134,48 @@ export async function listReminderLists() { return []; }
 export async function openRemindersPrivacySettings() {}
 export async function requestRemindersAccess() { return "full-access"; }
 export async function setReminderCompleted() {}
+`;
+
+/** EventKit behind the fixture: off until a test grants access. Null means Calendar's default. */
+const appleCalendarStub = `
+const fixture = () => globalThis.__agendaFixture;
+export async function getCalendarAccess() { return fixture().macAccess; }
+export async function requestCalendarAccess() { return fixture().macAccess; }
+export async function openCalendarPrivacySettings() {}
+export async function getMacCalendars() { return { access: fixture().macAccess, calendars: [] }; }
+export async function listCalendarEvents(options) {
+  const state = fixture();
+  const mac = state.macAccess === "full-access" ? state.macEvents.filter((event) => !event.hidden) : [];
+  try {
+    const google = await options.google();
+    return { state: "ok", items: [...google.items, ...mac], coverage: google.coverage };
+  } catch (error) {
+    if (!options.authReason(error)) throw error;
+    if (state.macAccess !== "full-access") return { state: options.authReason(error) };
+    return { state: "ok", items: mac, coverage: { complete: true, loaded: mac.length } };
+  }
+}
+export async function createAppleEvent(input, calendarId) {
+  const state = fixture();
+  state.macCalls.creates.push({ input, calendarId: calendarId ?? null });
+  const failure = state.failMacCreateOnce;
+  state.failMacCreateOnce = null;
+  if (failure === "before") throw new Error("synthetic EventKit failure");
+  const event = { calendarId: calendarId ?? "apple:default", id: "ek-" + state.macCalls.creates.length,
+    title: input.title, allDay: false,
+    start: input.date + "T" + input.startTime + ":00-07:00", end: input.date + "T" + input.endTime + ":00-07:00" };
+  state.macEvents.push(event);
+  if (failure === "after") throw new Error("synthetic EventKit timeout");
+  if (state.failNextWrite === "after-event") state.failNextWrite = true;
+  return { calendarId: event.calendarId, eventId: event.id };
+}
+export async function findAppleEvent(input, calendarId) {
+  const state = fixture();
+  state.macCalls.finds.push(calendarId);
+  const found = state.macEvents.find((event) => (calendarId === null || event.calendarId === calendarId) &&
+    event.title === input.title && event.start.startsWith(input.date + "T" + input.startTime));
+  return found ? { calendarId: found.calendarId, eventId: found.id } : null;
+}
 `;
 
 const settingsStub = `export async function getSettings() { return globalThis.__agendaFixture.settings; }`;
@@ -156,7 +208,7 @@ function providerPlugin() {
     ["../services/gmail-imap.js", gmailStub],
     ["../services/google-auth.js", authStub],
     ["../services/apple-reminders.js", remindersStub],
-    ["../services/apple-calendar.js", macCalendarOffStub],
+    ["../services/apple-calendar.js", appleCalendarStub],
     ["../services/settings-store.js", settingsStub],
     ["./file-store.js", fileStoreStub],
   ]);
@@ -368,6 +420,242 @@ test("a local save failure after event creation recovers from the persisted requ
     assert.equal(state.calls.creates, 1);
     assert.equal(state.remoteEvents.size, 1);
     assert.equal((await invoke("agenda:getState")).state.scheduledBlocks[0].eventId, block.eventId);
+  });
+});
+
+const reminderTask = {
+  key: "reminder:stable-1",
+  source: "reminders",
+  identity: "stable-1",
+  ref: "reminder-1",
+};
+
+/** Google isn't connected, and the Mac's calendars are allowed. */
+function useMacOnly(state) {
+  state.googleConnected = false;
+  state.email = null;
+  state.macAccess = "full-access";
+  state.googleCalendarError = () => state.authError("not-connected", "Google isn't connected.");
+}
+
+test("a calendar block goes to the calendar chosen for new events, not always Google", async () => {
+  await withFixture(async (state) => {
+    state.macAccess = "full-access";
+    state.settings.calendar.newEvents = "apple:home";
+    const invoke = await loadHarness(state);
+    const block = await invoke("agenda:createBlock", blockInput({ notes: "Bring the draft" }));
+    assert.equal(state.calls.creates, 0, "Google Calendar was not written to");
+    assert.deepEqual(state.macCalls.creates, [
+      {
+        calendarId: "apple:home",
+        input: {
+          title: "Invented planning block",
+          date: "2027-03-14",
+          startTime: "09:00",
+          endTime: "09:30",
+          timeZone: "America/Los_Angeles",
+          notes: "Bring the draft",
+        },
+      },
+    ]);
+    assert.equal(block.eventId, "ek-1");
+    assert.deepEqual((await invoke("agenda:getState")).state.scheduledBlocks, [block]);
+    assert.deepEqual(await invoke("agenda:createBlock", blockInput()), block);
+    assert.equal(state.macCalls.creates.length, 1);
+    assert.ok(state.broadcasts.some((event) => event.channel === "data:changed"));
+  });
+});
+
+test("without Google, a calendar block goes to the Mac's default calendar", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    useMacOnly(state);
+    await invoke("agenda:createBlock", blockInput({ task: reminderTask }));
+    assert.equal(state.macCalls.creates[0].calendarId, null);
+    assert.equal(state.calls.creates, 0);
+    assert.equal(state.calls.finds, 0);
+  });
+});
+
+test("a calendar block stays on Google when that is the choice, even with Mac access", async () => {
+  for (const newEvents of ["", "google"])
+    await withFixture(async (state) => {
+      state.macAccess = "full-access";
+      state.settings.calendar.newEvents = newEvents;
+      const invoke = await loadHarness(state);
+      await invoke("agenda:createBlock", blockInput());
+      assert.equal(state.calls.creates, 1);
+      assert.equal(state.macCalls.creates.length, 0);
+    });
+});
+
+test("an unavailable calendar choice is refused and leaves nothing pending", async () => {
+  await withFixture(async (state) => {
+    state.settings.calendar.newEvents = "apple:home";
+    const invoke = await loadHarness(state);
+    await assert.rejects(
+      invoke("agenda:createBlock", blockInput()),
+      /needs access to your iCloud calendars/,
+    );
+    assert.equal(state.calls.creates, 0);
+    state.settings.calendar.newEvents = "google";
+    await invoke("agenda:createBlock", blockInput());
+    assert.equal(state.calls.creates, 1);
+    assert.equal(state.macCalls.finds.length, 0);
+  });
+});
+
+test("retrying an iCloud block that was saved but not confirmed links it instead of adding another", async () => {
+  for (const [newEvents, searched] of [
+    ["apple:home", "apple:home"],
+    ["", null],
+  ])
+    await withFixture(async (state) => {
+      const invoke = await loadHarness(state);
+      useMacOnly(state);
+      state.settings.calendar.newEvents = newEvents;
+      const input = blockInput({ task: reminderTask });
+      state.failMacCreateOnce = "after";
+      await assert.rejects(invoke("agenda:createBlock", input), /EventKit timeout/);
+      assert.deepEqual(state.macCalls.finds, [], "a first attempt never adopts another event");
+      // Quitting and reopening keeps the request and where it went.
+      const reopened = await loadHarness(state);
+      const block = await reopened("agenda:createBlock", input);
+      assert.equal(block.eventId, "ek-1");
+      assert.equal(state.macCalls.creates.length, 1);
+      assert.deepEqual(state.macCalls.finds, [searched]);
+    });
+});
+
+test("a local save failure after an iCloud event is created recovers it", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    useMacOnly(state);
+    state.failNextWrite = "after-event";
+    const input = blockInput({ task: reminderTask });
+    await assert.rejects(invoke("agenda:createBlock", input), /may exist/);
+    assert.equal((await invoke("agenda:createBlock", input)).eventId, "ek-1");
+    assert.equal(state.macCalls.creates.length, 1);
+  });
+});
+
+test("an iCloud create that failed outright is made again on retry", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    useMacOnly(state);
+    const input = blockInput({ task: reminderTask });
+    state.failMacCreateOnce = "before";
+    await assert.rejects(invoke("agenda:createBlock", input), /EventKit failure/);
+    await invoke("agenda:createBlock", input);
+    assert.equal(state.macEvents.length, 1);
+  });
+});
+
+test("a first attempt reports an event already at that time instead of adopting it", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    useMacOnly(state);
+    state.macEvents.push({
+      calendarId: "apple:home",
+      id: "mine",
+      title: "Invented planning block",
+      allDay: false,
+      start: "2027-03-14T09:00:00-07:00",
+      end: "2027-03-14T09:30:00-07:00",
+    });
+    const input = blockInput({ task: reminderTask });
+    await assert.rejects(invoke("agenda:createBlock", input), /overlaps/);
+    // The refusal released the request, so a second try is a first attempt again.
+    await assert.rejects(invoke("agenda:createBlock", input), /overlaps/);
+    assert.equal(state.macCalls.creates.length, 0);
+    assert.deepEqual(state.macCalls.finds, []);
+  });
+});
+
+test("changing where new events go between attempts neither duplicates nor misplaces the block", async () => {
+  await withFixture(async (state) => {
+    state.macAccess = "full-access";
+    const invoke = await loadHarness(state);
+    // Google saved it, but the reply was lost: the earlier event is linked.
+    state.failNextWrite = "after-event";
+    await assert.rejects(invoke("agenda:createBlock", blockInput()), /may exist/);
+    state.settings.calendar.newEvents = "apple:home";
+    const linked = await invoke("agenda:createBlock", blockInput());
+    assert.equal(linked.eventId, `event-${requestId}`);
+    assert.equal(state.macCalls.creates.length, 0);
+
+    // Google saved nothing: the retry goes to the new choice, and so does its own recovery.
+    const later = blockInput({
+      requestId: "22222222-2222-4222-8222-222222222222",
+      startTime: "11:00",
+      endTime: "11:30",
+    });
+    state.settings.calendar.newEvents = "google";
+    state.failCreateOnce = true;
+    await assert.rejects(invoke("agenda:createBlock", later), /transient remote failure/);
+    state.settings.calendar.newEvents = "apple:home";
+    state.failMacCreateOnce = "after";
+    await assert.rejects(invoke("agenda:createBlock", later), /EventKit timeout/);
+    const block = await invoke("agenda:createBlock", later);
+    assert.equal(block.eventId, "ek-1");
+    assert.equal(state.macCalls.creates.length, 1);
+  });
+});
+
+test("a slot an older version left pending on an unreachable Google can go to iCloud", async () => {
+  for (const [reason, connected] of [
+    ["not-connected", false],
+    ["not-granted", true],
+  ])
+    await withFixture(async (state) => {
+      const invoke = await loadHarness(state);
+      state.macAccess = "full-access";
+      state.googleConnected = connected;
+      if (!connected) state.email = null;
+      state.googleCalendarError = () => state.authError(reason, "No Google Calendar.");
+      state.settings.calendar.newEvents = "apple:home";
+      const scope = await invoke("agenda:getScope");
+      const input = blockInput({ task: reminderTask });
+      const pending = {
+        requestId,
+        taskKey: reminderTask.key,
+        date: input.date,
+        startTime: input.startTime,
+        endTime: input.endTime,
+      };
+      const stored = { focusKeys: [], duplicateLinks: [], scheduledBlocks: [] };
+      await writeFile(
+        path.join(state.userData, "agenda-state.json"),
+        JSON.stringify({
+          version: 2,
+          accounts: { [scope]: { ...stored, pendingBlocks: [pending] } },
+        }),
+      );
+      const updated = await loadHarness(state);
+      assert.equal((await updated("agenda:createBlock", input)).eventId, "ek-1");
+      assert.equal(state.calls.creates, 0);
+    });
+});
+
+test("a Google lookup that fails does not hold the slot or hide the error", async () => {
+  await withFixture(async (state) => {
+    state.macAccess = "full-access";
+    const invoke = await loadHarness(state);
+    state.googleCalendarError = () => new Error("Google Calendar is down");
+    await assert.rejects(invoke("agenda:createBlock", blockInput()), /is down/);
+    const saved = JSON.parse(
+      await readFile(path.join(state.userData, "agenda-state.json"), "utf8"),
+    );
+    assert.deepEqual(Object.values(saved.accounts)[0].pendingBlocks, []);
+
+    // After a create whose outcome is unknown, the same failure keeps the request.
+    state.googleCalendarError = null;
+    state.failCreateOnce = true;
+    await assert.rejects(invoke("agenda:createBlock", blockInput()), /transient/);
+    state.googleCalendarError = () => new Error("Google Calendar is down");
+    state.settings.calendar.newEvents = "apple:home";
+    await assert.rejects(invoke("agenda:createBlock", blockInput()), /is down/);
+    assert.equal(state.macCalls.creates.length, 0, "an unknown Google result is never ignored");
   });
 });
 

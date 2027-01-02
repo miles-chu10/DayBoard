@@ -283,11 +283,17 @@ test("Mac calendar events are read, edited and deleted through EventKit, never G
       ["apple:get", "apple:home", "ek1.occurrence"],
       ["apple:update", "apple:home", "ek1.occurrence"],
       ["apple:delete", "apple:home", "ek1.occurrence"],
+      ["event:unlink", undefined, "ek1.occurrence"],
     ],
   );
   assert.deepEqual(
-    state.broadcasts.map((broadcast) => broadcast.payload.source),
-    ["calendar", "calendar"],
+    state.broadcasts.map((broadcast) => broadcast.payload.source ?? broadcast.channel),
+    ["calendar", "calendar", "agenda:changed"],
+  );
+  state.reconcileFails = true;
+  assert.match(
+    (await invoke("calendar:delete", ids)).agendaSaveError,
+    /^The event was deleted, but DayBoard could not remove its saved planning link/,
   );
 });
 

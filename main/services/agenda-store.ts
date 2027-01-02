@@ -5,6 +5,7 @@ import { app } from "../platform/index.js";
 import type { AgendaDuplicateLink, AgendaScheduledBlock, AgendaState } from "../shared-types.js";
 import { createSerialQueue, readFileIfExists, writeFileAtomic } from "./file-store.js";
 import { mutateAndPersist } from "./agenda-utils.js";
+import { decodeAppleEventId } from "../../shared/apple-calendar.js";
 
 interface PendingBlock {
   requestId: string;
@@ -12,6 +13,8 @@ interface PendingBlock {
   date: string;
   startTime: string;
   endTime: string;
+  /** Where the block was sent (see `destinationKey`). Missing on older records: Google. */
+  destination?: string;
 }
 
 interface StoredAgendaState extends AgendaState {
@@ -113,19 +116,27 @@ function normalizePendingBlocks(value: unknown): PendingBlock[] {
   const blocks: PendingBlock[] = [];
   for (const entry of value) {
     if (!isRecord(entry)) throw new Error("Agenda state contains an invalid pending operation.");
-    const { requestId, taskKey, date, startTime, endTime } = entry;
+    const { requestId, taskKey, date, startTime, endTime, destination } = entry;
     if (
       typeof requestId !== "string" ||
       typeof taskKey !== "string" ||
       typeof date !== "string" ||
       typeof startTime !== "string" ||
-      typeof endTime !== "string"
+      typeof endTime !== "string" ||
+      (destination !== undefined && typeof destination !== "string")
     ) {
       throw new Error("Agenda state contains an invalid pending operation.");
     }
     if (seen.has(requestId)) continue;
     seen.add(requestId);
-    blocks.push({ requestId, taskKey, date, startTime, endTime });
+    blocks.push({
+      requestId,
+      taskKey,
+      date,
+      startTime,
+      endTime,
+      ...(destination ? { destination } : {}),
+    });
   }
   return blocks;
 }
@@ -252,10 +263,16 @@ export function removeAgendaDuplicateLink(
   });
 }
 
+/** Reserves a request. `resumed` means an earlier attempt may already have created its event. */
 export function prepareAgendaBlock(
   scope: string,
   pending: PendingBlock,
-): Promise<{ block: AgendaScheduledBlock | null; pending: PendingBlock; slotTaken: boolean }> {
+): Promise<{
+  block: AgendaScheduledBlock | null;
+  pending: PendingBlock;
+  resumed: boolean;
+  slotTaken: boolean;
+}> {
   return update(scope, (state) => {
     const block =
       state.scheduledBlocks.find((entry) => entry.requestId === pending.requestId) ?? null;
@@ -279,7 +296,20 @@ export function prepareAgendaBlock(
       ),
     );
     if (!existing && !block && !slotTaken) state.pendingBlocks = [...state.pendingBlocks, pending];
-    return { block, pending: existing ?? pending, slotTaken };
+    return { block, pending: existing ?? pending, resumed: Boolean(existing), slotTaken };
+  });
+}
+
+/** Records where a resumed request is about to be created, so a later retry looks there. */
+export function redirectAgendaBlock(
+  scope: string,
+  requestId: string,
+  destination: string,
+): Promise<void> {
+  return update(scope, (state) => {
+    state.pendingBlocks = state.pendingBlocks.map((entry) =>
+      entry.requestId === requestId ? { ...entry, destination } : entry,
+    );
   });
 }
 
@@ -317,18 +347,26 @@ export function removeAgendaScheduledBlock(
   });
 }
 
+/** An iCloud event's ID also carries its time, which changes when the event is moved. */
+function providerEventId(eventId: string): string {
+  return decodeAppleEventId(eventId)?.id ?? eventId;
+}
+
 /** A confirmed provider deletion must release its exact saved planning slot. */
 export function removeDeletedAgendaEvent(scope: string, eventId: string): Promise<AgendaState> {
   const pending = pendingDeletedEvents.get(scope) ?? new Set<string>();
   pending.add(eventId);
   pendingDeletedEvents.set(scope, pending);
+  const deletedId = providerEventId(eventId);
   return update(scope, (state) => {
     const requestIds = new Set(
       state.scheduledBlocks
-        .filter((block) => block.eventId === eventId)
+        .filter((block) => providerEventId(block.eventId) === deletedId)
         .map((block) => block.requestId),
     );
-    state.scheduledBlocks = state.scheduledBlocks.filter((block) => block.eventId !== eventId);
+    state.scheduledBlocks = state.scheduledBlocks.filter(
+      (block) => providerEventId(block.eventId) !== deletedId,
+    );
     state.pendingBlocks = state.pendingBlocks.filter((block) => !requestIds.has(block.requestId));
     return publicState(state);
   }).then((state) => {

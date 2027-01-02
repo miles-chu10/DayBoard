@@ -15,6 +15,7 @@ import {
   buildMeetingPrepPrompt,
   buildPriorityPrompt,
   buildWeeklyReviewPrompt,
+  buildAssistantSystem,
 } from "./ai-prompts";
 import { dayHeading, localDateOf } from "./dates";
 import type { Todo } from "./todos";
@@ -384,4 +385,14 @@ test("OpenRouter requests always ask for providers that don't collect data", () 
   });
   assert.throws(() => withOpenRouterNoDataCollection("not json"), /blocked/);
   assert.throws(() => withOpenRouterNoDataCollection("[]"), /blocked/);
+});
+
+test("the Assistant is told where new events really go", () => {
+  const canCreate = { task: false, reminder: false, event: true };
+  const system = (newEventsIn?: "google" | "apple" | null) =>
+    buildAssistantSystem({ canCreate, newEventsIn });
+  assert.match(system("google"), /"event" \(Google Calendar; needs a date/);
+  for (const place of ["apple", null, undefined] as const)
+    assert.doesNotMatch(system(place), /Google Calendar/);
+  assert.match(system("apple"), /"event" \(a calendar in the Mac's Calendar app; needs a date/);
 });

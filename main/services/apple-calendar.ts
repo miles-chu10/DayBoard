@@ -22,7 +22,6 @@ import {
 } from "./calendar-merge.js";
 import type { UpdateEventInput } from "../../shared/item-edits.js";
 import {
-  APPLE_CALENDAR_PREFIX,
   appleCalendarKey,
   decodeAppleEventId,
   encodeAppleEventId,
@@ -333,12 +332,53 @@ export async function createAppleEvent(
         }
       : { allDay: true, start: input.date, end: nextDate(input.date) },
   });
+  return eventIdentity(created);
+}
+
+function eventIdentity(event: NativeCalendarEvent): { calendarId: string; eventId: string } {
   return {
-    calendarId: `${APPLE_CALENDAR_PREFIX}${created.calendarId}`,
+    calendarId: appleCalendarKey(event.calendarId),
     eventId: encodeAppleEventId({
-      id: created.id,
-      occurrenceDate: created.occurrenceDate,
-      start: created.startInstant,
+      id: event.id,
+      occurrenceDate: event.occurrenceDate,
+      start: event.startInstant,
     }),
   };
+}
+
+/**
+ * Finds a timed event that an earlier `createAppleEvent` call may have made before it failed.
+ * EventKit can't carry a request ID, so the title and the exact start and end identify it. A null
+ * calendar (Calendar's default, whose ID isn't known) searches them all.
+ */
+export async function findAppleEvent(
+  input: Pick<CreateEventInput, "title" | "date" | "timeZone"> & {
+    startTime: string;
+    endTime: string;
+  },
+  calendarId: string | null,
+): Promise<{ calendarId: string; eventId: string } | null> {
+  const around = Date.parse(`${input.date}T00:00:00.000Z`);
+  const { events } = await reminders.getEvents({
+    start: new Date(around - 86_400_000).toISOString(),
+    end: new Date(around + 2 * 86_400_000).toISOString(),
+    ...(calendarId ? { calendarIds: [nativeCalendarId(calendarId)] } : {}),
+    limit: EVENT_LIMIT,
+  });
+  // sv-SE writes "YYYY-MM-DD HH:mm".
+  const local = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: input.timeZone,
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+  const at = (instant: string) => local.format(new Date(instant));
+  const event = events.find(
+    (candidate) =>
+      !candidate.allDay &&
+      !candidate.recurring &&
+      candidate.title === input.title &&
+      at(candidate.start) === `${input.date} ${input.startTime}` &&
+      at(candidate.end) === `${input.date} ${input.endTime}`,
+  );
+  return event ? eventIdentity(event) : null;
 }

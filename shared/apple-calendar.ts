@@ -58,6 +58,13 @@ export function decodeAppleEventId(eventId: string): AppleEventRef | null {
 /** Where a new event goes: Google's primary calendar, or a Mac calendar (null: Calendar's default). */
 export type NewEventDestination = { kind: "google" } | { kind: "apple"; calendarId: string | null };
 
+/** A destination as one saved string: "google", "apple:<id>", or "apple:" for Calendar's default. */
+export function destinationKey(destination: NewEventDestination): string {
+  return destination.kind === "google"
+    ? "google"
+    : (destination.calendarId ?? APPLE_CALENDAR_PREFIX);
+}
+
 /**
  * Resolves the "New events go to" setting. "" picks Google Calendar when it is connected, otherwise
  * the Mac's default calendar. Throws a readable error when the chosen place is unavailable.

@@ -259,6 +259,8 @@ export interface AssistantPromptInput {
   userEmail: string | null;
   userName?: string;
   canCreate: { task: boolean; reminder: boolean; event: boolean };
+  /** Where a new event would go, when that's known. */
+  newEventsIn?: "google" | "apple" | null;
   permission?: AssistantPermission;
   /** Imported meeting notes by `calendarId/eventId`, appended to that event's line. */
   meetingNotes?: Record<string, string>;
@@ -267,19 +269,26 @@ export interface AssistantPromptInput {
 }
 
 export function buildAssistantSystem(
-  input: Pick<AssistantPromptInput, "canCreate" | "permission">,
+  input: Pick<AssistantPromptInput, "canCreate" | "newEventsIn" | "permission">,
 ): string {
+  // Never the calendar's name: other people can name a shared calendar, and this is policy text.
+  const eventsIn =
+    input.newEventsIn === "google"
+      ? "Google Calendar"
+      : input.newEventsIn === "apple"
+        ? "a calendar in the Mac's Calendar app"
+        : "the user's calendar";
   const kinds = [
     input.canCreate.task && '"task" (Google Tasks; date only)',
     input.canCreate.reminder && '"reminder" (Apple Reminders; optional time)',
     input.canCreate.event &&
-      '"event" (Google Calendar; needs a date, optional 24-hour time and endTime)',
+      `"event" (${eventsIn}; needs a date, optional 24-hour time and endTime)`,
   ].filter((kind) => kind && input.permission !== "read-only");
   const confirmNote =
     input.permission === "auto"
       ? "The app adds these items for the user automatically, so describe them as proposed until the app confirms."
       : "The user confirms each item before it is created, so never claim you created it.";
-  return `You are the productivity assistant inside the user's DayBoard app for macOS. The current snapshot is supplied just before the latest user request. It contains their Google Tasks, Apple Reminders, Gmail inbox, and Google Calendar. Use it to answer questions, plan their time, and suggest next steps. Be concise and use Markdown.
+  return `You are the productivity assistant inside the user's DayBoard app for macOS. The current snapshot is supplied just before the latest user request. It contains their Google Tasks, Apple Reminders, Gmail inbox, and calendar. Use it to answer questions, plan their time, and suggest next steps. Be concise and use Markdown.
 
 ${
   kinds.length
