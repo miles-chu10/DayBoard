@@ -771,6 +771,44 @@ test("a planned event is marked when DayBoard crashed before hearing that it was
       items.map((item) => item.fromGoogleTask),
       [true],
     );
+    // Once seen it is known by its ID, so renaming it doesn't unmark it, now or after a restart.
+    state.macEvents[0].title = "Renamed";
+    for (const open of [call, await loadHarness(state)]) {
+      const renamed = await open("calendar:listRange", { startDate: "2027-03-14", days: 1 });
+      assert.deepEqual(
+        renamed.items.map((item) => item.fromGoogleTask),
+        [true],
+      );
+    }
+  });
+});
+
+test("adding a block doesn't mark the user's own event with its title for good", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    useMacOnly(state);
+    state.googleReminders = new Set([reminderTask.ref]);
+    const input = blockInput({ task: reminderTask });
+    state.macEvents.push({
+      id: "own",
+      provider: "apple",
+      title: input.title,
+      allDay: false,
+      start: "2027-03-14T18:00:00-07:00",
+      end: "2027-03-14T19:00:00-07:00",
+    });
+    // Checking the time lists the calendar while the block is still being added.
+    await invoke("agenda:createBlock", input);
+    for (const open of [invoke, await loadHarness(state)]) {
+      const { items } = await open("calendar:listRange", { startDate: "2027-03-14", days: 1 });
+      assert.deepEqual(
+        items.map((item) => [item.id, item.fromGoogleTask ?? false]),
+        [
+          ["own", false],
+          ["ek-1", true],
+        ],
+      );
+    }
   });
 });
 
@@ -954,7 +992,30 @@ test("changing where new events go between attempts neither duplicates nor mispl
   });
 });
 
-test("a slot an older version left pending on an unreachable Google can go to iCloud", async () => {
+test("a slot left pending while signed out of Google can go to iCloud", async () => {
+  await withFixture(async (state) => {
+    useMacOnly(state);
+    state.googleCalendarError = () => state.authError("not-connected", "No Google Calendar.");
+    const input = blockInput({ task: reminderTask });
+    const pending = {
+      requestId,
+      taskKey: reminderTask.key,
+      date: input.date,
+      startTime: input.startTime,
+      endTime: input.endTime,
+    };
+    const stored = { focusKeys: [], duplicateLinks: [], scheduledBlocks: [] };
+    await writeFile(
+      path.join(state.userData, "agenda-state.json"),
+      JSON.stringify({ version: 2, accounts: { local: { ...stored, pendingBlocks: [pending] } } }),
+    );
+    const invoke = await loadHarness(state);
+    assert.equal((await invoke("agenda:createBlock", input)).eventId, "ek-1");
+    assert.equal(state.calls.creates, 0);
+  });
+});
+
+test("losing Google Calendar access doesn't add a block that may already be there to iCloud", async () => {
   for (const [reason, connected] of [
     ["not-connected", false],
     ["not-granted", true],
@@ -962,31 +1023,144 @@ test("a slot an older version left pending on an unreachable Google can go to iC
     await withFixture(async (state) => {
       const invoke = await loadHarness(state);
       state.macAccess = "full-access";
+      // Google added it, but its link couldn't be saved.
+      state.failNextWrite = "after-event";
+      const input = blockInput({ task: reminderTask });
+      await assert.rejects(invoke("agenda:createBlock", input), /may exist/);
+
       state.googleConnected = connected;
-      if (!connected) state.email = null;
       state.googleCalendarError = () => state.authError(reason, "No Google Calendar.");
       state.settings.calendar.newEvents = "apple:home";
-      const scope = await invoke("agenda:getScope");
-      const input = blockInput({ task: reminderTask });
-      const pending = {
-        requestId,
-        taskKey: reminderTask.key,
-        date: input.date,
-        startTime: input.startTime,
-        endTime: input.endTime,
-      };
-      const stored = { focusKeys: [], duplicateLinks: [], scheduledBlocks: [] };
-      await writeFile(
-        path.join(state.userData, "agenda-state.json"),
-        JSON.stringify({
-          version: 2,
-          accounts: { [scope]: { ...stored, pendingBlocks: [pending] } },
-        }),
+      await assert.rejects(
+        invoke("agenda:createBlock", input),
+        /may already be on your Google Calendar/,
       );
-      const updated = await loadHarness(state);
-      assert.equal((await updated("agenda:createBlock", input)).eventId, "ek-1");
-      assert.equal(state.calls.creates, 0);
+      assert.equal(state.macCalls.creates.length, 0);
+
+      // With access back, the retry links the event that is there.
+      state.googleConnected = true;
+      state.googleCalendarError = null;
+      const block = await invoke("agenda:createBlock", input);
+      assert.equal(block.eventId, `event-${requestId}`);
+      assert.equal(state.macCalls.creates.length, 0);
     });
+});
+
+test("a block Google refused for lack of access can go to iCloud", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    state.macAccess = "full-access";
+    state.settings.calendar.newEvents = "google";
+    state.googleCalendarError = () => state.authError("not-granted", "No Google Calendar.");
+    const input = blockInput({ task: reminderTask });
+    await assert.rejects(invoke("agenda:createBlock", input), /No Google Calendar/);
+    assert.equal(state.calls.creates, 1);
+    state.settings.calendar.newEvents = "apple:home";
+    assert.equal((await invoke("agenda:createBlock", input)).eventId, "ek-1");
+  });
+});
+
+test("a retry that Google refuses still goes to iCloud when that is chosen again", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    state.macAccess = "full-access";
+    state.settings.calendar.newEvents = "apple:home";
+    state.failMacCreateOnce = "after";
+    const input = blockInput({ task: reminderTask });
+    await assert.rejects(invoke("agenda:createBlock", input), /EventKit timeout/);
+    // Calendar never added it, and Google can't either.
+    state.macEvents.length = 0;
+    state.settings.calendar.newEvents = "google";
+    state.googleCalendarError = () => state.authError("not-granted", "No Google Calendar.");
+    await assert.rejects(invoke("agenda:createBlock", input), /No Google Calendar/);
+    state.settings.calendar.newEvents = "apple:home";
+    assert.equal((await invoke("agenda:createBlock", input)).eventId, "ek-2");
+  });
+});
+
+test("a block neither calendar added doesn't mark the user's own event after a restart", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    state.macAccess = "full-access";
+    state.googleReminders = new Set([reminderTask.ref]);
+    const input = blockInput({ task: reminderTask });
+    state.macEvents.push({
+      id: "own",
+      provider: "apple",
+      title: input.title,
+      allDay: false,
+      start: "2027-03-14T18:00:00-07:00",
+      end: "2027-03-14T19:00:00-07:00",
+    });
+    state.failCreateOnce = true;
+    await assert.rejects(invoke("agenda:createBlock", input), /transient/);
+    state.settings.calendar.newEvents = "apple:home";
+    state.failMacCreateOnce = "before";
+    await assert.rejects(invoke("agenda:createBlock", input), /EventKit failure/);
+    const reopened = await loadHarness(state);
+    const { items } = await reopened("calendar:listRange", { startDate: "2027-03-14", days: 1 });
+    assert.deepEqual(
+      items.map((item) => item.fromGoogleTask ?? false),
+      [false],
+    );
+  });
+});
+
+test("a retried block is recognized by the title its event got", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    state.macAccess = "full-access";
+    state.googleReminders = new Set([reminderTask.ref]);
+    state.failCreateOnce = true;
+    const input = blockInput({ task: reminderTask });
+    await assert.rejects(invoke("agenda:createBlock", input), /transient/);
+    // The reminder is renamed, then the retry adds it to iCloud and DayBoard crashes.
+    state.settings.calendar.newEvents = "apple:home";
+    state.failMacCreateOnce = "after";
+    await assert.rejects(
+      invoke("agenda:createBlock", { ...input, title: "New title" }),
+      /EventKit timeout/,
+    );
+    const file = path.join(state.userData, "agenda-state.json");
+    const saved = JSON.parse(await readFile(file, "utf8"));
+    for (const account of Object.values(saved.accounts)) account.googleTaskEvents = [];
+    await writeFile(file, JSON.stringify(saved));
+    const reopened = await loadHarness(state);
+    const { items } = await reopened("calendar:listRange", { startDate: "2027-03-14", days: 1 });
+    assert.deepEqual(
+      items.map((item) => [item.title, item.fromGoogleTask ?? false]),
+      [["New title", true]],
+    );
+  });
+});
+
+test("a refused retry keeps the title of the event an earlier try may have added", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    useMacOnly(state);
+    state.googleReminders = new Set([reminderTask.ref]);
+    state.failMacCreateOnce = "after";
+    const input = blockInput({ task: reminderTask });
+    await assert.rejects(invoke("agenda:createBlock", input), /EventKit timeout/);
+    // DayBoard crashed, so only the pending block knows the event, and its calendar is hidden.
+    const file = path.join(state.userData, "agenda-state.json");
+    const saved = JSON.parse(await readFile(file, "utf8"));
+    for (const account of Object.values(saved.accounts)) account.googleTaskEvents = [];
+    await writeFile(file, JSON.stringify(saved));
+    state.macEvents[0].hidden = true;
+    const reopened = await loadHarness(state);
+    state.failMacCreateOnce = "before";
+    await assert.rejects(
+      reopened("agenda:createBlock", { ...input, title: "New title" }),
+      /EventKit failure/,
+    );
+    state.macEvents[0].hidden = false;
+    const { items } = await reopened("calendar:listRange", { startDate: "2027-03-14", days: 1 });
+    assert.deepEqual(
+      items.map((item) => [item.title, item.fromGoogleTask ?? false]),
+      [[input.title, true]],
+    );
+  });
 });
 
 test("a Google lookup that fails does not hold the slot or hide the error", async () => {
