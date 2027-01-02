@@ -6,7 +6,9 @@ import { createTestProfile, launchDemo, root } from "../e2e/fixtures.ts";
 import { withTimeout } from "./with-timeout.mjs";
 
 const output = path.join(root, "docs", "screenshots");
-const size = { width: 1280, height: 820 };
+const mainSize = { width: 1280, height: 820 };
+const settingsSize = { width: 820, height: 708 };
+const panelSize = { width: 360, height: 620 };
 await mkdir(output, { recursive: true });
 
 async function navigate(page, route) {
@@ -63,34 +65,21 @@ function sidebarMarkers(page) {
   ];
 }
 
-// The gallery is Retina-sized. A Mac without a Retina display, such as a GitHub runner, draws the
-// page again at 2x for the picture; page.screenshot would keep the display's own scale.
-async function screenshot(page, file) {
-  const { width, height, scale } = await page.evaluate(() => ({
-    width: globalThis.innerWidth,
-    height: globalThis.innerHeight,
-    scale: globalThis.devicePixelRatio,
-  }));
-  if (scale === 2) {
-    await page.screenshot({ path: file });
-    return;
-  }
+// Lays the page out at the gallery's size and Retina scale whatever display this Mac has: a GitHub
+// runner's is neither Retina nor tall enough for the window.
+async function emulateSize(page, size) {
   const session = await page.context().newCDPSession(page);
   await session.send("Emulation.setDeviceMetricsOverride", {
-    width,
-    height,
+    ...size,
     deviceScaleFactor: 2,
     mobile: false,
   });
-  await page.evaluate(settled);
-  const { data } = await session.send("Page.captureScreenshot", { format: "png" });
-  await session.send("Emulation.clearDeviceMetricsOverride");
-  await session.detach();
-  await writeFile(file, data, "base64");
+  return session;
 }
 
 // `markers` are fictional items that only this view shows once its data has loaded.
-async function capture(page, name, markers) {
+async function capture(page, name, markers, size = mainSize) {
+  const session = await emulateSize(page, size);
   for (const marker of markers) await marker.waitFor();
   await page.mouse.move(0, 0);
   await page.evaluate(settled);
@@ -99,7 +88,10 @@ async function capture(page, name, markers) {
     globalThis.document.documentElement.classList.contains("dark"),
   );
   if (scheme !== name.startsWith("dark-")) throw Error(`${name} rendered in the wrong theme`);
-  await screenshot(page, path.join(output, `${name}.png`));
+  // page.screenshot would go back to the display's own scale.
+  const { data } = await session.send("Page.captureScreenshot", { format: "png" });
+  await session.detach();
+  await writeFile(path.join(output, `${name}.png`), data, "base64");
   console.log(`captured ${name}.png`);
 }
 
@@ -121,7 +113,7 @@ for (const theme of ["light", "dark"]) {
         (w) => !/settings/.test(w.webContents.getURL()),
       );
       window.setContentSize(width, height);
-    }, size);
+    }, mainSize);
     await page
       .getByRole("button", { name: /^Agenda\b/ })
       .first()
@@ -214,10 +206,15 @@ for (const theme of ["light", "dark"]) {
     });
     await settings.emulateMedia({ colorScheme: theme });
     await settings.getByRole("tab", { name: "General", exact: true }).click();
-    await capture(settings, `${theme}-settings`, [
-      settings.getByRole("radio", { name: theme === "dark" ? "Dark" : "Light", checked: true }),
-      settings.getByRole("textbox", { name: "Your name" }),
-    ]);
+    await capture(
+      settings,
+      `${theme}-settings`,
+      [
+        settings.getByRole("radio", { name: theme === "dark" ? "Dark" : "Light", checked: true }),
+        settings.getByRole("textbox", { name: "Your name" }),
+      ],
+      settingsSize,
+    );
 
     // The menu-bar panel is its own small window; File → Menu Bar Agenda opens it.
     const opened = app.waitForEvent("window", (w) => w.url().endsWith("#menubar"));
@@ -226,10 +223,15 @@ for (const theme of ["light", "dark"]) {
     );
     const panel = await opened;
     await panel.emulateMedia({ colorScheme: theme });
-    await capture(panel, `${theme}-menubar`, [
-      panel.getByRole("radio", { name: "Day", checked: true }),
-      panel.getByRole("region", { name: "Today's items", exact: true }),
-    ]);
+    await capture(
+      panel,
+      `${theme}-menubar`,
+      [
+        panel.getByRole("radio", { name: "Day", checked: true }),
+        panel.getByRole("region", { name: "Today's items", exact: true }),
+      ],
+      panelSize,
+    );
 
     if (demo.errors.length) throw Error(`Page errors: ${demo.errors.join("; ")}`);
   } finally {
