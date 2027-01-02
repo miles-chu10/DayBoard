@@ -134,7 +134,9 @@ async function confirmUnfinished(error: unknown, action: "quit" | "install"): Pr
 
 const saveBeforeQuit = createSaveQuitGuard({
   confirmBeforeDrain: async () => {
-    quitWrites.begin();
+    // An email that failed since Install was clicked reopened behind the update, so nobody has
+    // seen it yet.
+    quitWrites.begin(updates?.installPending() ? installWrites.startedAt() : undefined);
     if (systemShuttingDown || !heldMailCount()) return true;
     const result = await dialog.showMessageBox({
       type: "warning",

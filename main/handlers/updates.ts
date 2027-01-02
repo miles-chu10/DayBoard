@@ -87,7 +87,11 @@ export function registerUpdateHandlers(options: UpdateHandlerOptions) {
   ipcMain.handle("updates:closeWindow", () => host.close());
   ipcMain.handle("updates:preferences", () => updatePreferences.read());
   registerWhatsNewHandlers();
-  return Object.assign(updates, { checkNow: () => prompt.checkNow() });
+  return Object.assign(updates, {
+    checkNow: () => prompt.checkNow(),
+    /** Install was clicked, and the update is still downloading or waiting for DayBoard's work. */
+    installPending: () => prompt.relaunchRequested() || updates.status().phase === "preparing",
+  });
 }
 
 /** What's New: shown once in the dashboard after each update, and on request from Help or Settings. */
