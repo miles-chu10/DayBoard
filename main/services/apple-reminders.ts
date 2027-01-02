@@ -8,6 +8,7 @@ import type {
 } from "../shared-types.js";
 import { unconfirmedTitle } from "../../shared/ai-google-data.js";
 import type { UpdateReminderInput } from "../../shared/item-edits.js";
+import { NoReplyError } from "../platform/no-reply-error.js";
 import { addGoogleReminders, readGoogleReminders } from "./list-sync-store.js";
 
 type NativeReminder = Awaited<ReturnType<typeof reminders.getReminders>>["reminders"][number];
@@ -56,8 +57,9 @@ async function recordGoogleReminders(ids: string[]): Promise<void> {
 
 /**
  * Which of these reminders hold Google data. A reminder is recognized by its ref, its external ID,
- * the ref it had before a change or its `unconfirmedTitle`, and any ID not recorded yet is added. When the record
- * can't be read, every reminder counts; when it was lost, every one created before that does.
+ * the ref it had before a change or its `unconfirmedTitle`, and any ID not recorded yet is added.
+ * When the record can't be read, every reminder counts; when it was lost, every one created before
+ * that does.
  */
 async function googleReminders(
   found: NativeReminder[],
@@ -323,8 +325,9 @@ async function createNativeReminder(input: CreateReminderInput): Promise<NativeR
         : undefined,
     })
     .catch(async (error) => {
-      // Reminders may have saved it before the reply was lost.
-      if (input.googleData) await recordGoogleReminders([unconfirmedTitle(input.title)]);
+      // Without a reply, Reminders may have saved it.
+      if (input.googleData && error instanceof NoReplyError)
+        await recordGoogleReminders([unconfirmedTitle(input.title)]);
       throw error;
     });
   if (input.googleData) await recordGoogleReminders(idsOf(created));

@@ -11,7 +11,7 @@ interface ListSyncFile {
   accounts: Record<string, ListSyncState>;
   /**
    * IDs of reminders that hold Google Tasks or Google Calendar data, from every account (or an
-   * `unconfirmedTitle` when adding one failed without a clear result): ones sync
+   * `unconfirmedTitle` when a request to add one got no reply): ones sync
    * filled from a task, and ones added from an AI answer given with that data. They stay after a
    * pair ends or sync is turned off, because the reminder keeps what was copied into it.
    */

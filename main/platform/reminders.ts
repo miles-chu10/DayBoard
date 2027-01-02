@@ -7,6 +7,7 @@ import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import * as path from "node:path";
 
+import { NoReplyError } from "./no-reply-error.js";
 import {
   decodeResponse,
   encodeRequest,
@@ -260,12 +261,12 @@ class RemindersProcess {
   private retire(child: ChildProcessWithoutNullStreams, error: Error, kill: boolean): void {
     if (this.child !== child) return;
     this.child = null;
-    const pending = [...(this.active ? [this.active] : []), ...this.queued.splice(0)];
+    const { active } = this;
+    const unsent = this.queued.splice(0);
     this.active = null;
-    for (const request of pending) {
-      if (request.timer) clearTimeout(request.timer);
-      request.reject(error);
-    }
+    if (active?.timer) clearTimeout(active.timer);
+    active?.reject(new NoReplyError(error));
+    for (const request of unsent) request.reject(error);
     if (kill) child.kill("SIGKILL");
   }
 

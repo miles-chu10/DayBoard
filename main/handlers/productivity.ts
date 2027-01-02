@@ -60,6 +60,7 @@ import {
   newEventDestination,
 } from "../../shared/apple-calendar.js";
 import { unconfirmedTitle } from "../../shared/ai-google-data.js";
+import { NoReplyError } from "../platform/no-reply-error.js";
 import { calendarRangeDays } from "../services/calendar-range.js";
 import {
   trackPendingWrite as trackProductivityWrite,
@@ -77,7 +78,7 @@ import {
   getAgendaState,
   prepareAgendaBlock,
   redirectAgendaBlock,
-  addGoogleEvent,
+  addGoogleEvents,
   markGoogleTaskEvents,
   removeAgendaDuplicateLink,
   removeAgendaScheduledBlock,
@@ -1002,10 +1003,11 @@ export function registerProductivityHandlers(): void {
       const googleData = input.googleData === true;
       try {
         const { eventId } = await createAppleEvent(event, destination.calendarId ?? undefined);
-        if (googleData) await addGoogleEvent(eventId);
+        if (googleData) await addGoogleEvents([eventId]);
       } catch (error) {
-        // Calendar may have saved it before the reply was lost.
-        if (googleData) await addGoogleEvent(unconfirmedTitle(event.title));
+        // Without a reply, Calendar may have saved it.
+        if (googleData && error instanceof NoReplyError)
+          await addGoogleEvents([unconfirmedTitle(event.title)]);
         throw error;
       }
     });

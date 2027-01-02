@@ -61,7 +61,10 @@ const standIns = {
   "system-panels/panel-window": `export const showPanel = async () => {};`,
   "services/mcp-http-server": `export const startMcpHttpServer = () => {};`,
   "services/mcp-port": `export const mcpProjectIdForProfile = () => {};`,
-  "services/agenda-store": `export const drainAgendaStore = async () => {};`,
+  "services/agenda-store": `
+    export const drainAgendaStore = async () => void globalThis.quitTest.saved.push("agenda");`,
+  "services/list-sync-store": `
+    export const drainListSyncStore = async () => void globalThis.quitTest.saved.push("reminders");`,
   "services/apple-reminders": `export const clearReminderIdentities = () => {};`,
   "services/demo-data": `export const isDemoMode = () => false;`,
   "services/release-notes": `export const createReleaseNotesReader = () => async () => null;`,
@@ -140,6 +143,7 @@ async function launch(t, { answer = "Keep Open", flushNotes = async () => {} } =
   });
   const quitTest = {
     app,
+    saved: [],
     updater: { autoUpdater: updater },
     powerMonitor: new EventEmitter(),
     autoUpdater: {
@@ -185,6 +189,7 @@ async function launch(t, { answer = "Keep Open", flushNotes = async () => {} } =
 
   return {
     asked,
+    saved: quitTest.saved,
     call,
     phase: () => call("updates:status").phase,
     quits: () => quits,
@@ -226,6 +231,22 @@ test("quitting with nothing pending asks nothing", async (t) => {
   const item = await launch(t);
   await item.pressQuit();
   assert.deepEqual([item.asked, item.quits()], [[], 1]);
+});
+
+test("quitting and installing an update both save the Google data marks", async (t) => {
+  await t.test("quit", async (t) => {
+    const item = await launch(t);
+    await item.pressQuit();
+    assert.deepEqual([item.saved, item.quits()], [["agenda", "reminders"], 1]);
+  });
+  await t.test("install", async (t) => {
+    const item = await launch(t);
+    const installed = item.call("updates:installNow");
+    await settle();
+    await item.finishDownload();
+    await installed;
+    assert.deepEqual([item.saved, item.installs()], [["agenda", "reminders"], 1]);
+  });
 });
 
 test("quitting asks about an email that fails while it saves", async (t) => {

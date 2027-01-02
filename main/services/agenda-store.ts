@@ -30,7 +30,7 @@ interface StoredAgendaState extends AgendaState {
   /**
    * Events that may hold Google data: planned from a Google task or from a reminder that holds its
    * data, or added from an AI answer. Never removed: an unlinked event keeps its text. An entry is
-   * the event's ID, or its `unconfirmedTitle` when adding it failed without a clear result.
+   * the event's ID, or its `unconfirmedTitle` when the request to add it got no reply.
    */
   googleTaskEvents: string[];
 }
@@ -385,45 +385,62 @@ function providerEventId(eventId: string): string {
 }
 
 /**
- * Marks a Mac event as holding Google data, whichever account is signed in. Takes its ID or its
- * `unconfirmedTitle`. A failed save isn't an error, because the event may already exist: the mark
- * counts at once, and the next save or a normal quit saves it.
+ * Marks Mac events as holding Google data, whichever account is signed in. Takes their IDs or
+ * `unconfirmedTitle`s. A failed save isn't an error, because the events may already exist: the marks
+ * count at once, and the next save or a normal quit saves them.
  */
-export async function addGoogleEvent(idOrTitle: string): Promise<void> {
-  unsavedGoogleEvents.add(providerEventId(idOrTitle));
+export async function addGoogleEvents(idsOrTitles: string[]): Promise<void> {
+  for (const entry of idsOrTitles) unsavedGoogleEvents.add(providerEventId(entry));
   await update("local", () => {}).catch((error) =>
-    logger.warn("agenda", "Could not record an event that holds Google data", error),
+    logger.warn("agenda", "Could not record events that hold Google data", error),
   );
 }
 
 /**
  * Marks Mac events that may hold Google data, under any account, so AI features treat them as
- * Google data. If the records can't be read, every Mac event is marked rather than risk sharing one.
+ * Google data. One recognized by its title is recorded by its ID too, so a new title doesn't unmark
+ * it. If the records can't be read, every Mac event is marked rather than risk sharing one.
  */
 export async function markGoogleTaskEvents(
   events: CalendarEventItem[],
 ): Promise<CalendarEventItem[]> {
   if (!events.some((event) => event.provider === "apple")) return events;
   let planned = (_event: CalendarEventItem) => true;
+  const unrecorded: string[] = [];
   try {
     const states = Object.values((await load()).accounts);
     const ids = new Set([
       ...states.flatMap((state) => state.googleTaskEvents),
       ...unsavedGoogleEvents,
     ]);
-    const unconfirmed = new Set(
-      states.flatMap((state) => state.pendingBlocks.map((block) => block.googleTaskTitle?.trim())),
-    );
-    planned = (event) =>
-      ids.has(providerEventId(event.id)) ||
-      ids.has(unconfirmedTitle(event.title)) ||
-      unconfirmed.has(event.title);
+    const pending = states
+      .flatMap((state) => state.pendingBlocks)
+      .filter((block) => block.googleTaskTitle !== undefined);
+    planned = (event) => {
+      if (ids.has(providerEventId(event.id))) return true;
+      const sameTitle = pending.filter((block) => block.googleTaskTitle?.trim() === event.title);
+      const unconfirmed = ids.has(unconfirmedTitle(event.title));
+      // A block may still be on its way, so only an event in its slot is recorded for good.
+      if (unconfirmed || sameTitle.some((block) => startsAt(event, block)))
+        unrecorded.push(event.id);
+      return unconfirmed || sameTitle.length > 0;
+    };
   } catch (error) {
     logger.warn("agenda", "Could not read which events hold Google data", error);
   }
-  return events.map((event) =>
+  const marked = events.map((event) =>
     event.provider === "apple" && planned(event) ? { ...event, fromGoogleTask: true } : event,
   );
+  if (unrecorded.length) await addGoogleEvents(unrecorded);
+  return marked;
+}
+
+/** Whether an event starts when the block was planned to, in this Mac's time zone. */
+function startsAt(event: CalendarEventItem, block: PendingBlock): boolean {
+  if (event.allDay) return false;
+  // sv-SE writes "YYYY-MM-DD HH:mm".
+  const start = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short" });
+  return start.format(new Date(event.start)) === `${block.date} ${block.startTime}`;
 }
 
 /** A confirmed provider deletion must release its exact saved planning slot. */

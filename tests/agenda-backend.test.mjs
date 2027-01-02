@@ -141,6 +141,7 @@ export async function setReminderCompleted() {}
 
 /** EventKit behind the fixture: off until a test grants access. Null means Calendar's default. */
 const appleCalendarStub = `
+import { NoReplyError } from "./main/platform/no-reply-error.ts";
 const fixture = () => globalThis.__agendaFixture;
 export async function getCalendarAccess() { return fixture().macAccess; }
 export async function requestCalendarAccess() { return fixture().macAccess; }
@@ -168,7 +169,7 @@ export async function createAppleEvent(input, calendarId) {
     title: input.title, allDay: false, provider: "apple",
     start: input.date + "T" + input.startTime + ":00-07:00", end: input.date + "T" + input.endTime + ":00-07:00" };
   state.macEvents.push(event);
-  if (failure === "after") throw new Error("synthetic EventKit timeout");
+  if (failure === "after") throw new NoReplyError(new Error("synthetic EventKit timeout"));
   if (state.failNextWrite === "after-event") state.failNextWrite = true;
   return { calendarId: event.calendarId, eventId: event.id };
 }
@@ -226,6 +227,7 @@ function providerPlugin() {
       buildApi.onLoad({ filter: /.*/, namespace: "agenda-fixture" }, (args) => ({
         contents: stubs.get(args.path),
         loader: "js",
+        resolveDir: root,
       }));
     },
   };
@@ -685,6 +687,42 @@ test("a reminder that holds Google data keeps its mark when planned on an iCloud
   });
 });
 
+test("an unconfirmed planned event stays marked after a new title, and others with its title don't", async () => {
+  await withFixture(async (state) => {
+    const zone = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles";
+    try {
+      const invoke = await loadHarness(state);
+      useMacOnly(state);
+      state.googleReminders = new Set([reminderTask.ref]);
+      const input = blockInput({ task: reminderTask });
+      state.macEvents.push({
+        calendarId: "apple:home",
+        id: "own",
+        title: input.title,
+        allDay: false,
+        provider: "apple",
+        start: "2027-03-14T08:00:00-07:00",
+        end: "2027-03-14T08:30:00-07:00",
+      });
+      const marks = async () =>
+        (
+          await (
+            await loadHarness(state)
+          )("calendar:listRange", { startDate: "2027-03-14", days: 1 })
+        ).items.map((item) => item.fromGoogleTask ?? false);
+      state.failMacCreateOnce = "after";
+      await assert.rejects(invoke("agenda:createBlock", input), /EventKit timeout/);
+      assert.deepEqual(await marks(), [true, true], "either could be the new one");
+      for (const event of state.macEvents) event.title += " (moved)";
+      assert.deepEqual(await marks(), [false, true]);
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+});
+
 test("an event added from an answer given with Google data is marked on an iCloud calendar", async () => {
   await withFixture(async (state) => {
     const invoke = await loadHarness(state);
@@ -760,6 +798,42 @@ test("an added event whose save was never confirmed is marked when it may hold G
           ["From an answer", true],
         ],
       );
+    // Once seen it is known by its ID, so a new title doesn't unmark it.
+    for (const event of state.macEvents) event.title = "Renamed";
+    const { items } = await (
+      await loadHarness(state)
+    )("calendar:listRange", { startDate: "2027-03-14", days: 1 });
+    assert.deepEqual(
+      items.map((item) => item.fromGoogleTask ?? false),
+      [false, true, true],
+    );
+  });
+});
+
+test("an add that Calendar refused doesn't mark the user's own events with that title", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    useMacOnly(state);
+    const gym = {
+      title: "Gym",
+      date: "2027-03-14",
+      startTime: "09:00",
+      endTime: "09:30",
+      timeZone: "America/Los_Angeles",
+    };
+    await invoke("calendar:create", gym);
+    state.failMacCreateOnce = "before";
+    await assert.rejects(
+      invoke("calendar:create", { ...gym, googleData: true }),
+      /EventKit failure/,
+    );
+    for (const call of [invoke, await loadHarness(state)]) {
+      const { items } = await call("calendar:listRange", { startDate: "2027-03-14", days: 1 });
+      assert.deepEqual(
+        items.map((item) => [item.title, item.fromGoogleTask ?? false]),
+        [["Gym", false]],
+      );
+    }
   });
 });
 

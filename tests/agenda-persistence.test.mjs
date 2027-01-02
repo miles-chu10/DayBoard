@@ -99,7 +99,7 @@ test("a normal quit saves an event's Google data mark that couldn't be saved bef
     await store.getAgendaState("local");
     // A folder in the file's place makes the save fail.
     await mkdir(file);
-    await store.addGoogleEvent("event-1");
+    await store.addGoogleEvents(["event-1"]);
     await assert.rejects(store.drainAgendaStore());
     await rm(file, { recursive: true });
     await store.drainAgendaStore();

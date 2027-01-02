@@ -37,8 +37,8 @@ export function isGoogleTask(todo: { source: string; reminder?: { googleData?: t
 }
 
 /**
- * Recorded in place of an ID when adding an item with Google data failed without saying whether it
- * was saved. Every item with that title then counts, because the new one can't be told apart.
+ * Recorded in place of an ID when a request to add an item with Google data got no reply, so it may
+ * have been saved. Every item with that title then counts, because the new one can't be told apart.
  */
 export function unconfirmedTitle(title: string): string {
   return `title:${title.trim()}`;

@@ -873,7 +873,10 @@ const fakePlatform = {
     }));
     build.onLoad({ filter: /.*/, namespace: "list-sync-fake-platform" }, () => ({
       contents: `
+        import { NoReplyError } from "./main/platform/no-reply-error.ts";
         const w = () => globalThis.__listSync;
+        // The class this bundle checks for; each bundle has its own.
+        w().NoReplyError = NoReplyError;
         export const app = { getPath: () => w().profile };
         export const logger = { warn: () => {} };
         export const systemPreferences = {};
@@ -886,6 +889,7 @@ const fakePlatform = {
           updateReminder: (ref, patch) => w().native.updateReminder(ref, patch),
         };`,
       loader: "js",
+      resolveDir: path.resolve(import.meta.dirname, ".."),
     }));
   },
 };
@@ -1715,8 +1719,9 @@ test("Google data: a new reminder whose save was never confirmed counts by its t
     getCalendars: async () => [{ id: "R", title: "Reminders" }],
     getReminders: async () => ({ reminders: made, truncated: false }),
     createReminder: async ({ title }) => {
+      if (title === "refused") throw new Error("this list can't be changed");
       made.push(nativeReminder(`ref-${title}`, { title }));
-      throw new Error("the reply was lost");
+      throw new world.NoReplyError(new Error("the reply was lost"));
     },
   };
   try {
@@ -1731,6 +1736,14 @@ test("Google data: a new reminder whose save was never confirmed counts by its t
       return (await reopened.listReminders()).map((item) => item.googleData);
     };
     assert.deepEqual(await marks(), [undefined, true]);
+    // A refused add saved nothing, so the user's own reminder with that title stays ordinary.
+    await assert.rejects(
+      service.createReminder({ title: "refused", googleData: true }),
+      /can't be changed/,
+    );
+    made.push(nativeReminder("ref-refused", { title: "refused" }));
+    assert.deepEqual(await marks(), [undefined, true, undefined]);
+    made.pop();
     // Once seen it is known by its ID, so a new title doesn't unmark it.
     made[1].title = "renamed";
     assert.deepEqual(await marks(), [undefined, true]);
