@@ -189,6 +189,12 @@ export async function startMockMail({
     exposed: [],
     refuseLogin: "",
     refuse: new Set(),
+    /** Recipients the SMTP server turns away while it accepts the others. */
+    unknown: new Set(),
+    /** Answers header searches with nothing, as some servers do. */
+    noHeaderSearch: false,
+    /** A promise that holds the answer to the next IMAP sign-in. */
+    holdLogin: null,
     folders: new Map(),
   };
   let validity = 1000;
@@ -202,6 +208,8 @@ export async function startMockMail({
     return message;
   };
   const sockets = new Set();
+  /** Connections still open. */
+  state.open = () => sockets.size;
   const context = tls.createSecureContext({ key: certificate.key, cert: certificate.cert });
 
   function serve(implicit, greet) {
@@ -295,6 +303,11 @@ export async function startMockMail({
     const run = (tag, command, args) => {
       const ok = (text = "Done") => line(`${tag} OK ${text}`);
       const no = (text) => line(`${tag} NO ${text}`);
+      if (command === "LOGIN" && state.holdLogin) {
+        const held = state.holdLogin;
+        state.holdLogin = null;
+        return void held.then(() => run(tag, command, args));
+      }
       if (state.refuse.has(command)) return no("[CANNOT] Refused by the test");
       switch (command) {
         case "CAPABILITY":
@@ -351,7 +364,8 @@ export async function startMockMail({
           selected = null;
           return ok();
         case "UID SEARCH": {
-          const found = selected.messages.filter((message) => matches(message, args));
+          const blind = state.noHeaderSearch && args.flat(9).includes("HEADER");
+          const found = blind ? [] : selected.messages.filter((message) => matches(message, args));
           line(`* SEARCH${found.map((message) => ` ${message.uid}`).join("")}`);
           return ok();
         }
@@ -477,7 +491,7 @@ export async function startMockMail({
           line("250 OK");
         } else if (command === "RCPT") {
           const to = /<(.*?)>/.exec(text)[1];
-          if (state.refuse.has("RCPT")) line("550 No such person");
+          if (state.refuse.has("RCPT") || state.unknown.has(to)) line("550 No such person");
           else {
             message.to.push(to);
             line("250 OK");

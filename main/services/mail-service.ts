@@ -2,6 +2,7 @@
 
 import * as gmail from "./gmail-imap.js";
 import * as imap from "./imap-mail.js";
+import type { ComposedMessage } from "./mail-compose.js";
 import { mailAccountScope, readMailAccount } from "./mail-account.js";
 
 type MailBackend = Pick<
@@ -15,7 +16,6 @@ type MailBackend = Pick<
   | "threadHasReplyAfter"
   | "modifyMessage"
   | "createReplyDraft"
-  | "sendMail"
 >;
 
 async function backend(): Promise<MailBackend> {
@@ -46,5 +46,13 @@ export const modifyMessage: MailBackend["modifyMessage"] = async (...args) =>
   (await backend()).modifyMessage(...args);
 export const createReplyDraft: MailBackend["createReplyDraft"] = async (...args) =>
   (await backend()).createReplyDraft(...args);
-export const sendMail: MailBackend["sendMail"] = async (...args) =>
-  (await backend()).sendMail(...args);
+/** Whether a snoozed email could be found again. Gmail finds any email by its ID. */
+export const canFindLater = async (id: string): Promise<boolean> =>
+  (await readMailAccount()) ? imap.canFindLater(id) : true;
+
+/** Sends the email and returns the addresses the server refused, when it accepted others. */
+export async function sendMail(message: ComposedMessage): Promise<string[]> {
+  if (await readMailAccount()) return imap.sendMail(message);
+  await gmail.sendMail(message);
+  return [];
+}

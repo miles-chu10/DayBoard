@@ -66,6 +66,8 @@ password). The other account, its servers and its password are one file encrypte
   the implicit TLS ones must offer STARTTLS.
 - `shared/mail-providers.ts` lists the known providers and turns away Microsoft addresses, which need
   OAuth, and Gmail addresses, which use the Google sign-in.
+- Snoozing first checks that the server can find the email by its Message-ID, since a server that
+  doesn't search headers would leave it in Archive for good.
 
 ## Web services and releases
 

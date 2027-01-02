@@ -125,6 +125,8 @@ const WEEK_MS = 7 * 86_400_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const agendaCreates = new Map<string, Promise<AgendaScheduledBlock>>();
 let accountChanging = false;
+/** Raised by each attempt to connect an email account and by cancelling, so only the last saves. */
+let mailConnectAttempt = 0;
 
 async function changeAccount(operation: () => Promise<unknown>): Promise<AccountsStatus> {
   return trackAccountChange(async () => {
@@ -710,14 +712,20 @@ export function registerProductivityHandlers(): void {
     const channel = "mailAccount:connect";
     assertNotDemo(channel);
     const input = parseMailAccountInput(asObject(payload, channel));
+    const attempt = ++mailConnectAttempt;
     // Checking both servers can take a while, so the account is only locked for the switch.
     const account = await googleMutation(channel, () => verifyMailAccount(input));
     while (hasPendingWrites()) await drainPendingWrites();
+    if (attempt !== mailConnectAttempt) throw new Error("Connecting that email was cancelled.");
     const status = await changeAccount(() =>
       googleMutation(channel, () => connectMailAccount(account)),
     );
     ipcMain.broadcast("data:changed", { source: "mail" });
     return status;
+  });
+
+  ipcMain.handle("mailAccount:cancelConnect", () => {
+    mailConnectAttempt += 1;
   });
 
   ipcMain.handle("mailAccount:disconnect", async () => {

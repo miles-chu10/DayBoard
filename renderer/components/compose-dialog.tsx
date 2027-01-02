@@ -38,6 +38,20 @@ export function useCompose() {
 
 const EMPTY: ComposeDraft = { to: "", cc: "", subject: "", body: "" };
 
+/** `id` replaces the "Sending…" toast, whose Undo no longer applies. */
+function toastSent(refused: string[] | undefined, id?: string | number) {
+  if (!refused?.length) {
+    toast.success("Sent", { id, duration: 2500 });
+    return;
+  }
+  toast.warning(`Sent, but not to ${refused.join(", ")}`, {
+    id,
+    description: `Your email server refused ${refused.length > 1 ? "those addresses" : "that address"}. Everyone else got it.`,
+    action: undefined,
+    duration: 15_000,
+  });
+}
+
 /**
  * New emails and the shared send path. A held send shows a toast with Undo; undoing (or a failed
  * send) reopens the message here so nothing typed is lost.
@@ -83,7 +97,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
         if (!ticket) return;
         tickets.current.delete(result.id);
         if (result.ok) {
-          toast.success("Sent", { id: ticket.toastId, duration: 2500 });
+          toastSent(result.refused, ticket.toastId);
           return;
         }
         // Reopen it straight away: the text lives nowhere else once this toast is gone.
@@ -96,7 +110,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
   const sendMail: SendMail = async (request, restore) => {
     const ticket = await invoke<MailSendTicket>("mail:send", request);
     if (!ticket.held) {
-      toast.success("Sent");
+      toastSent(ticket.refused);
       return;
     }
     const toastId = toast("Sending…", {

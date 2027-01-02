@@ -431,6 +431,8 @@ export function threadHasReplyAfter(
   userEmail: string | null,
 ): Promise<boolean> {
   return withGmail("read", async ({ client }) => {
+    if (threadId.startsWith("imap:"))
+      throw new Error("That conversation is in a different account from the one in use now.");
     const decimal = gmailDecimalId(threadId);
     if (!decimal) return false;
     const uids = await searchUids(client, { threadId: decimal }, 200);

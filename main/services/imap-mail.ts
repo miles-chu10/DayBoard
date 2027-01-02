@@ -201,9 +201,15 @@ async function openSession(account: MailAccount): Promise<Session> {
       cause: error,
     });
   }
-  const folders = (await client.list()).filter(
-    (folder) => !folder.flags.has("\\Noselect") && !folder.flags.has("\\NonExistent"),
-  );
+  let folders: ListResponse[];
+  try {
+    folders = (await client.list()).filter(
+      (folder) => !folder.flags.has("\\Noselect") && !folder.flags.has("\\NonExistent"),
+    );
+  } catch (error) {
+    client.close();
+    throw error;
+  }
   client.on("close", () => {
     if (current === client) dropSession();
   });
@@ -315,6 +321,8 @@ async function archiveFolder(open: Session): Promise<string> {
 
 // ── Finding messages ────────────────────────────────────────────────────
 
+const OTHER_ACCOUNT = "That email is in a different account from the one DayBoard is using now.";
+
 type MessageRef = { messageId: string } | { uidValidity: string; uid: number };
 
 /** Where listed emails were in the inbox, for servers whose header search comes back empty. */
@@ -326,8 +334,7 @@ function bareId(value: string | undefined): string {
 
 function parseRef(account: MailAccount, id: string): MessageRef {
   const match = /^imap:([0-9a-f]{12}):(?:m:(.+)|u:(\d+)\.(\d+))$/.exec(id);
-  if (!match || match[1] !== mailAccountTag(account.email))
-    throw new Error("That email is in a different account from the one DayBoard is using now.");
+  if (!match || match[1] !== mailAccountTag(account.email)) throw new Error(OTHER_ACCOUNT);
   return match[2] ? { messageId: match[2] } : { uidValidity: match[3], uid: Number(match[4]) };
 }
 
@@ -370,20 +377,25 @@ async function search(client: ImapFlow, query: object, max?: number): Promise<nu
   return uids.sort((a, b) => b - a).slice(0, max);
 }
 
+async function uidsByHeader(client: ImapFlow, messageId: string): Promise<number[]> {
+  const candidates = await search(client, { header: { "message-id": messageId } }, 20);
+  const uids: number[] = [];
+  // A header search matches part of a value, so the whole ID is compared here.
+  if (candidates.length)
+    for await (const message of client.fetch(
+      candidates.join(","),
+      { uid: true, envelope: true },
+      { uid: true },
+    ))
+      if (bareId(message.envelope?.messageId) === messageId) uids.push(message.uid);
+  return uids;
+}
+
 /** The open folder's copies of the message. The same email can arrive twice. */
 async function uidsInFolder(client: ImapFlow, path: string, ref: MessageRef): Promise<number[]> {
   const messageId = "messageId" in ref ? ref.messageId : "";
   if (messageId) {
-    const candidates = await search(client, { header: { "message-id": messageId } }, 20);
-    const uids: number[] = [];
-    // A header search matches part of a value, so the whole ID is compared here.
-    if (candidates.length)
-      for await (const message of client.fetch(
-        candidates.join(","),
-        { uid: true, envelope: true },
-        { uid: true },
-      ))
-        if (bareId(message.envelope?.messageId) === messageId) uids.push(message.uid);
+    const uids = await uidsByHeader(client, messageId);
     if (uids.length) return uids;
   }
   const place = "uid" in ref ? ref : inboxPlaces.get(messageId);
@@ -578,8 +590,9 @@ export function listSubscriptionMessages(max = 300): Promise<SubscriptionMessage
 export function threadHasReplyAfter(threadId: string, after: number): Promise<boolean> {
   return withMailbox("read", async (open) => {
     const prefix = `${mailAccountScope(open.account)}:`;
-    const root = threadId.startsWith(prefix) ? threadId.slice(prefix.length) : "";
-    if (!root) return false;
+    // Answering "no reply" here would remind the user about a conversation nobody checked.
+    if (!threadId.startsWith(prefix)) throw new Error(OTHER_ACCOUNT);
+    const root = threadId.slice(prefix.length);
     const me = open.account.email.toLowerCase();
     // SINCE compares whole days in the server's time zone, so start a day early.
     const query = {
@@ -627,6 +640,28 @@ async function moveMessage(client: ImapFlow, uid: string, destination: string): 
     : (await client.messageCopy(uid, destination, options)) &&
       (await client.messageFlagsAdd(uid, ["\\Deleted"], options));
   if (!moved) throw new Error("Your email server didn’t move that email. Try again.");
+}
+
+/**
+ * Whether the email can still be found once it leaves the inbox. That takes a Message-ID and a
+ * server that searches headers, and without both a snoozed email would never come back.
+ */
+export function canFindLater(id: string): Promise<boolean> {
+  return withMailbox("read", async (open) => {
+    const ref = parseRef(open.account, id);
+    if (!("messageId" in ref)) return false;
+    for (const path of mailFolders(open))
+      if (
+        await inFolder(
+          open,
+          path,
+          true,
+          async () => (await uidsByHeader(open.client, ref.messageId)).length > 0,
+        )
+      )
+        return true;
+    return false;
+  });
 }
 
 /** Applies the two Gmail label changes DayBoard uses: INBOX is the folder, UNREAD the flag. */
@@ -687,19 +722,22 @@ async function fileInSent(raw: string, messageId: string): Promise<void> {
   });
 }
 
-export async function sendMail(message: ComposedMessage): Promise<void> {
+/** Sends the email and returns the addresses the server refused, when it accepted others. */
+export async function sendMail(message: ComposedMessage): Promise<string[]> {
   const account = await activeAccount();
   const messageId = newMessageId(account.email);
   const raw = buildMessage(message, { from: account.email, date: new Date(), messageId });
   const transport = newTransport(account.smtp, account.password);
+  let refused: string[];
   try {
-    await transport.sendMail({
+    const info = await transport.sendMail({
       envelope: {
         from: account.email,
         to: [...message.to, ...(message.cc ?? [])].map(recipientAddress),
       },
       raw,
     });
+    refused = info.rejected;
   } catch (error) {
     if (isPasswordRefusal(error)) {
       rejected = account;
@@ -713,6 +751,7 @@ export async function sendMail(message: ComposedMessage): Promise<void> {
   await fileInSent(raw, messageId).catch((error: unknown) =>
     logger.warn("mail", "Could not file the sent email in Sent", error),
   );
+  return refused;
 }
 
 // ── Connecting ──────────────────────────────────────────────────────────

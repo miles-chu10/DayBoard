@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
-import { app, safeStorage } from "../platform/index.js";
+import { app, logger, safeStorage } from "../platform/index.js";
 import type { MailProviderId, MailServer } from "../../shared/mail-providers.js";
 
 import { createSerialQueue, readFileIfExists, writeFileAtomic } from "./file-store.js";
@@ -64,9 +64,15 @@ export function readMailAccount(): Promise<MailAccount | null> {
     if (cached !== undefined) return cached;
     const stored = await readFileIfExists(accountPath());
     if (!stored) return (cached = null);
-    const parsed: unknown = JSON.parse(await safeStorage.decryptString(stored));
-    cached = isAccount(parsed) ? parsed : null;
-    return cached;
+    try {
+      const parsed: unknown = JSON.parse(await safeStorage.decryptString(stored));
+      return (cached = isAccount(parsed) ? parsed : null);
+    } catch (error) {
+      // Google and Reminders are read along with this account, so it must not fail them. Not
+      // remembered, since a Keychain that is locked when DayBoard starts can open later.
+      logger.warn("mail", "Could not read the saved email account", error);
+      return null;
+    }
   });
 }
 

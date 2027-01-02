@@ -11,7 +11,14 @@ export interface MockMessage {
 export interface MockMail {
   imap: { port: number };
   smtp: { port: number };
-  state: { refuseLogin: string; commands: string[]; sent: { raw: string }[] };
+  state: {
+    refuseLogin: string;
+    holdLogin: Promise<void> | null;
+    unknown: Set<string>;
+    commands: string[];
+    logins: unknown[];
+    sent: { raw: string; to: string[] }[];
+  };
   add(mailbox: string, message: MockMessage): unknown;
   drop(): void;
   close(): Promise<unknown>;

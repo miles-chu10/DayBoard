@@ -284,7 +284,9 @@ const stubs = {
       });
       export const sendMail = async (message) => {
         globalThis.__mailSent.push(message);
+        return globalThis.__mailFixture.refused ?? [];
       };
+      export const canFindLater = async () => !globalThis.__mailFixture.blind;
       export const modifyMessage = async (id, remove, add = []) => {
         if (globalThis.__mailFixture.failModify) throw new Error("Gmail is unreachable");
         globalThis.__mailModified.push([id, remove, add]);
@@ -449,6 +451,25 @@ test("an email held for Gmail is not sent from another email account connected m
   }
 });
 
+test("a recipient the server refused is named, and the email still counts as sent", async () => {
+  const email = { kind: "new", to: "a@x.com, gone@x.com", subject: "Hi", body: "Hi" };
+  globalThis.__mailFixture.refused = ["gone@x.com"];
+  try {
+    assert.deepEqual((await invoke("mail:send", email)).refused, ["gone@x.com"]);
+    globalThis.__mailFixture.undoSeconds = 5;
+    const ticket = await invoke("mail:send", email);
+    assert.equal("refused" in ticket, false);
+    await mail.drainMailOutbox();
+    const result = broadcasts.findLast(
+      ([channel, params]) => channel === "mail:sendResult" && params.id === ticket.id,
+    );
+    assert.deepEqual(result[1], { id: ticket.id, ok: true, refused: ["gone@x.com"] });
+  } finally {
+    delete globalThis.__mailFixture.refused;
+    globalThis.__mailFixture.undoSeconds = 0;
+  }
+});
+
 test("a draft is refused when the account changed while it was being written", async () => {
   const before = sent.length;
   await assert.rejects(
@@ -505,14 +526,15 @@ test("snoozing archives the email and records when it comes back", async () => {
 
 test("an email that couldn't be found again later can't be snoozed", async () => {
   const before = modified.length;
-  await assert.rejects(
-    invoke("mail:snooze", {
-      ...lunch,
-      messageId: "imap:0123456789ab:u:7:42",
-      until: Date.now() + 3_600_000,
-    }),
-    /no ID to find it by later/,
-  );
+  globalThis.__mailFixture.blind = true;
+  try {
+    await assert.rejects(
+      invoke("mail:snooze", { ...lunch, until: Date.now() + 3_600_000 }),
+      /can't find this email again/,
+    );
+  } finally {
+    delete globalThis.__mailFixture.blind;
+  }
   assert.equal(modified.length, before);
   assert.deepEqual(await invoke("mail:schedule"), []);
 });
@@ -690,6 +712,32 @@ test("a one-click link to this Mac's network falls back to the unsubscribe email
     assert.deepEqual(posts, []);
   } finally {
     globalThis.__mailFixture.demoData = undefined;
+  }
+});
+
+test("an unsubscribe email isn't sent from an account connected during the one-click try", async () => {
+  Object.assign(globalThis.__mailFixture, { demoData: false, oneClickStatus: 500 });
+  // The web request is what takes time, so the account changes while it is out.
+  globalThis.__mailPosts = {
+    push: () => (globalThis.__mailFixture.otherScope = "imap:0123456789ab"),
+  };
+  try {
+    globalThis.__mailSubscriptions = [
+      newsletter("slow@example.com", {
+        listUnsubscribe: "<https://public.example/unsub>, <mailto:leave@example.com>",
+        listUnsubscribePost: "List-Unsubscribe=One-Click",
+      }),
+    ];
+    await invoke("mail:subscriptions", { refresh: true });
+    const before = sent.length;
+    await assert.rejects(
+      invoke("mail:unsubscribe", { email: "slow@example.com" }),
+      /email account changed/,
+    );
+    assert.equal(sent.length, before);
+  } finally {
+    delete globalThis.__mailFixture.otherScope;
+    Object.assign(globalThis.__mailFixture, { demoData: undefined, oneClickStatus: 200 });
   }
 });
 

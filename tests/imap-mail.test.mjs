@@ -29,7 +29,10 @@ const stubs = {
     // Reversed text stands in for the Keychain, so a test can tell the file isn't plain.
     export const safeStorage = {
       encryptString: async (text) => Buffer.from([...text].reverse().join("")),
-      decryptString: async (bytes) => [...bytes.toString()].reverse().join(""),
+      decryptString: async (bytes) => {
+        if (fixture.locked) throw new Error("The Keychain is locked");
+        return [...bytes.toString()].reverse().join("");
+      },
     };`,
   "./google-auth.js": `
     export class GoogleAuthError extends Error {
@@ -423,6 +426,63 @@ test("a refused recipient fails the send and files nothing", async (t) => {
   assert.deepEqual(server.subjects("Sent"), []);
 });
 
+test("a send reports the recipients the server refused when others got it", async (t) => {
+  await start(t);
+  await connect();
+  server.state.unknown.add("gone@x.test");
+  const message = { to: ["ana@x.test", "gone@x.test"], subject: "Hi", body: "Hi" };
+  assert.deepEqual(await app.service.sendMail(message), ["gone@x.test"]);
+  assert.deepEqual(server.state.sent[0].to, ["ana@x.test"]);
+  assert.deepEqual(server.subjects("Sent"), ["Hi"]);
+  assert.deepEqual(await app.service.sendMail({ ...message, to: ["ana@x.test"] }), []);
+});
+
+test("a server that can't search headers still opens inbox mail, but can't snooze it", async (t) => {
+  await start(t);
+  server.add("INBOX", mail({ id: "a@x", from: "ana@x.test", subject: "Hello", body: "Text" }));
+  server.add("INBOX", mail({ from: "ana@x.test", subject: "Bare" }));
+  await connect();
+  const listed = await app.service.listInbox(5);
+  const item = listed.find((message) => message.subject === "Hello");
+  const bare = listed.find((message) => message.subject === "Bare");
+  assert.equal(await app.service.canFindLater(item.id), true);
+  assert.equal(await app.service.canFindLater(bare.id), false);
+  server.state.noHeaderSearch = true;
+  assert.equal(await app.service.canFindLater(item.id), false);
+  assert.equal(await app.service.getMessageBody(item.id), "Text");
+
+  // A rebuilt mailbox numbers its mail again, so the old place could be another email.
+  server.state.folders.get("INBOX").validity += 1;
+  server.drop();
+  await assert.rejects(app.service.getMessageBody(item.id), /no longer in your mailbox/);
+});
+
+test("with UIDPLUS but no MOVE, archiving erases only the email it moved", async (t) => {
+  await start(t, { capabilities: ["UIDPLUS"] });
+  server.add("INBOX", mail({ id: "old@x", from: "ana@x.test", subject: "Marked elsewhere" }), [
+    "\\Deleted",
+  ]);
+  server.add("INBOX", mail({ id: "b@x", from: "ana@x.test", subject: "Move" }));
+  await connect();
+  const [item] = await app.service.listInbox(5);
+  await app.service.modifyMessage(item.id, ["INBOX"]);
+  assert.deepEqual(server.subjects("Archive"), ["Move"]);
+  const left = server.state.folders.get("INBOX").messages;
+  assert.equal(left.length, 1);
+  assert.match(left[0].raw, /Marked elsewhere/);
+  assert.ok(!server.state.commands.includes("EXPUNGE"));
+});
+
+test("a failed folder list closes the connection it opened", async (t) => {
+  await start(t);
+  await connect();
+  server.state.refuse.add("LIST");
+  await assert.rejects(app.service.listInbox(5));
+  server.state.refuse.clear();
+  assert.deepEqual(await app.service.listInbox(5), []);
+  assert.equal(server.state.open(), 1);
+});
+
 test("follow-ups see a reply in any folder, but not the user's own or an older one", async (t) => {
   await start(t, {
     folders: { INBOX: "", Sent: "\\Sent", Clients: "", Junk: "\\Junk" },
@@ -504,6 +564,9 @@ test("IDs from another account are refused", async (t) => {
     /different account/,
   );
   await assert.rejects(app.service.getMessageBody("18c2f0a1b2c3d4e5"), /different account/);
+  // "No reply" would be a guess about a conversation this account doesn't have.
+  for (const thread of ["18c2f0a1b2c3d4e5", "imap:000000000000:first@x"])
+    await assert.rejects(app.service.threadHasReplyAfter(thread, 0, null), /different account/);
   assert.deepEqual(server.subjects("INBOX"), ["Hello"]);
 });
 
@@ -523,7 +586,22 @@ test("Gmail's saved password is kept while another account is used, and used aga
   assert.equal((await app.gmail.getGmailStatus()).connected, true);
 });
 
+test("a Keychain that is locked at first doesn't lose the account", async (t) => {
+  await start(t);
+  await connect();
+  app = await openDayBoard();
+  fixture.locked = true;
+  assert.equal((await app.imap.getMailAccountStatus()).connected, false);
+  fixture.locked = false;
+  assert.equal((await app.imap.getMailAccountStatus()).email, "me@example.test");
+});
+
 test("an unreadable account file is treated as no account", async () => {
-  await writeFile(accountFile, [..."{}"].reverse().join(""));
-  assert.equal(await app.service.otherMailScope(), null);
+  for (const text of ["{}", "not JSON"]) {
+    await writeFile(accountFile, [...text].reverse().join(""));
+    app = await openDayBoard();
+    assert.equal(await app.service.otherMailScope(), null);
+    assert.equal((await app.imap.getMailAccountStatus()).connected, false);
+  }
+  assert.ok(fixture.warnings.length);
 });

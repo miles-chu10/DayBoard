@@ -117,6 +117,30 @@ test("connects, reads, replies from and disconnects an email account that isn't 
     await expect(dialog.getByText(/didn’t accept that password/)).toBeVisible();
     await shot("wrong-password");
 
+    // Cancelling while the servers are still checked connects nothing.
+    let release = () => {};
+    server.state.holdLogin = new Promise((resolve) => (release = resolve));
+    const logins = server.state.logins.length;
+    await dialog.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await dialog.getByRole("button", { name: "Connect Email" }).click();
+    await expect.poll(() => server.state.holdLogin).toBeNull();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    release();
+    // Both servers accepted it by now, so only the cancel keeps it from being saved.
+    await expect.poll(() => server.state.logins.length).toBe(logins + 2);
+    await page.waitForTimeout(500);
+    expect(await readdir(demo.profile)).not.toContain("mail-account.bin");
+
+    await page.getByRole("button", { name: "Use Another Email Account" }).click();
+    await expect(dialog.getByLabel("Email address")).toHaveValue("");
+    await dialog.getByLabel("Email address").fill("me@example.test");
+    await dialog.getByLabel("Email provider").click();
+    await page.getByRole("option", { name: "Other (IMAP)" }).click();
+    await dialog.getByLabel("Incoming (IMAP) server").fill("localhost");
+    await dialog.getByLabel("Incoming (IMAP) port").fill(String(server.imap.port));
+    await dialog.getByLabel("Outgoing (SMTP) server").fill("localhost");
+    await dialog.getByLabel("Outgoing (SMTP) port").fill(String(server.smtp.port));
     await dialog.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await dialog.getByRole("button", { name: "Connect Email" }).click();
     await expect(dialog).toHaveCount(0);
@@ -137,6 +161,20 @@ test("connects, reads, replies from and disconnects an email account that isn't 
     const [headers, body] = server.state.sent[0].raw.split("\r\n\r\n");
     expect(headers).toContain("In-Reply-To: <hello@x>");
     expect(Buffer.from(body, "base64").toString()).toContain("Thursday works.");
+
+    // An address the server turns away is named, though the email went to the others.
+    server.state.unknown.add("gone@example.org");
+    await expect(reply).toHaveCount(0);
+    await page.getByRole("button", { name: "New email" }).click();
+    const compose = page.getByRole("dialog", { name: "New Email" });
+    await compose.getByLabel("To", { exact: true }).fill("alex@example.org, gone@example.org");
+    await compose.getByLabel("Message", { exact: true }).fill("See you then.");
+    await compose.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.getByText("Sent, but not to gone@example.org")).toBeVisible({
+      timeout: 30_000,
+    });
+    await shot("refused-recipient");
+    expect(server.state.sent[1].to).toEqual(["alex@example.org"]);
 
     // The account is still there after a restart.
     const { profile } = demo;
@@ -162,6 +200,17 @@ test("connects, reads, replies from and disconnects an email account that isn't 
     await expect(dialogIn(page).getByLabel("Email address", { exact: true })).toHaveValue(
       "me@example.test",
     );
+    await expect(dialogIn(page).getByLabel("Incoming (IMAP) server")).toHaveValue("localhost");
+    // Another address never keeps this account's servers, so its password can't go to them.
+    const address = dialogIn(page).getByLabel("Email address", { exact: true });
+    await address.fill("someone@icloud.com");
+    await expect(dialogIn(page).getByLabel("App-specific password")).toBeVisible();
+    await dialogIn(page).getByRole("button", { name: "Change server settings" }).click();
+    await expect(dialogIn(page).getByLabel("Incoming (IMAP) server")).toHaveValue(
+      "imap.mail.me.com",
+    );
+    await shot("changed-address");
+    await address.fill("me@example.test");
     await expect(dialogIn(page).getByLabel("Incoming (IMAP) server")).toHaveValue("localhost");
     server.state.refuseLogin = "";
     await dialogIn(page).getByLabel("Password", { exact: true }).fill(PASSWORD);

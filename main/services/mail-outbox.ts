@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-export type SendResult = { ok: true } | { ok: false; error: string };
+/** `refused` lists addresses the server turned away from an email that went to the others. */
+export type SendResult = { ok: true; refused?: string[] } | { ok: false; error: string };
 
 /** Thrown by `drain` when an email it had to send did not go out. */
 export class MailNotSentError extends Error {
@@ -32,7 +33,7 @@ const systemTimers: Timers = {
  * silently drops an email.
  */
 export function createOutbox<T>(options: {
-  send: (payload: T) => Promise<void>;
+  send: (payload: T) => Promise<string[] | void>;
   onResult: (id: string, result: SendResult) => void;
   timers?: Timers;
 }) {
@@ -47,7 +48,7 @@ export function createOutbox<T>(options: {
     held.delete(id);
     timers.clearTimeout(entry.handle);
     const sending: Promise<SendResult> = options.send(entry.payload).then(
-      (): SendResult => ({ ok: true }),
+      (refused): SendResult => (refused?.length ? { ok: true, refused } : { ok: true }),
       (error: unknown): SendResult => ({
         ok: false,
         error: error instanceof Error ? error.message : String(error),

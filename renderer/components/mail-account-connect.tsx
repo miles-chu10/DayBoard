@@ -56,6 +56,7 @@ const toServer = ({ host, port }: ServerFields): MailServer => ({ host, port: Nu
 
 function useConnectMailAccount() {
   const queryClient = useQueryClient();
+  const cancelled = React.useRef(new WeakSet<ConnectRequest>());
   const mounted = React.useRef(true);
   React.useEffect(() => {
     mounted.current = true;
@@ -63,7 +64,9 @@ function useConnectMailAccount() {
       mounted.current = false;
     };
   }, []);
-  return useMutation({
+  const mutation = useMutation({
+    // The request holds the password, so it isn't kept once the answer is in.
+    gcTime: 0,
     mutationFn: (request: ConnectRequest) =>
       invoke<AccountsStatus>("mailAccount:connect", { ...request }),
     onSuccess: (status) => {
@@ -72,10 +75,18 @@ function useConnectMailAccount() {
       toast.success(`Email connected for ${status.otherMail?.email ?? "your account"}`);
     },
     // An account change can replace the page that holds this form before the answer arrives.
-    onError: (error) => {
-      if (!mounted.current) toast.error(`Couldn't connect that email: ${errorMessage(error)}`);
+    onError: (error, request) => {
+      if (!mounted.current && !cancelled.current.has(request))
+        toast.error(`Couldn't connect that email: ${errorMessage(error)}`);
     },
   });
+  /** Stops an attempt that is still checking the servers. One already being saved finishes. */
+  const cancel = () => {
+    if (!mutation.isPending) return;
+    cancelled.current.add(mutation.variables);
+    void invoke("mailAccount:cancelConnect").catch(() => undefined);
+  };
+  return { ...mutation, cancel };
 }
 
 function FormRow({
@@ -142,28 +153,47 @@ function ServerRow({
   );
 }
 
+const sameAddress = (a: string, b: string | null | undefined) =>
+  a.trim().toLowerCase() === b?.trim().toLowerCase();
+
 /** Mounted only while open, so closing it also forgets the typed password. */
-function MailAccountForm({ onClose }: { onClose: () => void }) {
+function MailAccountForm({
+  connect,
+  onClose,
+}: {
+  connect: ReturnType<typeof useConnectMailAccount>;
+  onClose: () => void;
+}) {
   const accounts = useAccounts().data;
-  const connect = useConnectMailAccount();
   const saved = accounts?.otherMail;
   const id = React.useId();
   const [email, setEmail] = React.useState(saved?.email ?? "");
-  const [picked, setPicked] = React.useState<MailProviderId | null>(saved?.provider ?? null);
   const [password, setPassword] = React.useState("");
-  const [username, setUsername] = React.useState(saved?.username ?? "");
-  // Null until edited, so the servers follow the provider.
-  const [imapEdit, setImapEdit] = React.useState(() =>
-    saved?.imap ? serverFields(saved.imap, 993) : null,
-  );
-  const [smtpEdit, setSmtpEdit] = React.useState(() =>
-    saved?.smtp ? serverFields(saved.smtp, 465) : null,
-  );
+  // Null until edited, so they follow the provider or the saved account.
+  const [picked, setPicked] = React.useState<MailProviderId | null>(null);
+  const [usernameEdit, setUsername] = React.useState<string | null>(null);
+  const [imapEdit, setImapEdit] = React.useState<ServerFields | null>(null);
+  const [smtpEdit, setSmtpEdit] = React.useState<ServerFields | null>(null);
   const [showServers, setShowServers] = React.useState(false);
 
-  const provider = picked ? mailProvider(picked) : providerForEmail(email);
-  const imap = imapEdit ?? serverFields(provider?.imap, 993);
-  const smtp = smtpEdit ?? serverFields(provider?.smtp, 465);
+  // A saved account's servers are only for its own address. Another address's password must
+  // never go to them.
+  const kept = saved?.provider && !picked && sameAddress(email, saved.email) ? saved : null;
+  const provider = picked
+    ? mailProvider(picked)
+    : kept?.provider
+      ? mailProvider(kept.provider)
+      : providerForEmail(email);
+  const imap = imapEdit ?? serverFields(kept?.imap ?? provider?.imap, 993);
+  const smtp = smtpEdit ?? serverFields(kept?.smtp ?? provider?.smtp, 465);
+  const username = usernameEdit ?? kept?.username ?? "";
+  const editServers = (edit: { imap?: ServerFields; smtp?: ServerFields; username?: string }) => {
+    // Typing servers settles the provider, so a later look at the address can't replace them.
+    setPicked(provider?.id ?? null);
+    setImapEdit(edit.imap ?? imap);
+    setSmtpEdit(edit.smtp ?? smtp);
+    setUsername(edit.username ?? username);
+  };
   const unsupported = unsupportedMail(email, [imap.host, smtp.host]);
   const gmailWaits = !saved?.email && (accounts?.gmail.connected || accounts?.gmail.rejected);
   const ready = Boolean(
@@ -207,7 +237,16 @@ function MailAccountForm({ onClose }: { onClose: () => void }) {
             spellCheck={false}
             disabled={connect.isPending}
             autoFocus
-            onChange={(event) => setEmail(event.target.value)}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (sameAddress(email, saved?.email) && !sameAddress(next, saved?.email)) {
+                setPicked(null);
+                setImapEdit(null);
+                setSmtpEdit(null);
+                setUsername(null);
+              }
+              setEmail(next);
+            }}
           />
         </FormRow>
         <FormRow label="Email provider" htmlFor={`${id}-provider`}>
@@ -218,6 +257,7 @@ function MailAccountForm({ onClose }: { onClose: () => void }) {
               setPicked(next as MailProviderId);
               setImapEdit(null);
               setSmtpEdit(null);
+              setUsername(null);
               setShowServers(false);
               connect.reset();
             }}
@@ -275,20 +315,14 @@ function MailAccountForm({ onClose }: { onClose: () => void }) {
               id={`${id}-imap`}
               label="Incoming (IMAP)"
               value={imap}
-              onChange={(value) => {
-                setPicked(provider.id);
-                setImapEdit(value);
-              }}
+              onChange={(value) => editServers({ imap: value })}
               disabled={connect.isPending}
             />
             <ServerRow
               id={`${id}-smtp`}
               label="Outgoing (SMTP)"
               value={smtp}
-              onChange={(value) => {
-                setPicked(provider.id);
-                setSmtpEdit(value);
-              }}
+              onChange={(value) => editServers({ smtp: value })}
               disabled={connect.isPending}
             />
             <FormRow label="Username, if it isn’t the email address" htmlFor={`${id}-username`}>
@@ -298,7 +332,7 @@ function MailAccountForm({ onClose }: { onClose: () => void }) {
                 autoComplete="off"
                 spellCheck={false}
                 disabled={connect.isPending}
-                onChange={(event) => setUsername(event.target.value)}
+                onChange={(event) => editServers({ username: event.target.value })}
               />
             </FormRow>
           </>
@@ -353,12 +387,18 @@ export function MailAccountConnect({
   variant?: ButtonProps["variant"];
 }) {
   const [open, setOpen] = React.useState(false);
+  const connect = useConnectMailAccount();
+  const close = () => {
+    connect.cancel();
+    connect.reset();
+    setOpen(false);
+  };
   return (
     <>
       <Button size={size} variant={variant} onClick={() => setOpen(true)}>
         {label}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
         <DialogContent showCloseButton data-testid="mail-account-connect">
           <DialogHeader>
             <DialogTitle variant="heading2">Connect Email</DialogTitle>
@@ -367,7 +407,7 @@ export function MailAccountConnect({
               Mail does.
             </DialogDescription>
           </DialogHeader>
-          <MailAccountForm onClose={() => setOpen(false)} />
+          <MailAccountForm connect={connect} onClose={close} />
         </DialogContent>
       </Dialog>
     </>

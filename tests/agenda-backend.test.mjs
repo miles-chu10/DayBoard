@@ -105,8 +105,8 @@ export async function searchRelatedMail() { return []; }
 
 const otherMailStub = `
 export async function getMailAccountStatus() { return { connected: false, email: null, rejected: false, provider: null, scope: null }; }
-export async function verifyMailAccount() {}
-export async function connectMailAccount() {}
+export async function verifyMailAccount() { await globalThis.__agendaFixture.onVerifyMail?.(); }
+export async function connectMailAccount() { globalThis.__agendaFixture.mailConnected = true; }
 export async function disconnectMailAccount() {}
 `;
 
@@ -470,6 +470,34 @@ test("saves keep working while Google sign-in waits for the browser", async () =
     assert.equal(status.google.email, "new-account@example.test");
     assert.notEqual(await invoke("agenda:getScope"), previousScope);
   });
+});
+
+test("cancelling while an email account is checked saves nothing", async () => {
+  const profile = await mkdtemp(path.join(os.tmpdir(), "dayboard-agenda-mail-"));
+  const state = fixture(profile);
+  try {
+    await loadHarness(state);
+    const connect = () =>
+      state.handlers.get("mailAccount:connect")(
+        {},
+        {
+          provider: "other",
+          email: "me@example.test",
+          password: "secret",
+          username: "",
+          imap: { host: "mail.example.test", port: 993 },
+          smtp: { host: "mail.example.test", port: 465 },
+        },
+      );
+    state.onVerifyMail = () => state.handlers.get("mailAccount:cancelConnect")({});
+    await assert.rejects(connect(), /cancelled/);
+    assert.equal(state.mailConnected, undefined);
+    state.onVerifyMail = undefined;
+    await connect();
+    assert.equal(state.mailConnected, true);
+  } finally {
+    await rm(profile, { recursive: true, force: true });
+  }
 });
 
 test("an abandoned Google sign-in leaves the current account untouched", async () => {

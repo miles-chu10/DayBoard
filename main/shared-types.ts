@@ -253,10 +253,14 @@ export interface MailSendTicket {
   sendAt: number;
   /** True while Undo (`mail:cancelSend`) can still stop it. */
   held: boolean;
+  /** Addresses the server refused when the email was sent at once and went to the others. */
+  refused?: string[];
 }
 
 /** Broadcast on `mail:sendResult` when a held email was sent or failed. */
-export type MailSendResult = { id: string; ok: true } | { id: string; ok: false; error: string };
+export type MailSendResult =
+  | { id: string; ok: true; refused?: string[] }
+  | { id: string; ok: false; error: string };
 
 export type MailScheduleKind = "snooze" | "follow-up";
 
