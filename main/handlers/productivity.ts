@@ -717,7 +717,10 @@ async function createAgendaBlock(
     if (refused) {
       // Nothing was added now. Google's lookup is exact, but an earlier iCloud try may still show up.
       if (!sentTo || sentTo === "google") await abandonAgendaBlock(scope, input.requestId);
-      else await redirectAgendaBlock(scope, input.requestId, { destination: sentTo });
+      else {
+        const { googleTaskTitle } = prepared.pending;
+        await redirectAgendaBlock(scope, input.requestId, { destination: sentTo, googleTaskTitle });
+      }
     }
     throw error;
   }

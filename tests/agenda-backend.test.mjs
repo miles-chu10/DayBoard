@@ -1134,6 +1134,35 @@ test("a retried block is recognized by the title its event got", async () => {
   });
 });
 
+test("a refused retry keeps the title of the event an earlier try may have added", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    useMacOnly(state);
+    state.googleReminders = new Set([reminderTask.ref]);
+    state.failMacCreateOnce = "after";
+    const input = blockInput({ task: reminderTask });
+    await assert.rejects(invoke("agenda:createBlock", input), /EventKit timeout/);
+    // DayBoard crashed, so only the pending block knows the event, and its calendar is hidden.
+    const file = path.join(state.userData, "agenda-state.json");
+    const saved = JSON.parse(await readFile(file, "utf8"));
+    for (const account of Object.values(saved.accounts)) account.googleTaskEvents = [];
+    await writeFile(file, JSON.stringify(saved));
+    state.macEvents[0].hidden = true;
+    const reopened = await loadHarness(state);
+    state.failMacCreateOnce = "before";
+    await assert.rejects(
+      reopened("agenda:createBlock", { ...input, title: "New title" }),
+      /EventKit failure/,
+    );
+    state.macEvents[0].hidden = false;
+    const { items } = await reopened("calendar:listRange", { startDate: "2027-03-14", days: 1 });
+    assert.deepEqual(
+      items.map((item) => [item.title, item.fromGoogleTask ?? false]),
+      [[input.title, true]],
+    );
+  });
+});
+
 test("a Google lookup that fails does not hold the slot or hide the error", async () => {
   await withFixture(async (state) => {
     state.macAccess = "full-access";
