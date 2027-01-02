@@ -165,7 +165,7 @@ export const reminders = {
   async getEvents(options) {
     state().queries.push(options);
     if (state().eventsFail) throw new Error("EventKit unavailable");
-    return { events: state().events.filter((e) => options.calendarIds.includes(e.calendarId)), truncated: false };
+    return { events: state().events.filter((e) => !options.calendarIds || options.calendarIds.includes(e.calendarId)), truncated: false };
   },
 };
 `;
@@ -365,4 +365,54 @@ test("read-only Mac calendars refuse edits before EventKit is asked to change an
   const eventId = ids.encodeAppleEventId({ id: "B", occurrenceDate: null, start: null });
   await assert.rejects(apple.deleteAppleEvent("apple:HOLIDAYS", eventId), /read-only/);
   await assert.rejects(apple.deleteAppleEvent("primary", eventId), /not an iCloud Calendar event/);
+});
+
+test("an earlier calendar block is found by its title and exact time, in the calendar it went to", async () => {
+  const block = {
+    title: "Write the plan",
+    date: "2026-11-20",
+    startTime: "09:00",
+    endTime: "10:00",
+    timeZone: "America/Los_Angeles",
+  };
+  const made = nativeEvent({ id: "MADE", calendarId: "WORK", title: "Write the plan" });
+  const near = [
+    nativeEvent({ id: "TITLE", calendarId: "WORK", title: "Write the plans" }),
+    nativeEvent({
+      id: "END",
+      calendarId: "WORK",
+      title: "Write the plan",
+      end: "2026-11-20T10:30:00-08:00",
+    }),
+    nativeEvent({
+      id: "DAY",
+      calendarId: "WORK",
+      title: "Write the plan",
+      allDay: true,
+      start: "2026-11-20",
+      end: "2026-11-21",
+    }),
+    nativeEvent({
+      id: "REPEATS",
+      calendarId: "WORK",
+      title: "Write the plan",
+      recurring: true,
+    }),
+  ];
+  const apple = await service({ events: [...near, made] });
+  const found = await apple.findAppleEvent(block, "apple:WORK");
+  assert.equal(found.calendarId, "apple:WORK");
+  assert.equal(ids.decodeAppleEventId(found.eventId).id, "MADE");
+  assert.deepEqual(globalThis.__appleCalendarFixture.queries[0].calendarIds, ["WORK"]);
+  assert.equal(await apple.findAppleEvent(block, "apple:HOME"), null);
+  // Calendar's default calendar isn't named, so every calendar is searched.
+  assert.equal((await apple.findAppleEvent(block, null)).calendarId, "apple:WORK");
+  assert.equal(globalThis.__appleCalendarFixture.queries.at(-1).calendarIds, undefined);
+  // The Mac may report the same instant in another zone.
+  const abroad = await service({
+    events: [{ ...made, start: "2026-11-20T17:00:00Z", end: "2026-11-20T18:00:00Z" }],
+  });
+  assert.ok(await abroad.findAppleEvent(block, null));
+  const none = await service({ events: near });
+  assert.equal(await none.findAppleEvent(block, null), null);
 });

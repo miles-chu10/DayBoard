@@ -47,13 +47,18 @@ import {
 } from "../services/apple-reminders.js";
 import {
   createAppleEvent,
+  findAppleEvent,
   getCalendarAccess,
   getMacCalendars,
   listCalendarEvents,
   openCalendarPrivacySettings,
   requestCalendarAccess,
 } from "../services/apple-calendar.js";
-import { newEventDestination } from "../../shared/apple-calendar.js";
+import {
+  destinationKey,
+  nativeCalendarId,
+  newEventDestination,
+} from "../../shared/apple-calendar.js";
 import { calendarRangeDays } from "../services/calendar-range.js";
 import {
   trackPendingWrite as trackProductivityWrite,
@@ -70,6 +75,8 @@ import {
   reconcileAgendaKeys,
   getAgendaState,
   prepareAgendaBlock,
+  redirectAgendaBlock,
+  markGoogleTaskEvents,
   removeAgendaDuplicateLink,
   removeAgendaScheduledBlock,
   setAgendaDuplicateLink,
@@ -367,7 +374,7 @@ export async function calendarEvents(
 ): Promise<SourceResult<CalendarEventItem>> {
   const { email, connected } = await getGoogleStatus();
   try {
-    return await listCalendarEvents({
+    const result = await listCalendarEvents({
       start,
       end,
       visibility,
@@ -376,6 +383,9 @@ export async function calendarEvents(
       google: () => listEventsBetweenWithCoverage(start, end, visibility, email),
       authReason: googleAuthReason,
     });
+    return result.state === "ok"
+      ? { ...result, items: await markGoogleTaskEvents(result.items) }
+      : result;
   } catch (error) {
     logger.error("productivity", `${channel} failed`, error);
     throw error;
@@ -554,9 +564,13 @@ async function verifyAgendaAvailability(input: AgendaCreateBlockInput): Promise<
   if (collision) throw new Error(`That time overlaps “${collision.title}”. Choose another time.`);
 }
 
-async function persistAgendaBlock(scope: string, block: AgendaScheduledBlock): Promise<void> {
+async function persistAgendaBlock(
+  scope: string,
+  block: AgendaScheduledBlock,
+  fromGoogleTask: boolean,
+): Promise<void> {
   try {
-    const state = await completeAgendaBlock(scope, block);
+    const state = await completeAgendaBlock(scope, block, fromGoogleTask);
     if (
       !state.scheduledBlocks.some(
         (entry) => entry.taskKey === block.taskKey && entry.eventId === block.eventId,
@@ -572,17 +586,45 @@ async function persistAgendaBlock(scope: string, block: AgendaScheduledBlock): P
   }
 }
 
+/** The event an earlier attempt at this request created, looked up where that attempt sent it. */
+async function findPlannedEvent(
+  input: AgendaCreateBlockInput,
+  sentTo: string,
+  target: string,
+): Promise<string | null> {
+  if (sentTo !== "google") {
+    // Without access EventKit lists no events, which must not be read as "never created".
+    if ((await getCalendarAccess()) !== "full-access")
+      throw new Error(
+        "This block may already be on your iCloud calendar. Allow DayBoard access to your iCloud calendars and try again, or choose another time.",
+      );
+    return (await findAppleEvent(input, nativeCalendarId(sentTo) ? sentTo : null))?.eventId ?? null;
+  }
+  try {
+    const event = await findAgendaEvent(input.requestId, new Date(`${input.date}T00:00:00.000Z`));
+    return event?.id ?? null;
+  } catch (error) {
+    // Without Google Calendar there is nothing to find, and new events no longer go there.
+    if (target !== "google" && error instanceof GoogleAuthError) return null;
+    throw error;
+  }
+}
+
 async function createAgendaBlock(
   scope: string,
   input: AgendaCreateBlockInput,
 ): Promise<AgendaScheduledBlock> {
   await verifyAgendaTodo(input);
+  const destination = await newEventTarget();
+  const target = destinationKey(destination);
   const prepared = await prepareAgendaBlock(scope, {
     requestId: input.requestId,
     taskKey: input.task.key,
     date: input.date,
     startTime: input.startTime,
     endTime: input.endTime,
+    destination: target,
+    ...(input.task.source === "tasks" ? { googleTaskTitle: input.title } : {}),
   });
   if (prepared.block) {
     if (
@@ -605,18 +647,23 @@ async function createAgendaBlock(
   }
 
   input = { ...input, requestId: prepared.pending.requestId };
-  const existing = await findAgendaEvent(input.requestId, new Date(`${input.date}T00:00:00.000Z`));
-  if (existing) {
-    const block: AgendaScheduledBlock = {
-      taskKey: input.task.key,
-      eventId: existing.id,
-      date: input.date,
-      startTime: input.startTime,
-      endTime: input.endTime,
-      requestId: input.requestId,
-    };
-    await persistAgendaBlock(scope, block);
-    return block;
+  const link = (eventId: string): AgendaScheduledBlock => ({
+    taskKey: input.task.key,
+    eventId,
+    date: input.date,
+    startTime: input.startTime,
+    endTime: input.endTime,
+    requestId: input.requestId,
+  });
+  if (prepared.resumed) {
+    const sentTo = prepared.pending.destination ?? "google";
+    const existing = await findPlannedEvent(input, sentTo, target);
+    if (existing) {
+      const block = link(existing);
+      await persistAgendaBlock(scope, block, input.task.source === "tasks");
+      return block;
+    }
+    if (sentTo !== target) await redirectAgendaBlock(scope, input.requestId, target);
   }
 
   try {
@@ -625,26 +672,20 @@ async function createAgendaBlock(
     await abandonAgendaBlock(scope, input.requestId);
     throw error;
   }
-  const event = await createAgendaEvent(
-    {
-      title: input.title,
-      date: input.date,
-      startTime: input.startTime,
-      endTime: input.endTime,
-      timeZone: input.timeZone,
-      notes: input.notes,
-    },
-    input.requestId,
-  );
-  const block: AgendaScheduledBlock = {
-    taskKey: input.task.key,
-    eventId: event.id,
+  const event: CreateEventInput = {
+    title: input.title,
     date: input.date,
     startTime: input.startTime,
     endTime: input.endTime,
-    requestId: input.requestId,
+    timeZone: input.timeZone,
+    notes: input.notes,
   };
-  await persistAgendaBlock(scope, block);
+  const eventId =
+    destination.kind === "google"
+      ? (await createAgendaEvent(event, input.requestId)).id
+      : (await createAppleEvent(event, destination.calendarId ?? undefined)).eventId;
+  const block = link(eventId);
+  await persistAgendaBlock(scope, block, input.task.source === "tasks");
   ipcMain.broadcast("data:changed", { source: "calendar" });
   return block;
 }

@@ -63,7 +63,7 @@ export function demoEventsForDays() { return { state: "ok", items: [] }; }
 `;
 
 const pendingStub = `export async function trackPendingWrite(operation) { return Promise.resolve().then(operation); }`;
-const agendaStub = `export async function removeDeletedAgendaEvent(scope, eventId) { const state = globalThis.__itemEditFixture; state.calls.push(['event:unlink', {scope,eventId}]); if (state.reconcileFails) throw new Error('disk unavailable'); return {focusKeys: [], duplicateLinks: [], scheduledBlocks: []}; }`;
+const agendaStub = `export async function markGoogleTaskEvents(events) { return events; } export async function removeDeletedAgendaEvent(scope, eventId) { const state = globalThis.__itemEditFixture; state.calls.push(['event:unlink', {scope,eventId}]); if (state.reconcileFails) throw new Error('disk unavailable'); return {focusKeys: [], duplicateLinks: [], scheduledBlocks: []}; }`;
 const productivityStub = `
 const state = () => globalThis.__itemEditFixture;
 export async function requireAgendaScope() { return state().scope; }
@@ -283,11 +283,17 @@ test("Mac calendar events are read, edited and deleted through EventKit, never G
       ["apple:get", "apple:home", "ek1.occurrence"],
       ["apple:update", "apple:home", "ek1.occurrence"],
       ["apple:delete", "apple:home", "ek1.occurrence"],
+      ["event:unlink", undefined, "ek1.occurrence"],
     ],
   );
   assert.deepEqual(
-    state.broadcasts.map((broadcast) => broadcast.payload.source),
-    ["calendar", "calendar"],
+    state.broadcasts.map((broadcast) => broadcast.payload.source ?? broadcast.channel),
+    ["calendar", "calendar", "agenda:changed"],
+  );
+  state.reconcileFails = true;
+  assert.match(
+    (await invoke("calendar:delete", ids)).agendaSaveError,
+    /^The event was deleted, but DayBoard could not remove its saved planning link/,
   );
 });
 

@@ -103,7 +103,9 @@ export async function putNote(input) {
     ],
     [
       "./agenda-store.js",
-      `export const reconcileAgendaKeys = async () => {
+      `export const markGoogleTaskEvents = async (events) =>
+        events.map((event) => event.id === "a-planned" ? { ...event, fromGoogleTask: true } : event);
+      export const reconcileAgendaKeys = async () => {
       if (globalThis.__mcpReconcileError) throw new Error("agenda state is temporarily unavailable");
       return { changed: false, state: { focusKeys: [], duplicateLinks: [], scheduledBlocks: [] } };
     };`,
@@ -789,6 +791,11 @@ test("Google Calendar and Google Tasks reach only Assistant providers that don't
     calendarId: "primary",
     calendarName: "Work",
   };
+  const macEvent = { ...googleEvent, calendarId: "apple:home", provider: "apple" };
+  globalThis.__mcpMacEvents = [
+    { ...macEvent, id: "a-1", title: "Dentist on iCloud" },
+    { ...macEvent, id: "a-planned", title: "Google task planned on iCloud" },
+  ];
   globalThis.__mcpGoogleEvents = [googleEvent];
   globalThis.__mcpGoogleTasks = [{ id: "t-1", title: "Google tax filing" }];
   globalThis.__mcpCompletedGoogleTasks = [{ id: "t-2", title: "Google budget review" }];
@@ -858,6 +865,10 @@ test("Google Calendar and Google Tasks reach only Assistant providers that don't
         assert.equal(tasks.includes("Google tax filing"), shared, `${provider} tasks`);
         assert.equal(events.includes("Google board meeting"), shared, `${provider} events`);
         assert.equal(review.includes("Google board meeting"), shared, `${provider} review`);
+        for (const text of [events, review]) {
+          assert.ok(text.includes("Dentist on iCloud"), `${provider} Mac events`);
+          assert.equal(text.includes("Google task planned"), shared, `${provider} planned task`);
+        }
         assert.equal(
           review.includes("Google budget review"),
           shared,
@@ -882,6 +893,10 @@ test("Google Calendar and Google Tasks reach only Assistant providers that don't
       assert.match(events, /Google Calendar isn't shared with outside AI tools/);
       const review = await external.call("get_weekly_review");
       assert.ok(!review.includes("Google board meeting"));
+      for (const text of [events, review]) {
+        assert.ok(text.includes("Dentist on iCloud"));
+        assert.ok(!text.includes("Google task planned"));
+      }
       assert.equal(globalThis.__mcpGoogleCalendarCalls, 0, "Google Calendar was never called");
       const created = await external.result("create_event", {
         title: "nope",
@@ -895,6 +910,7 @@ test("Google Calendar and Google Tasks reach only Assistant providers that don't
       await external.close();
     }
   } finally {
+    delete globalThis.__mcpMacEvents;
     delete globalThis.__mcpGoogleEvents;
     delete globalThis.__mcpGoogleTasks;
     delete globalThis.__mcpCompletedGoogleTasks;

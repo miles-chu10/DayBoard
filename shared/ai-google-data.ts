@@ -20,9 +20,15 @@ export function aiMayReceiveGoogleData(provider: AIProvider | "" | undefined | n
   return !!provider && GOOGLE_DATA_AI_PROVIDERS.includes(provider);
 }
 
-/** Events without a provider come from Google Calendar. */
-export function isGoogleCalendarEvent(event: { provider?: "google" | "apple" }): boolean {
-  return event.provider !== "apple";
+/**
+ * Events without a provider come from Google Calendar. A Mac event planned from a Google task
+ * carries that task's title and notes, so it counts too.
+ */
+export function isGoogleCalendarEvent(event: {
+  provider?: "google" | "apple";
+  fromGoogleTask?: boolean;
+}): boolean {
+  return event.provider !== "apple" || event.fromGoogleTask === true;
 }
 
 /** Tasks from Google Tasks, and Apple reminders that hold Google data (see `ReminderItem`). */
