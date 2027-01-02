@@ -60,11 +60,14 @@ MCP servers, such as Google Drive.
   list can't be recognized. `apple-reminders.ts` marks
   these reminders (`googleData`), and AI features and MCP tools treat them like Google Tasks (see
   `shared/ai-google-data.ts`). IDs stay listed after a pair ends. If the file can't be read, every
-  reminder is marked. If it was damaged, every reminder created before DayBoard noticed is.
+  reminder is marked. If it was damaged, every reminder created before DayBoard noticed is. When
+  adding one fails without a clear result, its title is listed instead, because Reminders may have
+  saved it: every reminder with that title is marked.
 - `main/services/agenda-store.ts` does the same for events on iCloud calendars: ones planned from a
   Google task or from a marked reminder, and ones added from such an Assistant answer. Their IDs
-  stay in `userData/agenda-state.json` (`googleTaskEvents`), and the events are marked
-  (`fromGoogleTask`) under every account. If the file can't be read, every iCloud event is.
+  stay in `userData/agenda-state.json` (`googleTaskEvents`, with titles for unconfirmed ones), and
+  the events are marked (`fromGoogleTask`) under every account. If the file can't be read, every
+  iCloud event is. Events and reminders added from an answer by 1.3.29 or earlier can't be recognized.
 
 ## Web services and releases
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { URL } from "node:url";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -89,6 +89,25 @@ test("agenda store persists concurrent saves without silently evicting records",
     assert.equal(state.duplicateLinks.length, 320);
     assert.equal(state.duplicateLinks[0].rightKey, "task:list:0");
     assert.equal(state.duplicateLinks.at(-1).leftKey, "reminder:319");
+  });
+});
+
+test("a normal quit saves an event's Google data mark that couldn't be saved before", async () => {
+  await withStore(async (userData) => {
+    const file = path.join(userData, "agenda-state.json");
+    const store = await load("main/services/agenda-store.ts");
+    await store.getAgendaState("local");
+    // A folder in the file's place makes the save fail.
+    await mkdir(file);
+    await store.addGoogleEvent("event-1");
+    await assert.rejects(store.drainAgendaStore());
+    await rm(file, { recursive: true });
+    await store.drainAgendaStore();
+    const fresh = await load("main/services/agenda-store.ts");
+    const [event] = await fresh.markGoogleTaskEvents([
+      { id: "event-1", provider: "apple", title: "Mine" },
+    ]);
+    assert.equal(event.fromGoogleTask, true);
   });
 });
 
@@ -389,9 +408,9 @@ test("events planned from Google tasks stay marked, and unreadable records mark 
     });
 
     // Moving the event changes the time in its ID, not which event it is.
-    const moved = { id: eventId("p", "20:00"), provider: "apple" };
-    const reminder = { id: eventId("r", "18:00"), provider: "apple" };
-    const google = { id: "g", provider: "google" };
+    const moved = { id: eventId("p", "20:00"), provider: "apple", title: "Planned task" };
+    const reminder = { id: eventId("r", "18:00"), provider: "apple", title: "My reminder" };
+    const google = { id: "g", provider: "google", title: "Meeting" };
     const marks = async (from) =>
       (await from.markGoogleTaskEvents([moved, reminder, google])).map((e) => !!e.fromGoogleTask);
     assert.deepEqual(await marks(store), [true, false, false]);

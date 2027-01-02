@@ -36,6 +36,14 @@ export function isGoogleTask(todo: { source: string; reminder?: { googleData?: t
   return todo.source === "tasks" || todo.reminder?.googleData === true;
 }
 
+/**
+ * Recorded in place of an ID when adding an item with Google data failed without saying whether it
+ * was saved. Every item with that title then counts, because the new one can't be told apart.
+ */
+export function unconfirmedTitle(title: string): string {
+  return `title:${title.trim()}`;
+}
+
 /** How `chatAsNote` starts a saved chat; notes saved before `googleData` existed have only this. */
 const SAVED_CHAT = "_Saved from the Assistant on ";
 
@@ -46,7 +54,7 @@ export function noteHasGoogleData(note: Pick<Note, "body" | "googleData">): bool
 
 /** Told to the AI where Google data was left out, so it doesn't read the gap as "nothing due". */
 export const GOOGLE_DATA_WITHHELD =
-  "Google Calendar and Google Tasks are not shared with this AI provider, so they are left out here. Only Mac calendars and Apple Reminders are included, without reminders that hold Google data. Don't conclude the user has no Google events or tasks.";
+  "Google Calendar and Google Tasks are not shared with this AI provider, so they are left out here. Only Mac calendars and Apple Reminders are included, without reminders or events that hold Google data. Don't conclude the user has no Google events or tasks, or that a time is free.";
 
 /** Short user-facing note for Settings and the AI consent screen. */
 export const GOOGLE_DATA_WITHHELD_NOTICE =

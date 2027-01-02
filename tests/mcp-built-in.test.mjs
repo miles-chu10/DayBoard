@@ -891,6 +891,7 @@ test("Google Calendar and Google Tasks reach only Assistant providers that don't
       const events = await external.call("list_events");
       assert.ok(!events.includes("Google board meeting"));
       assert.match(events, /Google Calendar isn't shared with outside AI tools/);
+      assert.match(events, /without events that hold Google data/);
       const review = await external.call("get_weekly_review");
       assert.ok(!review.includes("Google board meeting"));
       for (const text of [events, review]) {

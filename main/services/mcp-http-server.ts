@@ -272,9 +272,9 @@ function capped<T>(items: T[], label: string) {
 }
 
 const GOOGLE_WITHHELD_FOR_PROVIDER =
-  "Google Calendar and Google Tasks aren't shared with this AI provider. Only Mac calendars and Apple Reminders are available.";
+  "Google Calendar and Google Tasks aren't shared with this AI provider. Only Mac calendars and Apple Reminders are available, without items that hold Google data, so a time that looks free may not be.";
 const GOOGLE_WITHHELD_EXTERNAL =
-  "Google Calendar isn't shared with outside AI tools, so only Mac calendars are included.";
+  "Google Calendar isn't shared with outside AI tools, so only Mac calendars are included, without events that hold Google data. A time that looks free may not be.";
 const NOTE_WITHHELD =
   "This note was saved from an Assistant chat that may include Google Calendar or Google Tasks data, which isn't shared with outside AI tools. The user can open it in DayBoard.";
 
@@ -370,7 +370,7 @@ function registerReadOnlyTools(
       title: "List events",
       description: includeGoogle
         ? `List upcoming events from the Google and iCloud calendars shown in the app (up to ${MAX_LIST}).`
-        : `List upcoming events from the Mac (iCloud and local) calendars shown in the app (up to ${MAX_LIST}). Google Calendar isn't included.`,
+        : `List upcoming events from the Mac (iCloud and local) calendars shown in the app (up to ${MAX_LIST}). Google Calendar and events that hold Google data aren't included.`,
       inputSchema: {
         days_ahead: z
           .number()
@@ -397,7 +397,7 @@ function registerReadOnlyTools(
       title: "Weekly review",
       description: includeGoogle
         ? `Everything finished in the past 7 days: completed tasks, completed reminders, and past events (up to ${MAX_LIST} each). Turned-off or disconnected sources are noted, and lists turned off in DayBoard are left out.`
-        : `Everything finished in the past 7 days: completed Apple Reminders and past Mac calendar events (up to ${MAX_LIST} each). Google Tasks, Google Calendar, reminders that hold their data and lists turned off in DayBoard aren't included.`,
+        : `Everything finished in the past 7 days: completed Apple Reminders and past Mac calendar events (up to ${MAX_LIST} each). Google Tasks, Google Calendar, reminders and events that hold their data and lists turned off in DayBoard aren't included.`,
       inputSchema: {},
     },
     async () => {

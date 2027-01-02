@@ -10,6 +10,7 @@ import type {
 } from "../shared-types.js";
 import { createSerialQueue, readFileIfExists, writeFileAtomic } from "./file-store.js";
 import { mutateAndPersist } from "./agenda-utils.js";
+import { unconfirmedTitle } from "../../shared/ai-google-data.js";
 import { decodeAppleEventId } from "../../shared/apple-calendar.js";
 
 interface PendingBlock {
@@ -28,7 +29,8 @@ interface StoredAgendaState extends AgendaState {
   pendingBlocks: PendingBlock[];
   /**
    * Events that may hold Google data: planned from a Google task or from a reminder that holds its
-   * data, or added from an AI answer. Never removed: an unlinked event keeps its text.
+   * data, or added from an AI answer. Never removed: an unlinked event keeps its text. An entry is
+   * the event's ID, or its `unconfirmedTitle` when adding it failed without a clear result.
    */
   googleTaskEvents: string[];
 }
@@ -383,11 +385,12 @@ function providerEventId(eventId: string): string {
 }
 
 /**
- * Marks a Mac event as holding Google data, whichever account is signed in. The event already
- * exists, so a failed save isn't an error: the mark counts until DayBoard quits or saves it later.
+ * Marks a Mac event as holding Google data, whichever account is signed in. Takes its ID or its
+ * `unconfirmedTitle`. A failed save isn't an error, because the event may already exist: the mark
+ * counts at once, and the next save or a normal quit saves it.
  */
-export async function addGoogleEvent(eventId: string): Promise<void> {
-  unsavedGoogleEvents.add(providerEventId(eventId));
+export async function addGoogleEvent(idOrTitle: string): Promise<void> {
+  unsavedGoogleEvents.add(providerEventId(idOrTitle));
   await update("local", () => {}).catch((error) =>
     logger.warn("agenda", "Could not record an event that holds Google data", error),
   );
@@ -411,7 +414,10 @@ export async function markGoogleTaskEvents(
     const unconfirmed = new Set(
       states.flatMap((state) => state.pendingBlocks.map((block) => block.googleTaskTitle?.trim())),
     );
-    planned = (event) => ids.has(providerEventId(event.id)) || unconfirmed.has(event.title);
+    planned = (event) =>
+      ids.has(providerEventId(event.id)) ||
+      ids.has(unconfirmedTitle(event.title)) ||
+      unconfirmed.has(event.title);
   } catch (error) {
     logger.warn("agenda", "Could not read which events hold Google data", error);
   }
@@ -504,4 +510,5 @@ export async function drainAgendaStore(): Promise<void> {
   for (const scope of pendingReconciliations.keys()) await reconcileAgendaKeys(scope, []);
   for (const [scope, eventIds] of pendingDeletedEvents)
     for (const eventId of eventIds) await removeDeletedAgendaEvent(scope, eventId);
+  if (unsavedGoogleEvents.size) await update("local", () => {});
 }

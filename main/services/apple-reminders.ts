@@ -6,6 +6,7 @@ import type {
   ReminderItem,
   RemindersAccess,
 } from "../shared-types.js";
+import { unconfirmedTitle } from "../../shared/ai-google-data.js";
 import type { UpdateReminderInput } from "../../shared/item-edits.js";
 import { addGoogleReminders, readGoogleReminders } from "./list-sync-store.js";
 
@@ -46,7 +47,7 @@ function idsOf(reminder: NativeReminder): string[] {
   return [reminder.ref.value, ...(reminder.externalId ? [reminder.externalId] : [])];
 }
 
-/** Records reminders that hold Google data. They count until DayBoard quits even if that fails. */
+/** Records reminders that hold Google data. If that fails they still count, and go out later. */
 async function recordGoogleReminders(ids: string[]): Promise<void> {
   await addGoogleReminders(ids).catch((error) =>
     logger.warn("reminders", "Could not record a reminder that holds Google data", error),
@@ -54,8 +55,8 @@ async function recordGoogleReminders(ids: string[]): Promise<void> {
 }
 
 /**
- * Which of these reminders hold Google data. A reminder is recognized by its ref, its external ID
- * or the ref it had before a change, and any of them not recorded yet is added. When the record
+ * Which of these reminders hold Google data. A reminder is recognized by its ref, its external ID,
+ * the ref it had before a change or its `unconfirmedTitle`, and any ID not recorded yet is added. When the record
  * can't be read, every reminder counts; when it was lost, every one created before that does.
  */
 async function googleReminders(
@@ -76,7 +77,8 @@ async function googleReminders(
   const unrecorded: string[] = [];
   for (const reminder of found) {
     const ids = idsOf(reminder);
-    const known = followed || ids.some((id) => recorded.has(id));
+    const known =
+      followed || [...ids, unconfirmedTitle(reminder.title)].some((id) => recorded.has(id));
     // An unknown creation date fails the comparison and counts too.
     const before = lostAt !== null && !(Date.parse(reminder.creationDate ?? "") > lostAt);
     if (!known && !before) continue;
@@ -283,7 +285,6 @@ export async function deleteReminder(ref: string): Promise<void> {
   await reminders.deleteReminder({ value: ref });
 }
 
-/** Confirms a reminder reference still resolves before linking it to a calendar block. */
 /** Checks that a reminder still exists. Returns whether it holds Google data. */
 export async function getReminder(ref: string): Promise<{ googleData: boolean }> {
   const reminder = await reminders.getReminder({ value: ref });
@@ -310,16 +311,22 @@ export async function getReminderInList(
 
 async function createNativeReminder(input: CreateReminderInput): Promise<NativeReminder> {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const created = await reminders.createReminder({
-    title: input.title,
-    calendarId: input.listId || undefined,
-    notes: input.notes || undefined,
-    due: input.dueDate
-      ? input.dueTime
-        ? { kind: "date-time", dateTime: `${input.dueDate}T${input.dueTime}:00`, timeZone }
-        : { kind: "date", date: input.dueDate }
-      : undefined,
-  });
+  const created = await reminders
+    .createReminder({
+      title: input.title,
+      calendarId: input.listId || undefined,
+      notes: input.notes || undefined,
+      due: input.dueDate
+        ? input.dueTime
+          ? { kind: "date-time", dateTime: `${input.dueDate}T${input.dueTime}:00`, timeZone }
+          : { kind: "date", date: input.dueDate }
+        : undefined,
+    })
+    .catch(async (error) => {
+      // Reminders may have saved it before the reply was lost.
+      if (input.googleData) await recordGoogleReminders([unconfirmedTitle(input.title)]);
+      throw error;
+    });
   if (input.googleData) await recordGoogleReminders(idsOf(created));
   return created;
 }

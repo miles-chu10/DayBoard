@@ -1650,6 +1650,14 @@ test("Google data: a sync run's save includes reminders that couldn't be recorde
     await rm(file, { recursive: true });
     await store.updateListSyncState("google:one", () => {});
     assert.ok((await (await open()).readGoogleReminders()).ids.has("unsaved"));
+
+    // Without another save, a normal quit writes it.
+    await rm(file);
+    await mkdir(file);
+    await assert.rejects(store.addGoogleReminders(["at quit"]));
+    await rm(file, { recursive: true });
+    await store.drainListSyncStore();
+    assert.ok((await (await open()).readGoogleReminders()).ids.has("at quit"));
   } finally {
     await rm(world.profile, { recursive: true, force: true });
   }
@@ -1695,6 +1703,37 @@ test("Google data: a new reminder is recorded by both IDs, and counts even if th
     await service.createReminder({ title: "later", googleData: true });
     const saved = JSON.parse(await readFile(file, "utf8")).googleReminders;
     for (const id of ["ref-unsaved", "ext-unsaved", "ext-later"]) assert.ok(saved.includes(id), id);
+  } finally {
+    await rm(world.profile, { recursive: true, force: true });
+  }
+});
+
+test("Google data: a new reminder whose save was never confirmed counts by its title", async () => {
+  world.profile = await mkdtemp(path.join(tmpdir(), "dayboard-list-sync-unconfirmed-"));
+  const made = [];
+  world.native = {
+    getCalendars: async () => [{ id: "R", title: "Reminders" }],
+    getReminders: async () => ({ reminders: made, truncated: false }),
+    createReminder: async ({ title }) => {
+      made.push(nativeReminder(`ref-${title}`, { title }));
+      throw new Error("the reply was lost");
+    },
+  };
+  try {
+    const service = await loadTs("main/services/apple-reminders.ts", [fakePlatform]);
+    await assert.rejects(service.createReminder({ title: "own" }), /reply was lost/);
+    await assert.rejects(
+      service.createReminder({ title: "google", googleData: true }),
+      /reply was lost/,
+    );
+    const marks = async () => {
+      const reopened = await loadTs("main/services/apple-reminders.ts", [fakePlatform]);
+      return (await reopened.listReminders()).map((item) => item.googleData);
+    };
+    assert.deepEqual(await marks(), [undefined, true]);
+    // Once seen it is known by its ID, so a new title doesn't unmark it.
+    made[1].title = "renamed";
+    assert.deepEqual(await marks(), [undefined, true]);
   } finally {
     await rm(world.profile, { recursive: true, force: true });
   }

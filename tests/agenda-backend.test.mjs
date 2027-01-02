@@ -663,9 +663,20 @@ test("a reminder that holds Google data keeps its mark when planned on an iCloud
       (await call("calendar:listRange", { startDate: "2027-03-14", days: 1 })).items.map(
         (item) => item.fromGoogleTask ?? false,
       );
+    // The ordinary case: saved on the first try.
+    await invoke("agenda:createBlock", blockInput({ task: reminderTask }));
+    assert.deepEqual(await marks(await loadHarness(state)), [true]);
+    state.macEvents.length = 0;
+
     // Calendar saved the event but the reply was lost, so there is no ID to recognize it by.
     state.failMacCreateOnce = "after";
-    const input = blockInput({ task: reminderTask });
+    const input = blockInput({
+      requestId: "22222222-2222-4222-8222-222222222222",
+      task: reminderTask,
+      title: "Second planning block",
+      startTime: "11:00",
+      endTime: "11:30",
+    });
     await assert.rejects(invoke("agenda:createBlock", input), /EventKit timeout/);
     assert.deepEqual(await marks(await loadHarness(state)), [true]);
     await invoke("agenda:createBlock", input);
@@ -713,6 +724,42 @@ test("an event added from an answer given with Google data is marked on an iClou
     state.email = "person@example.test";
     await invoke("agenda:setFocus", { scope: await invoke("agenda:getScope"), focusKeys: [] });
     assert.deepEqual(await marks(await loadHarness(state)), expected);
+  });
+});
+
+test("an added event whose save was never confirmed is marked when it may hold Google data", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    useMacOnly(state);
+    const add = (title, extra) =>
+      invoke("calendar:create", {
+        title,
+        date: "2027-03-14",
+        startTime: "09:00",
+        endTime: "09:30",
+        timeZone: "America/Los_Angeles",
+        ...extra,
+      });
+    for (const [title, extra] of [
+      ["Typed", {}],
+      ["From an answer", { googleData: true }],
+    ]) {
+      state.failMacCreateOnce = "after";
+      await assert.rejects(add(title, extra), /EventKit timeout/);
+    }
+    // Adding it again marks the second copy without unmarking the first.
+    await add("From an answer", { googleData: true });
+    for (const call of [invoke, await loadHarness(state)])
+      assert.deepEqual(
+        (await call("calendar:listRange", { startDate: "2027-03-14", days: 1 })).items.map(
+          (item) => [item.title, item.fromGoogleTask ?? false],
+        ),
+        [
+          ["Typed", false],
+          ["From an answer", true],
+          ["From an answer", true],
+        ],
+      );
   });
 });
 

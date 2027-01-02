@@ -59,6 +59,7 @@ import {
   nativeCalendarId,
   newEventDestination,
 } from "../../shared/apple-calendar.js";
+import { unconfirmedTitle } from "../../shared/ai-google-data.js";
 import { calendarRangeDays } from "../services/calendar-range.js";
 import {
   trackPendingWrite as trackProductivityWrite,
@@ -998,8 +999,15 @@ export function registerProductivityHandlers(): void {
     const destination = await newEventTarget();
     await trackProductivityWrite(async () => {
       if (destination.kind === "google") return googleMutation(channel, () => createEvent(event));
-      const { eventId } = await createAppleEvent(event, destination.calendarId ?? undefined);
-      if (input.googleData === true) await addGoogleEvent(eventId);
+      const googleData = input.googleData === true;
+      try {
+        const { eventId } = await createAppleEvent(event, destination.calendarId ?? undefined);
+        if (googleData) await addGoogleEvent(eventId);
+      } catch (error) {
+        // Calendar may have saved it before the reply was lost.
+        if (googleData) await addGoogleEvent(unconfirmedTitle(event.title));
+        throw error;
+      }
     });
     ipcMain.broadcast("data:changed", { source: "calendar" });
   });
