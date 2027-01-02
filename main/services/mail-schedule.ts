@@ -13,8 +13,8 @@ interface StoreFile {
 }
 
 export const MAX_ENTRIES = 500;
-// How soon a change that couldn't be written to disk is tried again.
-const SAVE_RETRY_WAIT = 60_000;
+// How soon a list that couldn't be read or written is tried again.
+const STORE_RETRY_WAIT = 60_000;
 /** Check at least hourly, so a sleeping Mac or a clock change can't strand an entry. */
 const MAX_WAIT = 60 * 60 * 1000;
 // Longest wait between retries of a failed check, so mail returns soon after the network does.
@@ -123,6 +123,13 @@ export function createMailSchedule(deps: {
     return (store.accounts[await deps.scope()] ??= []);
   }
 
+  function arm(wait: number) {
+    timers.clearTimeout(handle);
+    handle = running
+      ? timers.setTimeout(() => void check().catch(() => undefined), wait)
+      : undefined;
+  }
+
   function reschedule(list: MailScheduleEntry[]) {
     timers.clearTimeout(handle);
     handle = undefined;
@@ -135,16 +142,20 @@ export function createMailSchedule(deps: {
     const hasDue = list.some((entry) => entry.due);
     if (!waiting.length && !hasDue && !unsaved) return;
     let wait = waiting.length ? Math.min(...waiting) - deps.now() : MAX_WAIT;
-    if (unsaved) wait = Math.min(wait, SAVE_RETRY_WAIT);
-    handle = timers.setTimeout(
-      () => void check().catch(() => undefined),
-      Math.min(MAX_WAIT, Math.max(1000, wait)),
-    );
+    if (unsaved) wait = Math.min(wait, STORE_RETRY_WAIT);
+    arm(Math.min(MAX_WAIT, Math.max(1000, wait)));
   }
 
   async function check(): Promise<void> {
     const changed = await serial(async () => {
-      const list = await entries();
+      let list: MailScheduleEntry[];
+      try {
+        list = await entries();
+      } catch (error) {
+        // For example a locked Keychain at launch. Nothing else would start the timers later.
+        arm(STORE_RETRY_WAIT);
+        throw error;
+      }
       const now = deps.now();
       let dirty = false;
       for (const entry of [...list]) {

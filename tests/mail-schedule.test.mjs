@@ -18,14 +18,17 @@ function harness({
   const timers = new Map();
   let nextHandle = 1;
   const events = { changes: 0, due: [], unsnoozed: [] };
-  const state = { scope, failUnsnooze, failHasReply, failWrite: false };
+  const state = { scope, failUnsnooze, failHasReply, failWrite: false, failScope: false };
   const schedule = createMailSchedule({
     read: async () => stored,
     write: async (text) => {
       if (state.failWrite) throw new Error("disk full");
       stored = text;
     },
-    scope: async () => state.scope,
+    scope: async () => {
+      if (state.failScope) throw new Error("locked");
+      return state.scope;
+    },
     now: () => now,
     unsnooze: async (entry) => {
       if (state.failUnsnooze) throw new Error("offline");
@@ -206,6 +209,19 @@ test("offline snoozes back off instead of retrying every second", async () => {
   h.state.failUnsnooze = false;
   await h.advance(300_000);
   assert.deepEqual(h.events.unsnoozed, ["retry"]);
+});
+
+test("an account that can't be read at launch is tried again, so snoozes still return", async () => {
+  const h = harness();
+  await h.schedule.add(entry("snooze", "waiting", h.now(), h.now() + 1000));
+  h.state.failScope = true;
+  await assert.rejects(h.schedule.start(), /locked/);
+  assert.deepEqual(h.timerWaits(), [60_000]);
+  await h.advance(60_000);
+  assert.deepEqual(h.events.unsnoozed, []);
+  h.state.failScope = false;
+  await h.advance(60_000);
+  assert.deepEqual(h.events.unsnoozed, ["waiting"]);
 });
 
 test("a full schedule refuses a new entry instead of dropping an old snooze", async () => {
