@@ -46,10 +46,57 @@ if (buyUrl) {
 // started downloads are counted (Cloudflare Web Analytics, no cookies), because GitHub's own
 // download count also includes the Terminal installer, release checks and bots. Only the version
 // travels, in the URL fragment, so the thanks page can only ever fetch a DayBoard release DMG.
+//
+// DayBoard only runs on a Mac, so on a phone, a tablet or a Windows PC the same buttons pass on the
+// link to the download page instead of a large file that can't open there.
+const DOWNLOAD_PAGE = "https://getdayboard.com/download";
+const device = globalThis.navigator;
+// An iPad asks for the desktop site by default and then says it is a Mac; only it has touch points.
+const offMac =
+  Boolean(device?.userAgent) &&
+  (!device.userAgent.includes("Macintosh") || device.maxTouchPoints > 1);
+const MAC_LINK_LABEL = "Send the link to my Mac";
+
+async function passOnLink(link) {
+  const say = (text) => {
+    link.textContent = text;
+    const status = link.closest("section, main")?.querySelector("[data-mac-status]");
+    if (status) status.textContent = text;
+    setTimeout(() => {
+      link.textContent = MAC_LINK_LABEL;
+    }, 2500);
+  };
+  // Phones and tablets have a share sheet with AirDrop, Messages and Mail. Windows gets a copy.
+  if (device.share && !device.userAgent.includes("Windows")) {
+    try {
+      await device.share({ title: "DayBoard for Mac", url: DOWNLOAD_PAGE });
+      return;
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+    }
+  }
+  try {
+    await device.clipboard.writeText(DOWNLOAD_PAGE);
+    say("Link copied");
+  } catch {
+    say("Open getdayboard.com/download");
+  }
+}
+if (offMac) for (const note of document.querySelectorAll("[data-mac-only]")) note.hidden = false;
+
 const RELEASE_VERSION = /^\d+\.\d+\.\d+(?:-beta\.\d+)?$/;
 const dmgUrl = (version) =>
   `https://github.com/miles-chu10/DayBoard/releases/download/v${version}/DayBoard-${version}-arm64.dmg`;
 for (const link of document.querySelectorAll("a[data-download]")) {
+  if (offMac) {
+    link.href = DOWNLOAD_PAGE;
+    link.textContent = MAC_LINK_LABEL;
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      void passOnLink(link);
+    });
+    continue;
+  }
   link.addEventListener("click", (event) => {
     const version = /\/releases\/download\/v([^/]+)\//.exec(link.href ?? "")?.[1] ?? "";
     const plain = !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -66,7 +113,7 @@ for (const link of document.querySelectorAll("a[data-download]")) {
   });
 }
 const downloadStart = document.querySelector("[data-download-start]");
-if (downloadStart) {
+if (downloadStart && !offMac) {
   const version = (location.hash ?? "").slice(1);
   if (RELEASE_VERSION.test(version)) {
     const url = dmgUrl(version);

@@ -24,7 +24,8 @@ for (const menu of document.querySelectorAll(".mobile-menu")) {
   });
 }
 
-// Header menus (Product, Resources): open on click, Enter or Space, and on hover with a mouse.
+// Header menus (Product, Resources): open on click, Enter or Space, and on hover with a mouse. A
+// click on a menu that hover just opened keeps it open; the next click closes it.
 // Escape or a click elsewhere closes them; only one is open at a time.
 const headerMenus = [...document.querySelectorAll("[data-nav-menu]")];
 const hoverable = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -32,8 +33,11 @@ const hoverable = window.matchMedia("(hover: hover) and (pointer: fine)");
 for (const menu of headerMenus) {
   const trigger = menu.querySelector(".nav-trigger");
   let timer;
+  // Pointing at a menu opens it just before the click lands, so that click must not shut it again.
+  let openedByHover = false;
   const setOpen = (open) => {
     clearTimeout(timer);
+    openedByHover = false;
     if (open)
       for (const other of headerMenus)
         if (other !== menu) other.dispatchEvent(new Event("nav:close"));
@@ -41,9 +45,16 @@ for (const menu of headerMenus) {
     trigger.setAttribute("aria-expanded", String(open));
   };
   menu.addEventListener("nav:close", () => setOpen(false));
-  trigger.addEventListener("click", () => setOpen(!menu.classList.contains("is-open")));
+  trigger.addEventListener("click", (event) => {
+    // event.detail is 0 for Enter and Space, which always switch the menu.
+    setOpen((openedByHover && event.detail > 0) || !menu.classList.contains("is-open"));
+  });
   menu.addEventListener("mouseenter", () => {
-    if (hoverable.matches) setOpen(true);
+    if (!hoverable.matches) return;
+    // Slipping out and back in before the menu closes still counts as opened by hover.
+    const byHover = openedByHover || !menu.classList.contains("is-open");
+    setOpen(true);
+    openedByHover = byHover;
   });
   menu.addEventListener("mouseleave", () => {
     if (!hoverable.matches) return;

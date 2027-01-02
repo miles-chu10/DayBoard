@@ -2,6 +2,7 @@ import type Stripe from "stripe";
 import { ORDER_ACCESS_DAYS, salePrice, siteOrigin, type Config, type Env } from "./config.ts";
 import { decrypt, hash, randomToken } from "./crypto.ts";
 import { assets } from "./assets.ts";
+import { RECEIPT_ANSWER_SOURCE, receiptAnswerFromBody, storeFoundVia } from "./found-via.ts";
 import { error, json, limit, readJson, sameOrigin, securityHeaders } from "./http.ts";
 import { licenseEmailStatus } from "./license-email.ts";
 import { mailer } from "./mail.ts";
@@ -27,32 +28,6 @@ const orderIdPattern = /^[A-Za-z0-9_-]{32}$/;
 // Where a buyer clicked "Get DayBoard Pro" (`/buy?from=download-page`). Kept on the Checkout
 // Session's metadata so sales can be counted per upsell; never shown or stored elsewhere.
 const sourcePattern = /^[a-z0-9-]{1,32}$/;
-// One optional question on the Stripe page, so the KPI report can count where buyers heard of
-// DayBoard. Stripe allows only letters and digits in keys and option values.
-export const FOUND_VIA_FIELD: Stripe.Checkout.SessionCreateParams.CustomField = {
-  key: "foundvia",
-  label: { type: "custom", custom: "How did you find DayBoard?" },
-  type: "dropdown",
-  optional: true,
-  dropdown: {
-    options: [
-      { label: "Google or another search", value: "search" },
-      { label: "YouTube", value: "youtube" },
-      { label: "Reddit", value: "reddit" },
-      { label: "Product Hunt", value: "producthunt" },
-      { label: "A friend or colleague", value: "friend" },
-      { label: "Something else", value: "other" },
-    ],
-  },
-};
-// An optional follow-up, so "YouTube" or "search" can say which video, search term or post.
-export const FOUND_VIA_DETAIL_FIELD: Stripe.Checkout.SessionCreateParams.CustomField = {
-  key: "foundviadetail",
-  label: { type: "custom", custom: "Which one? (video, search term or post)" },
-  type: "text",
-  optional: true,
-  text: { maximum_length: 200 },
-};
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const capabilityAge = ORDER_ACCESS_DAYS * 86400;
 function cookieName(orderId: string): string {
@@ -252,7 +227,6 @@ export async function checkout(
             cancel_url: source ? `${cfg.origin}/buy?from=${source}` : `${cfg.origin}/buy`,
             integration_identifier: "dayboard_ynevvaow",
             metadata: source ? { order_id: orderId, source } : { order_id: orderId },
-            custom_fields: [FOUND_VIA_FIELD, FOUND_VIA_DETAIL_FIELD],
             // Stripe is merchant of record: it calculates and remits sales tax/VAT/GST.
             managed_payments: { enabled: true },
           },
@@ -308,6 +282,30 @@ export async function checkout(
       licenseKey: await decrypt(row.key_ciphertext, row.key_iv, env.ENCRYPTION_KEY),
       ...(email ? { email } : {}),
     });
+  }
+  // The receipt's optional "How did you find DayBoard?". The order only proves that a buyer is
+  // asking; it is never stored with the answer.
+  if (url.pathname === "/v1/checkout/found-via" && request.method === "POST") {
+    if (!sameOrigin(request, cfg)) return error(403, "origin_mismatch");
+    if (!(await limit(request, env, "checkout:found-via", 5))) return error(429, "rate_limited");
+    let body: unknown;
+    try {
+      body = await readJson(request, 1024);
+    } catch {
+      return error(400, "invalid_body");
+    }
+    const answer = receiptAnswerFromBody(body);
+    if (!answer || !orderIdPattern.test(answer.orderId)) return error(400, "invalid_answer");
+    const order = await currentOrder(request, env, answer.orderId);
+    if (!order) return error(401, "claim_required");
+    if (order.state !== "ready") return error(409, order.state);
+    await storeFoundVia(env, {
+      choice: answer.choice,
+      detail: answer.detail,
+      appVersion: RECEIPT_ANSWER_SOURCE,
+      licenseState: "licensed",
+    });
+    return new Response(null, { status: 204, headers: securityHeaders });
   }
   return error(404, "not_found");
 }

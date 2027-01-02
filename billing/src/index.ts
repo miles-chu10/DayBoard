@@ -65,6 +65,7 @@ export function createWorker(
             "/v1/checkout",
             "/v1/checkout/status",
             "/v1/checkout/claim",
+            "/v1/checkout/found-via",
           ].includes(path)
         )
           return await checkout(request, env, cfg, stripeFactory(env));

@@ -435,6 +435,16 @@
           </svg>
           <span class="theme-label">Light</span>
         </button>
+        <a
+          class="button button-quiet nav-buy"
+          data-buy="header"
+          href="https://api.getdayboard.com/buy?from=header"
+          data-buy-quoted
+          ><span
+            ><span class="nav-buy-more">Get </span>Pro<span class="nav-buy-more">,</span>
+            <span data-price>$9</span></span
+          ></a
+        >
         <a class="button" href="/download">Download</a>
         <details class="mobile-menu">
           <summary aria-label="Open navigation">
@@ -532,24 +542,31 @@
               AI features send data to the provider you chose, through its app on your Mac (such as
               Claude Code or Codex) or with your API key. With each message, the Assistant sends a
               snapshot of up to 60 events, 80 open tasks and reminders, and your 30 latest emails
-              (sender, subject and a short preview), and it can look up more as it answers. Other
-              features send the items they cover. From version 1.3.28, the daily briefing sends up
-              to 1,200 characters of the text of up to five of your latest 15 emails: those that
-              need a reply, then unread ones not sorted as ignorable. For the rest it sends the
-              sender, subject and a short preview. Preferences you save in
+              (sender, subject and a short preview), and it can look up more as it answers. It also
+              sends your name, as set in Settings or on your Mac, and your Google email address. If
+              you import meeting notes from Granola, up to 1,500 characters of the notes for each of
+              those events go with it. To stop sending them, turn off
+              <strong>Settings → General → Meeting notes from Granola</strong>. Other features send
+              the items they cover, and reply drafts and questions in the menu bar panel include
+              your Google email address. From version 1.3.28, the daily briefing sends up to 1,200
+              characters of the text of up to five of your latest 15 emails: those that need a
+              reply, then unread ones not sorted as ignorable. For the rest it sends the sender,
+              subject and a short preview. Preferences you save in
               <strong>Settings → AI → Memory</strong> are sent with Assistant messages and reply
               drafts and, from version 1.3.28, with the daily briefing and meeting prep, unless you
-              turn memory off. If you turn on the automatic briefing, it runs the first time you
-              open DayBoard each day, without a click. That provider handles the data under its own
-              terms. Dictation sends your recording to OpenAI for transcription, only when you use
-              it. From version 1.3.17, Google Calendar and Google Tasks are included only with an
-              OpenAI, Anthropic, xAI, Groq or OpenRouter API key, whose API terms say they don't
-              train on your data by default. OpenRouter requests require providers that don't
-              collect data. With other providers, including Claude Code and Codex, AI works without
-              those Google items. Starting in version 1.3.25, DayBoard verifies ChatGPT sign-in
-              locally through the installed Codex CLI without sending a prompt and stops if Codex
-              reports an API key or cannot verify the login. <strong>Settings → AI</strong> shows
-              what's shared.
+              turn memory off. While memory is on, sending a reply you edited from an AI draft also
+              sends the provider the draft and the reply you sent, up to 4,000 characters of each,
+              to suggest a preference. It is saved only if you choose <strong>Remember</strong>. If
+              you turn on the automatic briefing, it runs the first time you open DayBoard each day,
+              without a click. That provider handles the data under its own terms. Dictation sends
+              your recording to OpenAI for transcription, only when you use it. From version 1.3.17,
+              Google Calendar and Google Tasks are included only with an OpenAI, Anthropic, xAI,
+              Groq or OpenRouter API key, whose API terms say they don't train on your data by
+              default. OpenRouter requests require providers that don't collect data. With other
+              providers, including Claude Code and Codex, AI works without those Google items.
+              Starting in version 1.3.25, DayBoard verifies ChatGPT sign-in locally through the
+              installed Codex CLI without sending a prompt and stops if Codex reports an API key or
+              cannot verify the login. <strong>Settings → AI</strong> shows what's shared.
             </li>
             <li>
               <strong>MCP server (optional):</strong> off by default. When you turn it on, it runs
@@ -559,14 +576,17 @@
               1.3.17, Google Calendar and Google Tasks are not exposed through MCP.
             </li>
             <li>
-              <strong>Your custom MCP servers (optional):</strong> starting in version 1.3.20,
-              turning on <strong>Use MCP tools in briefings and meeting prep</strong> in
-              <strong>Settings → MCP Servers</strong> lets those features call tools your enabled
-              custom servers mark read-only. The switch starts off and stays off in demo mode. Tool
-              calls send their inputs to the server, and results such as file contents can go to
-              your chosen AI provider under its own terms. If automatic briefing is on, this can
-              happen without a click. Connecting a Google Drive server does not grant DayBoard any
-              new Google permissions or change how it shares Google Calendar and Google Tasks.
+              <strong>Your custom MCP servers (optional):</strong> the Assistant can use the tools
+              of custom servers you add and enable, unless you turn off
+              <strong>Use MCP tools in Assistant</strong> in
+              <strong>Settings → MCP Servers</strong>. Starting in version 1.3.20, turning on
+              <strong>Use MCP tools in briefings and meeting prep</strong> there lets those features
+              call tools your enabled custom servers mark read-only. That second switch starts off
+              and stays off in demo mode. Tool calls send their inputs to the server, and results
+              such as file contents can go to your chosen AI provider under its own terms. If
+              automatic briefing is on, this can happen without a click. Connecting a Google Drive
+              server does not grant DayBoard any new Google permissions or change how it shares
+              Google Calendar and Google Tasks.
             </li>
             <li>
               <strong>Updates:</strong> beta 11 and earlier never check for updates. Starting with
@@ -604,11 +624,12 @@
             <li id="found-via">
               <strong>"How did you find DayBoard?"</strong> Starting on the next calendar day (UTC)
               after you first open Home in a version with this question, you can answer or choose
-              "Not now" to dismiss it permanently. DayBoard sends an answer only when you choose an
-              option and press Send. It includes your choice, any text in the optional "Which one?"
-              box, the app version and your license status (trial, expired trial, Pro or a license
-              problem). Please leave out personal details. We store the answer with the date,
-              without adding your check-in ID, license key or email address. Each new answer
+              "Not now" to dismiss it permanently. (The receipt page asks buyers too; see
+              <a href="#found-via-receipt">Purchases</a>.) DayBoard sends an answer only when you
+              choose an option and press Send. It includes your choice, any text in the optional
+              "Which one?" box, the app version and your license status (trial, expired trial, Pro
+              or a license problem). Please leave out personal details. We store the answer with the
+              date, without adding your check-in ID, license key or email address. Each new answer
               triggers deletion of answers older than 400 days. To limit abuse, the service briefly
               keeps a keyed hash of your IP address and discards the address itself.
             </li>
@@ -640,13 +661,16 @@
               for advertising, or use it to develop, improve or train AI models.
             </li>
             <li>
-              <strong>Who it's shared with:</strong> Google and, when you use an optional AI feature
-              in version 1.3.17 or later, only an OpenAI, Anthropic, xAI, Groq or OpenRouter API-key
-              provider. Those API terms say they don't train on your data by default; OpenRouter
-              requests require providers that don't collect data. Google Calendar and Google Tasks
-              are withheld from other AI providers, including Claude Code and Codex, and are not
-              exposed through DayBoard's MCP server. DayBoard has no server that receives your
-              Google data, and its makers can't see it.
+              <strong>Who it's shared with:</strong> Google and, when you use an optional AI
+              feature, the AI provider you chose. From version 1.3.17, your calendars, events and
+              tasks go only to an OpenAI, Anthropic, xAI, Groq or OpenRouter API-key provider. Those
+              API terms say they don't train on your data by default; OpenRouter requests require
+              providers that don't collect data. Google Calendar and Google Tasks are withheld from
+              other AI providers, including Claude Code and Codex, and are not exposed through
+              DayBoard's MCP server. Your Google email address goes to whichever provider you chose,
+              with Assistant messages, reply drafts and questions in the menu bar panel, so the AI
+              knows which address is yours. DayBoard has no server that receives your Google data,
+              and its makers can't see it.
             </li>
             <li>
               <strong>How it's protected:</strong> DayBoard talks to Google over encrypted HTTPS
@@ -727,13 +751,18 @@
               that one label with your purchase in our Stripe account so we can count which links
               lead to sales. It isn't a cookie and isn't used for ads.
             </li>
-            <li>
-              <strong>How you found DayBoard:</strong> the Stripe checkout page asks one optional
-              question, "How did you find DayBoard?", with a short list of answers such as search,
-              YouTube or a friend, and an optional short text box, "Which one?", for the video,
-              search term or post. Stripe keeps your answers with your purchase in our Stripe
-              account. We use them only to learn where buyers come from. You can skip both. Please
-              leave personal details out of the text box.
+            <li id="found-via-receipt">
+              <strong>How you found DayBoard:</strong> after you pay, the receipt page asks one
+              optional question, "How did you find DayBoard?", with a short list of answers such as
+              search, YouTube or a friend, and an optional short text box, "Which one?", for the
+              video, search term or post. We receive an answer only when you press Send. DayBoard's
+              license service stores it with the date and a note that it came from a receipt,
+              without adding your order, license key, name or email address. Each new answer
+              triggers deletion of answers older than 400 days. We use them only to learn where
+              buyers come from. Please leave personal details out of the text box. Your browser
+              remembers that you answered, so the receipt doesn't ask again. Earlier buyers were
+              asked on Stripe's checkout page; Stripe keeps those answers with the purchase in our
+              Stripe account.
             </li>
             <li>
               <strong>What DayBoard keeps:</strong> DayBoard's license service stores an order

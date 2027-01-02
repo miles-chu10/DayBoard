@@ -435,6 +435,16 @@
           </svg>
           <span class="theme-label">Light</span>
         </button>
+        <a
+          class="button button-quiet nav-buy"
+          data-buy="header"
+          href="https://api.getdayboard.com/buy?from=header"
+          data-buy-quoted
+          ><span
+            ><span class="nav-buy-more">Get </span>Pro<span class="nav-buy-more">,</span>
+            <span data-price>$9</span></span
+          ></a
+        >
         <a class="button" href="/download">Download</a>
         <details class="mobile-menu">
           <summary aria-label="Open navigation">
@@ -711,10 +721,11 @@
           <p>
             Under <strong>Settings → AI → Memory</strong>, add or forget preferences and turn memory
             off. They shape the Assistant and reply drafts and, starting in DayBoard 1.3.28, the
-            daily briefing and meeting prep. Try “Keep my briefing to three bullets.” A preference
-            suggested from a reply edit is saved only if you choose <strong>Remember</strong>. The
-            <strong>Usage</strong> section shows requests and tokens recorded by DayBoard, not your
-            provider's remaining plan allowance.
+            daily briefing and meeting prep. Try “Keep my briefing to three bullets.” While memory
+            is on, sending a reply you edited from an AI draft sends both versions to your AI
+            provider to suggest a preference, which is saved only if you choose
+            <strong>Remember</strong>. The <strong>Usage</strong> section shows requests and tokens
+            recorded by DayBoard, not your provider's remaining plan allowance.
           </p>
           <p>
             AI features start with a 14-day trial on each Mac, counted from the first time you use
@@ -850,13 +861,14 @@
               <strong>Your AI provider:</strong> AI features send data to the provider you chose.
               With each message, the Assistant sends a snapshot of up to 60 events, 80 open tasks
               and reminders, and your 30 latest emails (sender, subject and a short preview), and it
-              can look up more as it answers. Google Calendar and Google Tasks are included only
-              with an OpenAI, Anthropic, xAI, Groq or OpenRouter API key. With other providers,
-              including Claude Code and Codex, AI works without those Google items. Other features
-              send the items they cover, with the same Google-data restriction. Starting in DayBoard
-              1.3.28, the daily briefing sends up to 1,200 characters of up to five emails that need
-              a reply or are unread, and a short preview of the others.
-              <strong>Settings → AI</strong> shows what's shared. The
+              can look up more as it answers. It also sends your name, your Google email address and
+              up to 1,500 characters of any Granola meeting notes you imported for each of those
+              events. Google Calendar and Google Tasks are included only with an OpenAI, Anthropic,
+              xAI, Groq or OpenRouter API key. With other providers, including Claude Code and
+              Codex, AI works without those Google items. Other features send the items they cover,
+              with the same Google-data restriction. Starting in DayBoard 1.3.28, the daily briefing
+              sends up to 1,200 characters of up to five emails that need a reply or are unread, and
+              a short preview of the others. <strong>Settings → AI</strong> shows what's shared. The
               <a href="/privacy">privacy policy</a> has the details.
             </li>
             <li>

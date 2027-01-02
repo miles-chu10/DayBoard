@@ -436,6 +436,16 @@
           </svg>
           <span class="theme-label">Light</span>
         </button>
+        <a
+          class="button button-quiet nav-buy"
+          data-buy="header"
+          href="https://api.getdayboard.com/buy?from=header"
+          data-buy-quoted
+          ><span
+            ><span class="nav-buy-more">Get </span>Pro<span class="nav-buy-more">,</span>
+            <span data-price>$9</span></span
+          ></a
+        >
         <a class="button" href="/download">Download</a>
         <details class="mobile-menu">
           <summary aria-label="Open navigation">
@@ -479,6 +489,10 @@
           <p data-download-idle>
             Get the latest version from the <a href="/download">download page</a>.
           </p>
+          <p class="mac-only" data-mac-only hidden>
+            DayBoard is for Apple silicon Macs, so nothing was downloaded here. Open
+            <strong>getdayboard.com/download</strong> on yours to start.
+          </p>
         </div>
       </header>
 
@@ -503,7 +517,8 @@
               class="button"
               data-buy="download-thanks"
               href="https://api.getdayboard.com/buy?from=download-thanks"
-              >Get DayBoard Pro</a
+              data-buy-quoted
+              ><span>Get DayBoard Pro, <span data-price>$9</span> once</span></a
             >
           </p>
           <p class="fine" data-buy-pending hidden>DayBoard Pro isn't on sale right now.</p>

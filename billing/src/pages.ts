@@ -1,5 +1,6 @@
 import { FONT_PATH, ICON_PATH } from "./assets.ts";
 import { LAUNCH_AMOUNT, ORDER_ACCESS_DAYS, REGULAR_AMOUNT } from "./config.ts";
+import { FOUND_VIA_CHOICES, FOUND_VIA_DETAIL_MAX } from "../../shared/found-via.ts";
 
 // The one support address every buyer-facing page links to.
 export const SUPPORT_EMAIL = "support@getdayboard.com";
@@ -70,6 +71,7 @@ button:disabled{opacity:.6;cursor:wait;box-shadow:none;transform:none}
 .card #message{min-height:1.6em;margin:8px 0 2px;font-size:.95rem}
 .total{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:20px 2px 16px}
 .total b{color:var(--ink);font-size:1.5rem;font-weight:680;letter-spacing:-.02em}
+.tax{margin:-12px 2px 16px;color:var(--faint);font-size:.88rem;text-align:right}
 .ticket{position:relative;overflow:hidden;padding:24px 20px 18px;border:1px solid var(--rule);border-radius:16px;background:var(--sunk)}
 .ticket::before{content:"";position:absolute;inset:0 0 auto;height:4px;background:linear-gradient(90deg,var(--calendar) 0 25%,var(--tasks) 25% 50%,var(--reminders) 50% 75%,var(--mail) 75%)}
 .ticket-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;color:var(--soft);font-size:.92rem}
@@ -103,15 +105,19 @@ button:disabled{opacity:.6;cursor:wait;box-shadow:none;transform:none}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
 @keyframes pulse{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:scale(1)}}
 @media (prefers-reduced-motion:no-preference){.rise,.panel{animation:rise .6s cubic-bezier(.2,.7,.2,1) both}.late{animation-delay:.12s}.wait i{animation:pulse 1.2s ease-in-out infinite}.wait i:nth-child(2){animation-delay:.15s}.wait i:nth-child(3){animation-delay:.3s}}
-@media (max-width:860px){main{padding:28px 20px 64px}.top{padding:14px 20px}.buy{grid-template-columns:minmax(0,1fr);gap:36px}.card{position:static;padding:20px}.steps{grid-template-columns:minmax(0,1fr);gap:16px}.receipt .ticket{padding:26px 18px 10px}.actions button{flex:1 1 auto}}
+@media (max-width:860px){main{padding:28px 20px 64px}.top{padding:14px 20px}.buy{grid-template-columns:minmax(0,1fr);gap:36px}.card{position:static;order:-1;padding:20px}.steps{grid-template-columns:minmax(0,1fr);gap:16px}.receipt .ticket{padding:26px 18px 10px}.actions button{flex:1 1 auto}}
 .why{max-width:30em;margin:36px auto 0;padding:24px;border:1px solid var(--rule);border-radius:16px;background:var(--raised);text-align:left}
 .why fieldset{margin:0;padding:0;border:0}
 .why legend{padding:0;color:var(--ink);font-weight:650}
 .why label{display:flex;align-items:center;gap:10px;margin-top:10px;color:var(--soft)}
 .why input{width:18px;height:18px;margin:0;accent-color:var(--button)}
 .why textarea{display:block;width:100%;min-height:88px;margin-top:6px;padding:10px 12px;border:1px solid var(--rule-strong);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit;resize:vertical}
+.why input[type="text"]{display:block;width:100%;height:auto;min-height:46px;margin-top:6px;padding:10px 12px;border:1px solid var(--rule-strong);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit}
 .why .note{display:block;margin-top:16px;color:var(--soft)}
 .why button{margin-top:18px}
+.why small{margin-top:10px}
+.panel .why{max-width:none;margin-top:48px}
+#found-status{margin-top:12px}
 </style>`;
 
 interface Layout {
@@ -154,7 +160,7 @@ export const buyPage = (
   const { total, headline, detail } = buyOffer(amount);
   const offer = `<p class="price">${headline}</p><p class="lede">${detail}</p>`;
   return layout(
-    `<div class="rise"><h1>DayBoard Pro</h1>${offer}<ul class="facts"><li><strong>Unlocks DayBoard's AI features.</strong> Everything else in DayBoard stays free. You bring your own AI provider; Pro doesn't include AI usage.</li><li><strong>Use on up to ${macs(activationLimit)}</strong> with one license key.</li><li><strong>For Macs with Apple silicon</strong> on macOS 14 Sonoma or later.</li><li><strong>${REFUND_DAYS}-day refunds.</strong> Ask within ${REFUND_DAYS} days of buying for a full refund.</li></ul><p class="links">See <a href="${origin}/pricing">pricing</a> and the <a href="${origin}/refund">refund policy</a>. Questions? Email ${supportLink}.</p></div><div class="card rise late"><div class="ticket" aria-hidden="true"><div class="ticket-head"><b>DayBoard Pro</b><span>License key</span></div><span class="key ghost">DAYB_ •••• •••• ••••</span><p class="ticket-foot">${emailsKey ? "Shown right after you pay, and emailed to you." : "Shown right after you pay."}</p></div><p class="total"><span>One-time payment</span><b>${total}</b></p><button id="buy" type="button" data-order-id="${escapeHtml(orderId)}" data-quoted-amount="${amount}"${source ? ` data-source="${escapeHtml(source)}"` : ""}${auto ? ' data-auto="1"' : ""}>Continue to checkout</button><p id="message" role="status" aria-live="polite"></p><small>Checkout opens securely with Stripe. Link, Stripe's checkout service, is the seller of record and emails your receipt. After you pay, your license key appears on the receipt page in this browser.${emailsKey ? " We also email the key to the address you use at checkout." : ""}</small></div>`,
+    `<div class="rise"><h1>DayBoard Pro</h1>${offer}<ul class="facts"><li><strong>Unlocks DayBoard's AI features.</strong> Everything else in DayBoard stays free. You bring your own AI provider; Pro doesn't include AI usage.</li><li><strong>Use on up to ${macs(activationLimit)}</strong> with one license key.</li><li><strong>For Macs with Apple silicon</strong> on macOS 14 Sonoma or later.</li><li><strong>${REFUND_DAYS}-day refunds.</strong> Ask within ${REFUND_DAYS} days of buying for a full refund.</li></ul><p class="links">See <a href="${origin}/pricing">pricing</a> and the <a href="${origin}/refund">refund policy</a>. Questions? Email ${supportLink}.</p></div><div class="card rise late"><div class="ticket" aria-hidden="true"><div class="ticket-head"><b>DayBoard Pro</b><span>License key</span></div><span class="key ghost">DAYB_ •••• •••• ••••</span><p class="ticket-foot">${emailsKey ? "Shown right after you pay, and emailed to you." : "Shown right after you pay."}</p></div><p class="total"><span>One-time payment</span><b>${total}</b></p><p class="tax">Tax included.</p><button id="buy" type="button" data-order-id="${escapeHtml(orderId)}" data-quoted-amount="${amount}"${source ? ` data-source="${escapeHtml(source)}"` : ""}${auto ? ' data-auto="1"' : ""}>Continue to checkout</button><p id="message" role="status" aria-live="polite"></p><small>Checkout opens securely with Stripe. Link, Stripe's checkout service, is the seller of record and emails your receipt. After you pay, your license key appears on the receipt page in this browser.${emailsKey ? " We also email the key to the address you use at checkout." : ""}</small></div>`,
     {
       title: "Get DayBoard Pro",
       site: origin,
@@ -164,10 +170,18 @@ export const buyPage = (
     },
   );
 };
+// Hidden with the rest of #license until the key shows, so only buyers are asked.
+const foundViaForm = (origin: string) =>
+  `<form id="found" class="why"><fieldset><legend>How did you find DayBoard? (optional)</legend>${FOUND_VIA_CHOICES.map(
+    ({ value, label }) =>
+      `<label><input type="radio" name="choice" value="${value}" required> ${label}</label>`,
+  ).join(
+    "",
+  )}</fieldset><label class="note" for="detail">Which one? (video, search term or post)</label><input id="detail" type="text" name="detail" maxlength="${FOUND_VIA_DETAIL_MAX}" autocomplete="off"><small>Stored without your order, name or email. Please leave out personal details. See the <a href="${origin}/privacy#found-via-receipt">privacy page</a>.</small><button class="secondary" type="submit">Send</button></form><p id="found-status" role="status" aria-live="polite" tabindex="-1"></p>`;
 export const receiptPage = ({ site, activationLimit }: PageContext) => {
   const origin = escapeHtml(site);
   return layout(
-    `<div class="hero"><div id="wait" class="wait" aria-hidden="true"><i></i><i></i><i></i></div><h1 id="title">Checking your order</h1><p id="message" role="status" aria-live="polite">Your payment may take a moment to confirm.</p><a id="retry" href="/buy" class="button" hidden>Start a new checkout</a></div><div id="license" class="panel" hidden><div class="ticket"><div class="ticket-head"><b>DayBoard Pro</b><span>License key</span></div><code id="key" class="key"></code><div class="actions"><button id="copy" type="button">Copy license</button><button id="download" class="secondary" type="button">Download license</button></div><p id="copied" role="status" aria-live="polite"></p></div><p class="warn"><strong>Copy or download your license key now.</strong> This page works only in this browser, and only for ${ORDER_ACCESS_DAYS} days after you started checkout. After that, it can't show your key again.</p><p id="emailed" hidden>We're also emailing this key to the address you used at checkout. It can take a few minutes. If you don't see it, check your spam folder.</p><h2>Activate DayBoard Pro</h2><ol class="steps">${ACTIVATION_STEPS.map((step) => `<li>${step}</li>`).join("")}</ol><p class="move">${moveKeyNote(activationLimit)}</p></div><small>Lost your key or need help? Email ${supportLink} with your Stripe receipt. Never send your card number. Refunds within ${REFUND_DAYS} days: see the <a href="${origin}/refund">refund policy</a>.</small>`,
+    `<div class="hero"><div id="wait" class="wait" aria-hidden="true"><i></i><i></i><i></i></div><h1 id="title">Checking your order</h1><p id="message" role="status" aria-live="polite">Your payment may take a moment to confirm.</p><a id="retry" href="/buy" class="button" hidden>Start a new checkout</a></div><div id="license" class="panel" hidden><div class="ticket"><div class="ticket-head"><b>DayBoard Pro</b><span>License key</span></div><code id="key" class="key"></code><div class="actions"><button id="copy" type="button">Copy license</button><button id="download" class="secondary" type="button">Download license</button></div><p id="copied" role="status" aria-live="polite"></p></div><p class="warn"><strong>Copy or download your license key now.</strong> This page works only in this browser, and only for ${ORDER_ACCESS_DAYS} days after you started checkout. After that, it can't show your key again.</p><p id="emailed" hidden>We're also emailing this key to the address you used at checkout. It can take a few minutes. If you don't see it, check your spam folder.</p><h2>Activate DayBoard Pro</h2><ol class="steps">${ACTIVATION_STEPS.map((step) => `<li>${step}</li>`).join("")}</ol><p class="move">${moveKeyNote(activationLimit)}</p>${foundViaForm(origin)}</div><small>Lost your key or need help? Email ${supportLink} with your Stripe receipt. Never send your card number. Refunds within ${REFUND_DAYS} days: see the <a href="${origin}/refund">refund policy</a>.</small>`,
     {
       title: "Your DayBoard Pro order",
       site: origin,
@@ -249,13 +263,50 @@ const arrived = () => {
   }
 };
 if (button.dataset.auto && arrived()) button.onclick();`;
+// The receipt's optional question. The browser remembers the answered order, so a reload doesn't
+// ask (and count) the same buyer twice; without storage it may ask again. Runs last, so nothing here
+// can keep the key from showing.
+const foundViaScript = `
+const found = document.getElementById('found');
+const foundStatus = document.getElementById('found-status');
+const foundOrder = new URL(location.href).searchParams.get('order');
+const foundKey = 'dayboard-found-via';
+try {
+  if (found) found.hidden = Boolean(foundOrder) && localStorage.getItem(foundKey) === foundOrder;
+} catch {}
+if (found) found.onsubmit = async event => {
+  event.preventDefault();
+  const send = found.querySelector('button');
+  if (send.disabled) return;
+  send.disabled = true;
+  foundStatus.textContent = '';
+  try {
+    const response = await fetch('/v1/checkout/found-via', {
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderId: foundOrder,
+        choice: found.elements.choice.value,
+        detail: found.elements.detail.value
+      })
+    });
+    if (!response.ok) throw new Error();
+    try { localStorage.setItem(foundKey, foundOrder); } catch {}
+    found.hidden = true;
+    foundStatus.textContent = 'Thanks for telling us.';
+    foundStatus.focus();
+  } catch {
+    foundStatus.textContent = "Your answer couldn't be sent. Try again in a minute, or skip it.";
+    send.disabled = false;
+  }
+};
+`;
 // show() ends the wait; checking() keeps the three dots moving and polls again. Copy feedback goes
 // to #copied beside the buttons, never to the page's status line above the key.
 export const receiptScript =
   `const title=document.getElementById('title'),message=document.getElementById('message'),wait=document.getElementById('wait'),box=document.getElementById('license'),key=document.getElementById('key'),copyButton=document.getElementById('copy'),copied=document.getElementById('copied'),orderId=new URL(location.href).searchParams.get('order');let licenseKey='';const show=(heading,text)=>{title.textContent=heading;message.textContent=text;wait.hidden=true};const checking=(heading,text,delay)=>{show(heading,text);wait.hidden=false;setTimeout(poll,delay)};async function poll(){if(!orderId||!%ORDER_PATTERN%.test(orderId)){show('Order access unavailable','Open the return link from your checkout in the browser you paid with, or email support with your Stripe receipt.');return}try{const response=await fetch('/v1/checkout/status?order='+encodeURIComponent(orderId),{credentials:'same-origin',cache:'no-store'});if(response.status===401){show('Order access unavailable','This page works only in the browser you used for checkout, for ${ORDER_ACCESS_DAYS} days. Email support with your Stripe receipt to recover your key.');return}if(!response.ok)throw new Error();const status=await response.json();if(status.state==='pending'){checking('Checking your order','Your payment may take a moment to confirm.',2500);return}if(status.state==='revoked'){show('License unavailable','This payment was refunded or disputed, so the license is turned off. Email support if you need help.');return}if(status.state==='failed'){show('Payment incomplete','No license was issued. Start a new checkout, or email support.');document.getElementById('retry').hidden=false;return}const claim=await fetch('/v1/checkout/claim',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({orderId})});if(!claim.ok)throw new Error();const claimed=await claim.json();licenseKey=claimed.licenseKey;key.textContent=licenseKey;document.getElementById('emailed').hidden=!claimed.email;box.hidden=false;document.title='Your DayBoard Pro license';show('Your DayBoard Pro license','Payment confirmed. Your license key is below.')}catch{checking('Still checking','The order could not be checked right now. Retrying…',4000)}}poll();const selectKey=()=>{const range=document.createRange();range.selectNodeContents(key);const selection=getSelection();selection.removeAllRanges();selection.addRange(range)};copyButton.onclick=async()=>{let done=false;try{await navigator.clipboard.writeText(licenseKey);done=true}catch{selectKey();try{done=document.execCommand('copy')}catch{}}if(done){copied.textContent='License copied.';copyButton.textContent='Copied';setTimeout(()=>{copyButton.textContent='Copy license'},2000)}else copied.textContent='This browser blocked copying. Your key is selected: press ⌘C to copy it, or use Download license.'};document.getElementById('download').onclick=()=>{const url=URL.createObjectURL(new Blob([licenseKey+'\\n'],{type:'text/plain'}));const a=document.createElement('a');a.href=url;a.download='dayboard-license.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};`.replace(
     "%ORDER_PATTERN%",
     "/^[A-Za-z0-9_-]{32}$/",
-  );
+  ) + foundViaScript;
 
 // The three states of an update email's unsubscribe link. Plain forms, so they work without
 // scripts: the button posts back to the same address.

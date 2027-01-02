@@ -7,6 +7,7 @@ import { randomToken } from "../src/crypto.ts";
 import type { Env } from "../src/config.ts";
 import { LocalDb } from "./local-db.ts";
 import { buyScript, receiptScript } from "../src/pages.ts";
+import { FOUND_VIA_CHOICES } from "../../shared/found-via.ts";
 
 const origin = "https://billing.example.test";
 const secret = "whsec_disposable_only";
@@ -556,21 +557,8 @@ test("checkout keeps where the buyer clicked Get DayBoard Pro, and only a clean 
   const f = setup();
   await f.order();
   assert.deepEqual(f.createParams[0].metadata, { order_id: f.createParams[0].client_reference_id });
-  // One optional "How did you find DayBoard?" dropdown, with Stripe-safe keys and values.
-  const fields = f.createParams[0]
-    .custom_fields as Stripe.Checkout.SessionCreateParams.CustomField[];
-  assert.equal(fields.length, 2);
-  const [field, detail] = fields;
-  // And one optional short text box for which video, search term or post.
-  assert.equal(detail.key, "foundviadetail");
-  assert.equal(detail.optional, true);
-  assert.equal(detail.type, "text");
-  assert.equal(detail.text!.maximum_length, 200);
-  assert.ok(detail.label.custom.length <= 50);
-  assert.equal(field.key, "foundvia");
-  assert.equal(field.optional, true);
-  assert.equal(field.type, "dropdown");
-  for (const option of field.dropdown!.options) assert.match(option.value, /^[a-z0-9]+$/);
+  // Stripe's page asks nothing extra: "How did you find DayBoard?" is on the receipt.
+  assert.equal("custom_fields" in f.createParams[0], false);
   assert.equal(f.createParams[0].cancel_url, `${origin}/buy`);
 
   const buy = await f.call("/buy?from=download-page");
@@ -1187,13 +1175,112 @@ test("served browser scripts parse as JavaScript", () => {
   assert.doesNotThrow(() => new Function(receiptScript));
 });
 
+test("a buyer's receipt answer is stored with the day and nothing about the order", async () => {
+  const f = await fulfilled();
+  const orderId = f.cookie.match(/order-([A-Za-z0-9_-]{32})=/)![1];
+  const path = "/v1/checkout/found-via";
+  const rows = () =>
+    f.db.sql.prepare("SELECT * FROM found_via_answers ORDER BY id").all() as Array<
+      Record<string, unknown>
+    >;
+  const answered = await f.call(path, "POST", f.cookie, {
+    orderId,
+    choice: "youtube",
+    detail: "  a video\nabout   planners ",
+  });
+  assert.equal(answered.status, 204);
+  const [{ day, ...row }] = rows();
+  assert.match(String(day), /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(
+    { ...row },
+    {
+      id: 1,
+      choice: "youtube",
+      detail: "a video about planners",
+      app_version: "checkout",
+      license_state: "licensed",
+    },
+  );
+  // Both boxes are optional text: an empty or blank one is no detail.
+  for (const detail of [undefined, "", "   "])
+    assert.equal(
+      (await f.call(path, "POST", f.cookie, { orderId, choice: "friend", detail })).status,
+      204,
+    );
+  assert.deepEqual(
+    rows().map((r) => r.detail),
+    ["a video about planners", null, null, null],
+  );
+  // The fifth is the last one this minute.
+  assert.equal((await f.call(path, "POST", f.cookie, { orderId, choice: "other" })).status, 204);
+  assert.equal((await f.call(path, "POST", f.cookie, { orderId, choice: "other" })).status, 429);
+  assert.equal(rows().length, 5);
+});
+
+test("only a buyer's own receipt can answer, and only with a valid answer", async () => {
+  const path = "/v1/checkout/found-via";
+  const f = setup();
+  const { cookie, orderId } = await f.newOrder();
+  const good = { orderId, choice: "search" };
+  // Not paid yet.
+  assert.equal((await f.call(path, "POST", cookie, good)).status, 409);
+  assert.equal((await f.signed("checkout.session.completed", "evt_paid")).status, 200);
+  const from = (n: number) => ({ "CF-Connecting-IP": `198.51.100.${n}` });
+  assert.equal((await f.call(path, "POST", "", good, from(1))).status, 401);
+  assert.equal(
+    (await f.call(path, "POST", cookie, { ...good, orderId: "A".repeat(32) }, from(2))).status,
+    401,
+  );
+  assert.equal(
+    (await f.call(path, "POST", cookie, good, { ...from(3), Origin: "https://evil.example" }))
+      .status,
+    403,
+  );
+  assert.equal((await f.call(path, "GET", cookie)).status, 404);
+  for (const [i, body] of [
+    { orderId },
+    { ...good, choice: "tiktok" },
+    { ...good, detail: 5 },
+    { ...good, detail: "x".repeat(201) },
+    { ...good, email: "someone@example.com" },
+    { ...good, orderId: "short" },
+    [good],
+  ].entries())
+    assert.equal(
+      (await f.call(path, "POST", cookie, body, from(10 + i))).status,
+      400,
+      JSON.stringify(body),
+    );
+  const count = () => f.db.sql.prepare("SELECT COUNT(*) n FROM found_via_answers").get()!.n;
+  assert.equal(count(), 0);
+  // The longest answer fits, in any script.
+  const long = { ...good, detail: "漢".repeat(200) };
+  assert.equal((await f.call(path, "POST", cookie, long, from(30))).status, 204);
+  assert.equal(count(), 1);
+  // A refunded or disputed order can't answer any more.
+  f.db.sql.exec("UPDATE orders SET state='revoked'");
+  assert.equal((await f.call(path, "POST", cookie, good, from(31))).status, 409);
+  assert.equal(count(), 1);
+});
+
 const supportLink = /<a href="mailto:support@getdayboard\.com">support@getdayboard\.com<\/a>/;
 
 // Runs the served receipt script against a minimal page: the claim succeeds, then the buyer
 // clicks Copy license. `clipboard` is what navigator.clipboard.writeText does in that browser.
 async function receiptCopy(clipboard: () => Promise<void>, execCommand: () => boolean) {
   const order = "A".repeat(32);
-  const ids = ["title", "message", "wait", "license", "key", "copy", "copied", "emailed"];
+  const ids = [
+    "title",
+    "message",
+    "wait",
+    "license",
+    "key",
+    "copy",
+    "copied",
+    "emailed",
+    "found",
+    "found-status",
+  ];
   const nodes = Object.fromEntries(
     ids.map((id) => [id, { id, textContent: "", hidden: true } as Record<string, unknown>]),
   );
@@ -1265,6 +1352,90 @@ test("a blocked copy selects the key and says so beside the buttons, not in the 
     html,
     /Download license<\/button><\/div><p id="copied" role="status" aria-live="polite"><\/p>/,
   );
+});
+
+// Runs the served receipt script for a paid order and submits the question with `reply` as the
+// service's answer. `stored` stands in for the browser's localStorage.
+async function receiptQuestion(reply: () => Promise<Response>, stored = new Map<string, string>()) {
+  const order = "A".repeat(32);
+  interface FakeNode {
+    textContent: string;
+    hidden: boolean;
+    focus(): void;
+    onsubmit?: (event: { preventDefault(): void }) => Promise<void>;
+  }
+  const nodes: Record<string, FakeNode> = {};
+  const node = (id: string) => (nodes[id] ??= { textContent: "", hidden: true, focus() {} });
+  const send = { disabled: false };
+  Object.assign(node("found"), {
+    hidden: false,
+    elements: { choice: { value: "youtube" }, detail: { value: " a video " } },
+    querySelector: () => send,
+  });
+  const posts: Array<{ url: string; body: unknown }> = [];
+  new Function("document", "location", "fetch", "localStorage", receiptScript)(
+    { title: "", getElementById: node },
+    { href: `${origin}/receipt?order=${order}` },
+    async (url: string, init: { body: string }) => {
+      if (url.startsWith("/v1/checkout/status")) return Response.json({ state: "ready" });
+      if (url === "/v1/checkout/claim") return Response.json({ licenseKey: "DAYB_fixture" });
+      posts.push({ url, body: JSON.parse(init.body) });
+      return reply();
+    },
+    {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+    },
+  );
+  const submit = () => nodes.found.onsubmit!({ preventDefault() {} });
+  return { nodes, send, posts, stored, submit, order };
+}
+
+test("the receipt asks once per order, and a failed answer can be sent again", async () => {
+  let status = 503;
+  const reply = async () => new Response(null, { status });
+  const first = await receiptQuestion(reply);
+  await first.submit();
+  assert.equal(first.nodes.found.hidden, false);
+  assert.equal(first.send.disabled, false);
+  assert.match(first.nodes["found-status"].textContent, /couldn't be sent/);
+  assert.equal(first.stored.size, 0);
+
+  status = 204;
+  await first.submit();
+  assert.deepEqual(first.posts.at(-1), {
+    url: "/v1/checkout/found-via",
+    body: { orderId: first.order, choice: "youtube", detail: " a video " },
+  });
+  assert.equal(first.nodes.found.hidden, true);
+  assert.equal(first.nodes["found-status"].textContent, "Thanks for telling us.");
+
+  const reload = await receiptQuestion(reply, first.stored);
+  assert.equal(reload.nodes.found.hidden, true);
+});
+
+test("the receipt asks how buyers found DayBoard after the key and its steps", async () => {
+  const html = await (await setup().call("/receipt")).text();
+  const panel = html.slice(html.indexOf('<div id="license"'));
+  const form = panel.slice(panel.indexOf('<form id="found"'), panel.indexOf("</form>"));
+  assert.ok(panel.indexOf('id="key"') < panel.indexOf('<form id="found"'));
+  assert.ok(panel.indexOf("Activate DayBoard Pro") < panel.indexOf('<form id="found"'));
+  assert.match(form, /<legend>How did you find DayBoard\? \(optional\)<\/legend>/);
+  assert.deepEqual(
+    [...form.matchAll(/type="radio" name="choice" value="([a-z]+)" required> ([^<]+)</g)].map(
+      ([, value, label]) => ({ value, label }),
+    ),
+    FOUND_VIA_CHOICES.map(({ value, label }) => ({ value, label })),
+  );
+  assert.match(form, /name="detail"[^>]* maxlength="200"/);
+  assert.match(form, /href="https:\/\/getdayboard\.com\/privacy#found-via-receipt"/);
+});
+
+test("the buy page says tax is included, and phones see the payment card first", async () => {
+  const html = await (await setup().call("/buy")).text();
+  assert.match(html, /<b>\$5<\/b><\/p><p class="tax">Tax included\.<\/p><button id="buy"/);
+  const phone = html.slice(html.indexOf("@media (max-width:860px)"));
+  assert.match(phone, /\.card\{position:static;order:-1;/);
 });
 
 test("pages take their typeface and icon from this Worker and nothing from other origins", async () => {
