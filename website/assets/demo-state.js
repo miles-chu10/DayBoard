@@ -246,7 +246,9 @@ export function reduceDemo(state, action) {
   } else if (action.type === "add-task") {
     const title = typeof action.title === "string" ? action.title.trim().slice(0, 120) : "";
     if (!title || next.tasks.length >= 30) return state;
-    next.tasks.push(task(`new${next.nextTask++}`, title, 0));
+    const [list, source] =
+      action.source === "Reminders" ? ["Reminders", "Reminders"] : ["Work", "Tasks"];
+    next.tasks.push(task(`new${next.nextTask++}`, title, 0, list, "", source));
   } else if (action.type === "add-suggestion") {
     const suggestion = next.suggestions.find((item) => item.id === action.id);
     if (!suggestion) return state;

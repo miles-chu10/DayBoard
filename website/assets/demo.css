@@ -525,6 +525,7 @@
   background: var(--db-accent) !important;
   color: #fff !important;
   font-weight: 500 !important;
+  white-space: nowrap;
 }
 .demo-text-button {
   display: inline-flex;

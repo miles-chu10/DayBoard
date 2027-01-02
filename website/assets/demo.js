@@ -778,7 +778,11 @@ function startDemo(root) {
         return;
       }
       const key = `new${state.nextTask}`;
-      change({ type: "add-task", title: input.value }, "Task added to the sample day.", key);
+      change(
+        { type: "add-task", title: input.value, source },
+        `${source === "Tasks" ? "Task" : "Reminder"} added to the sample day.`,
+        key,
+      );
     });
     input.addEventListener("input", () => input.setCustomValidity(""));
     form.append(input, submit);
