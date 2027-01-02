@@ -25,7 +25,7 @@ import type {
   AssistantResult,
   Note,
 } from "@main/shared-types";
-import { isGoogleCalendarEvent } from "@shared/ai-google-data";
+import { isGoogleCalendarEvent, isGoogleTask } from "@shared/ai-google-data";
 import type { AssistantHistory } from "../../shared/assistant-history";
 
 import { AssistantComposer, type ContextUsage } from "../components/assistant-composer";
@@ -98,6 +98,7 @@ function shareableDraftMentions(mentions: MentionItem[], googleData: boolean): M
   return mentions.filter(
     (mention) =>
       mention.kind !== "task" &&
+      !(mention.todo && isGoogleTask(mention.todo)) &&
       (mention.kind !== "event" || (mention.event && !isGoogleCalendarEvent(mention.event))),
   );
 }
@@ -757,13 +758,14 @@ function AssistantSession({
 
   async function addAction(messageId: string, index: number) {
     if (demo || addingRef.current || history.switching) return;
-    const action = messages.find((message) => message.id === messageId)?.actions[index];
+    const answer = messages.find((message) => message.id === messageId);
+    const action = answer?.actions[index];
     if (!action) return;
     addingRef.current = true;
     setAdding(true);
     try {
       await trackAssistantOperation(async () => {
-        await createItem(action, queryClient);
+        await createItem(action, queryClient, !answer.googleFree);
         patchMessage(messageId, (message) => ({
           ...message,
           actions: message.actions.map((item, itemIndex) =>

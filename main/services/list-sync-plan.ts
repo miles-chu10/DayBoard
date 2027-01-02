@@ -163,14 +163,39 @@ export function planPairUpdate(
   return { taskWrite, reminderWrite };
 }
 
-/** The Reminders list a reminder key names, when the key carries one. */
-function reminderListOfKey(reminderKey: string): string | null {
+/** The list and external ID a reminder key names, when it isn't just a transport ref. */
+function stableReminderKey(reminderKey: string): { listId: string; externalId: string } | null {
   try {
     const identity: unknown = JSON.parse(reminderKey.slice("reminder:".length));
-    return Array.isArray(identity) && typeof identity[0] === "string" ? identity[0] : null;
+    return Array.isArray(identity) &&
+      typeof identity[0] === "string" &&
+      typeof identity[1] === "string"
+      ? { listId: identity[0], externalId: identity[1] }
+      : null;
   } catch {
     return null;
   }
+}
+
+/** The ID a reminder key holds: its external ID, which survives a move to another list, or its ref. */
+function reminderIdOfKey(reminderKey: string): string {
+  return stableReminderKey(reminderKey)?.externalId ?? reminderKey.slice("reminder:".length);
+}
+
+/** Every ID a reminder is known by here, so it can be recognized by any one of them later. */
+export function reminderIds(reminder: Pick<ReminderItem, "identity" | "ref">): string[] {
+  return [...new Set([reminder.ref, reminderIdOfKey(reminderAgendaKey(reminder))])];
+}
+
+/**
+ * Reminders paired before DayBoard recorded which ones hold a Google task's data. A pair doesn't
+ * say which side came first, so all of them count.
+ */
+export function pairedReminderIds(states: readonly ListSyncState[]): string[] {
+  return states
+    .flatMap((state) => [...state.pairs.map((pair) => pair.reminderKey), ...state.retired])
+    .filter((key) => key.startsWith("reminder:"))
+    .map(reminderIdOfKey);
 }
 
 /**
@@ -182,8 +207,8 @@ export function pairInLists(
   lists: { taskListId: string; reminderListId: string },
 ): boolean {
   if (!pair.taskKey.startsWith(`task:${lists.taskListId}:`)) return false;
-  const reminderList = reminderListOfKey(pair.reminderKey);
-  return reminderList === null || reminderList === lists.reminderListId;
+  const stable = stableReminderKey(pair.reminderKey);
+  return stable === null || stable.listId === lists.reminderListId;
 }
 
 /**

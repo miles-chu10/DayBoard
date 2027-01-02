@@ -10,6 +10,7 @@ import type {
 } from "../shared-types.js";
 import { createSerialQueue, readFileIfExists, writeFileAtomic } from "./file-store.js";
 import { mutateAndPersist } from "./agenda-utils.js";
+import { unconfirmedTitle } from "../../shared/ai-google-data.js";
 import { decodeAppleEventId } from "../../shared/apple-calendar.js";
 
 interface PendingBlock {
@@ -20,13 +21,17 @@ interface PendingBlock {
   endTime: string;
   /** Where the block was sent (see `destinationKey`). Missing on older records: Google. */
   destination?: string;
-  /** Set for Google tasks: its event may exist without an ID to recognize it by. */
+  /** Set when the task holds Google data: its event may exist without an ID to recognize it by. */
   googleTaskTitle?: string;
 }
 
 interface StoredAgendaState extends AgendaState {
   pendingBlocks: PendingBlock[];
-  /** Events planned from Google tasks. Never removed: an unlinked event keeps the task's text. */
+  /**
+   * Events that may hold Google data: planned from a Google task or from a reminder that holds its
+   * data, or added from an AI answer. Never removed: an unlinked event keeps its text. An entry is
+   * the event's ID, or its `unconfirmedTitle` when the request to add it got no reply.
+   */
   googleTaskEvents: string[];
 }
 
@@ -40,6 +45,8 @@ let cached: AgendaFile | null = null;
 type KeyReplacement = { previousKey: string; currentKey: string };
 const pendingReconciliations = new Map<string, KeyReplacement[]>();
 const pendingDeletedEvents = new Map<string, Set<string>>();
+/** Google data events that couldn't be saved yet. They count at once and go out with the next save. */
+const unsavedGoogleEvents = new Set<string>();
 
 function statePath(): string {
   return path.join(app.getPath("userData"), "agenda-state.json");
@@ -228,12 +235,16 @@ async function update<T>(scope: string, operation: (state: StoredAgendaState) =>
       (file) => {
         const state = file.accounts[scope] ?? emptyState();
         const result = operation(state);
+        if (unsavedGoogleEvents.size)
+          state.googleTaskEvents = strings([...state.googleTaskEvents, ...unsavedGoogleEvents]);
         file.accounts[scope] = state;
         return result;
       },
       (file) => writeFileAtomic(statePath(), `${JSON.stringify(file, null, 2)}\n`),
     );
     cached = committed.state;
+    for (const id of committed.state.accounts[scope].googleTaskEvents)
+      unsavedGoogleEvents.delete(id);
     const result = committed.result;
     return result;
   });
@@ -340,11 +351,11 @@ export function abandonAgendaBlock(scope: string, requestId: string): Promise<vo
 export function completeAgendaBlock(
   scope: string,
   block: AgendaScheduledBlock,
-  fromGoogleTask = false,
+  googleData = false,
 ): Promise<AgendaState> {
+  // Every save includes these, and the mark counts even if this one fails.
+  if (googleData) unsavedGoogleEvents.add(providerEventId(block.eventId));
   return update(scope, (state) => {
-    if (fromGoogleTask)
-      state.googleTaskEvents = strings([...state.googleTaskEvents, providerEventId(block.eventId)]);
     if (!state.scheduledBlocks.some((entry) => entry.requestId === block.requestId)) {
       state.scheduledBlocks = [...state.scheduledBlocks, block];
     }
@@ -374,27 +385,52 @@ function providerEventId(eventId: string): string {
 }
 
 /**
- * Marks Mac events planned from a Google task, under any account, so AI features treat them as
- * Google data. If the records can't be read, every Mac event is marked rather than risk sharing one.
+ * Marks Mac events as holding Google data, whichever account is signed in. Takes their IDs or
+ * `unconfirmedTitle`s. A failed save isn't an error, because the events may already exist: the marks
+ * count at once, and the next save or a normal quit saves them.
+ */
+export async function addGoogleEvents(idsOrTitles: string[]): Promise<void> {
+  for (const entry of idsOrTitles) unsavedGoogleEvents.add(providerEventId(entry));
+  await update("local", () => {}).catch((error) =>
+    logger.warn("agenda", "Could not record events that hold Google data", error),
+  );
+}
+
+/**
+ * Marks Mac events that may hold Google data, under any account, so AI features treat them as
+ * Google data. One recognized by its title is recorded by its ID too, so a new title doesn't unmark
+ * it. If the records can't be read, every Mac event is marked rather than risk sharing one.
  */
 export async function markGoogleTaskEvents(
   events: CalendarEventItem[],
 ): Promise<CalendarEventItem[]> {
   if (!events.some((event) => event.provider === "apple")) return events;
   let planned = (_event: CalendarEventItem) => true;
+  const unrecorded: string[] = [];
   try {
     const states = Object.values((await load()).accounts);
-    const ids = new Set(states.flatMap((state) => state.googleTaskEvents));
-    const unconfirmed = new Set(
+    const ids = new Set([
+      ...states.flatMap((state) => state.googleTaskEvents),
+      ...unsavedGoogleEvents,
+    ]);
+    // Blocks still being added, or cut short by a crash.
+    const pending = new Set(
       states.flatMap((state) => state.pendingBlocks.map((block) => block.googleTaskTitle?.trim())),
     );
-    planned = (event) => ids.has(providerEventId(event.id)) || unconfirmed.has(event.title);
+    planned = (event) => {
+      if (ids.has(providerEventId(event.id))) return true;
+      const unconfirmed = ids.has(unconfirmedTitle(event.title));
+      if (unconfirmed) unrecorded.push(event.id);
+      return unconfirmed || pending.has(event.title);
+    };
   } catch (error) {
-    logger.warn("agenda", "Could not read which events were planned from Google tasks", error);
+    logger.warn("agenda", "Could not read which events hold Google data", error);
   }
-  return events.map((event) =>
+  const marked = events.map((event) =>
     event.provider === "apple" && planned(event) ? { ...event, fromGoogleTask: true } : event,
   );
+  if (unrecorded.length) await addGoogleEvents(unrecorded);
+  return marked;
 }
 
 /** A confirmed provider deletion must release its exact saved planning slot. */
@@ -481,4 +517,5 @@ export async function drainAgendaStore(): Promise<void> {
   for (const scope of pendingReconciliations.keys()) await reconcileAgendaKeys(scope, []);
   for (const [scope, eventIds] of pendingDeletedEvents)
     for (const eventId of eventIds) await removeDeletedAgendaEvent(scope, eventId);
+  if (unsavedGoogleEvents.size) await update("local", () => {});
 }

@@ -45,9 +45,14 @@ import type {
   DataChangedEvent,
   McpServerConfig,
   Note,
+  ReminderItem,
   SourceId,
 } from "../shared-types.js";
-import { aiMayReceiveGoogleData, isGoogleCalendarEvent } from "../../shared/ai-google-data.js";
+import {
+  aiMayReceiveGoogleData,
+  isGoogleCalendarEvent,
+  noteHasGoogleData,
+} from "../../shared/ai-google-data.js";
 import { newEventDestination } from "../../shared/apple-calendar.js";
 import { replacementAgendaKey } from "../../shared/agenda-identities.js";
 
@@ -144,7 +149,7 @@ async function ensureSource(source: SourceId): Promise<void> {
 /**
  * Google Calendar and Mac calendar events between two instants, as the app's calendar shows them.
  * Without `includeGoogle`, Google Calendar isn't read at all and only Mac calendar events return,
- * leaving out any planned from a Google task.
+ * leaving out any that may hold Google data.
  */
 async function calendarEventsBetween(
   start: Date,
@@ -267,9 +272,25 @@ function capped<T>(items: T[], label: string) {
 }
 
 const GOOGLE_WITHHELD_FOR_PROVIDER =
-  "Google Calendar and Google Tasks aren't shared with this AI provider. Only Mac calendars and Apple Reminders are available.";
+  "Google Calendar and Google Tasks aren't shared with this AI provider. Only Mac calendars and Apple Reminders are available, without items that hold Google data, so a time that looks free may not be.";
 const GOOGLE_WITHHELD_EXTERNAL =
-  "Google Calendar isn't shared with outside AI tools, so only Mac calendars are included.";
+  "Google Calendar isn't shared with outside AI tools, so only Mac calendars are included, without events that hold Google data. A time that looks free may not be.";
+const NOTE_WITHHELD =
+  "This note was saved from an Assistant chat that may include Google Calendar or Google Tasks data, which isn't shared with outside AI tools. The user can open it in DayBoard.";
+
+/** Open or completed reminders to share, and a note about those that hold Google data. */
+function shareableReminders(items: ReminderItem[], includeGoogle: boolean) {
+  const shared = includeGoogle ? items : items.filter((item) => !item.googleData);
+  const withheld = items.length - shared.length;
+  return {
+    shared,
+    note: withheld
+      ? {
+          note: `${withheld} ${withheld === 1 ? "reminder with Google Tasks or Google Calendar data isn't" : "reminders with Google Tasks or Google Calendar data aren't"} shared with this AI tool.`,
+        }
+      : {},
+  };
+}
 
 function registerReadOnlyTools(
   server: McpServer,
@@ -296,12 +317,16 @@ function registerReadOnlyTools(
     "list_reminders",
     {
       title: "List reminders",
-      description: `List open Apple Reminders in the lists shown in DayBoard (up to ${MAX_LIST}) with list, due date/time, and priority.`,
+      description: `List open Apple Reminders in the lists shown in DayBoard (up to ${MAX_LIST}) with list, due date/time, and priority.${includeGoogle ? "" : " Reminders that hold Google Tasks or Google Calendar data aren't included."}`,
       inputSchema: {},
     },
-    run("reminders", async () =>
-      text(capped(await shown("reminders", listReminders), "reminders")),
-    ),
+    run("reminders", async () => {
+      const { shared, note } = shareableReminders(
+        await shown("reminders", listReminders),
+        includeGoogle,
+      );
+      return text({ ...note, ...capped(shared, "reminders") });
+    }),
   );
   server.registerTool(
     "list_inbox",
@@ -345,7 +370,7 @@ function registerReadOnlyTools(
       title: "List events",
       description: includeGoogle
         ? `List upcoming events from the Google and iCloud calendars shown in the app (up to ${MAX_LIST}).`
-        : `List upcoming events from the Mac (iCloud and local) calendars shown in the app (up to ${MAX_LIST}). Google Calendar isn't included.`,
+        : `List upcoming events from the Mac (iCloud and local) calendars shown in the app (up to ${MAX_LIST}). Google Calendar and events that hold Google data aren't included.`,
       inputSchema: {
         days_ahead: z
           .number()
@@ -372,7 +397,7 @@ function registerReadOnlyTools(
       title: "Weekly review",
       description: includeGoogle
         ? `Everything finished in the past 7 days: completed tasks, completed reminders, and past events (up to ${MAX_LIST} each). Turned-off or disconnected sources are noted, and lists turned off in DayBoard are left out.`
-        : `Everything finished in the past 7 days: completed Apple Reminders and past Mac calendar events (up to ${MAX_LIST} each). Google Tasks, Google Calendar and lists turned off in DayBoard aren't included.`,
+        : `Everything finished in the past 7 days: completed Apple Reminders and past Mac calendar events (up to ${MAX_LIST} each). Google Tasks, Google Calendar, reminders and events that hold their data and lists turned off in DayBoard aren't included.`,
       inputSchema: {},
     },
     async () => {
@@ -387,7 +412,14 @@ function registerReadOnlyTools(
         includeGoogle
           ? section("tasks", () => shown("tasks", () => listCompletedTasks(since)))
           : Promise.resolve({ unavailable: withheld }),
-        section("reminders", () => shown("reminders", () => listCompletedReminders(since))),
+        section(
+          "reminders",
+          async () =>
+            shareableReminders(
+              await shown("reminders", () => listCompletedReminders(since)),
+              includeGoogle,
+            ).shared,
+        ),
         section("calendar", () => calendarEventsBetween(since, new Date(), includeGoogle)),
       ]);
       return text({
@@ -657,7 +689,19 @@ function registerAgentReadTools(server: McpServer): void {
       description: `List DayBoard notes (up to ${MAX_LIST}), newest edit first, with id and title.`,
       inputSchema: {},
     },
-    local(async () => text(capped((await listNotes()).map(noteSummary), "notes"))),
+    local(async () => {
+      const notes = await listNotes();
+      const shared = notes.filter((note) => !noteHasGoogleData(note));
+      const withheld = notes.length - shared.length;
+      return text({
+        ...(withheld
+          ? {
+              note: `${withheld} ${withheld === 1 ? "note" : "notes"} saved from Assistant chats may include Google Calendar or Google Tasks data, which isn't shared with outside AI tools.`,
+            }
+          : {}),
+        ...capped(shared.map(noteSummary), "notes"),
+      });
+    }),
   );
   server.registerTool(
     "read_note",
@@ -668,6 +712,7 @@ function registerAgentReadTools(server: McpServer): void {
     },
     local(async ({ note_id }: { note_id: string }) => {
       const note = await getNote(note_id);
+      if (note && noteHasGoogleData(note)) return failure(NOTE_WITHHELD);
       return note
         ? text({
             ...noteSummary(note),
@@ -721,6 +766,7 @@ function registerAgentWriteTools(server: McpServer): void {
       async ({ note_id, title, body }: { note_id: string; title?: string; body: string }) => {
         const current = await getNote(note_id);
         if (!current) return failure("Note not found. IDs come from list_notes.");
+        if (noteHasGoogleData(current)) return failure(NOTE_WITHHELD);
         const note = await putNote({
           id: note_id,
           expectedUpdatedAt: current.updatedAt,

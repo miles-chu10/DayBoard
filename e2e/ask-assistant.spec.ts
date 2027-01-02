@@ -191,6 +191,57 @@ test("a chat switched to a provider that can't get Google data leaves its earlie
   }
 });
 
+test("reminders and events added from an answer given with Google data are marked with it", async () => {
+  const demo = await launchDemo();
+  try {
+    await leaveRendererDemo(demo);
+    await demo.app.evaluate(({ ipcMain }) => {
+      const added: unknown[] = [];
+      Object.assign(globalThis, { added });
+      ipcMain.removeHandler("reminders:create");
+      ipcMain.handle("reminders:create", (_event, input) => void added.push(input));
+      ipcMain.removeHandler("calendar:create");
+      ipcMain.handle("calendar:create", (_event, input) => void added.push(input));
+    });
+    const addFrom = async (provider: AppSettings["ai"]["provider"], title: string) => {
+      await switchProvider(demo.page, provider);
+      await demo.page.reload();
+      await waitForWindowReady(demo.page);
+      await openAssistant(demo.page);
+      const actions = JSON.stringify([
+        { type: "reminder", title },
+        { type: "event", title: `${title} call`, date: "2027-03-14", time: "10:00" },
+      ]);
+      await answerNext(demo, "main-window.html", `Here it is.<actions>${actions}</actions>`);
+      await demo.page.getByRole("textbox", { name: "Message" }).fill("Suggest two items");
+      await demo.page.getByRole("button", { name: "Send", exact: true }).click();
+      const answer = demo.page.locator('[data-from="assistant"]').last();
+      for (const count of [1, 2]) {
+        await answer.getByRole("button", { name: "Add", exact: true }).first().click();
+        await expect(answer.getByRole("button", { name: "Added", exact: true })).toHaveCount(count);
+      }
+    };
+    await addFrom("openai", "Prepare for the Falcon board review");
+    await addFrom("claude", "Water the plants");
+    const added = await demo.app.evaluate(
+      () => (globalThis as typeof globalThis & { added: object[] }).added,
+    );
+    expect(added).toEqual([
+      expect.objectContaining({ title: "Prepare for the Falcon board review", googleData: true }),
+      expect.objectContaining({
+        title: "Prepare for the Falcon board review call",
+        date: "2027-03-14",
+        googleData: true,
+      }),
+      expect.not.objectContaining({ googleData: expect.anything() }),
+      expect.not.objectContaining({ googleData: expect.anything() }),
+    ]);
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
 test("an iCloud event mentioned earlier still reaches a provider that can't get Google data", async () => {
   const demo = await launchDemo();
   try {
@@ -308,6 +359,74 @@ test("an Ask Assistant question stays unsent when its provider changes first", a
     await expect(demo.page.getByText(/^The question wasn't sent\. It quotes Google/)).toBeVisible();
     await expect(input).toHaveValue("");
     await expect(demo.page.locator('[data-from="user"]')).toHaveCount(0);
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
+test("a reminder synced from Google Tasks stays away from a provider that can't get Google data", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  const synced = "Roadmap sync agenda";
+  const demo = await launchDemo();
+  try {
+    await leaveRendererDemo(demo);
+    await demo.app.evaluate(({ ipcMain }, title) => {
+      const handlers = (
+        ipcMain as unknown as {
+          _invokeHandlers: Map<string, (...args: unknown[]) => Promise<{ items: object[] }>>;
+        }
+      )._invokeHandlers;
+      const list = handlers.get("reminders:list");
+      if (!list) throw new Error("No reminders:list handler");
+      ipcMain.removeHandler("reminders:list");
+      ipcMain.handle("reminders:list", async (...args) => {
+        const result = await list(...args);
+        return {
+          ...result,
+          items: result.items.map((item) =>
+            "title" in item && item.title === "Pick up dry cleaning"
+              ? { ...item, title, googleData: true }
+              : item,
+          ),
+        };
+      });
+    }, synced);
+    await switchProvider(demo.page, "claude");
+    await demo.page.reload();
+    await waitForWindowReady(demo.page);
+    await demo.page
+      .getByRole("button")
+      .filter({ has: demo.page.getByText("Reminders", { exact: true }) })
+      .first()
+      .click();
+    await demo.page.getByRole("button", { name: `Open ${synced}`, exact: true }).click();
+    const dialog = demo.page.getByRole("dialog", { name: synced });
+    await expect(dialog.getByRole("button", { name: "Ask Assistant" })).toBeDisabled();
+    await expect(
+      dialog.getByText(/^Ask Assistant isn't available for reminders that hold Google data/),
+    ).toBeVisible();
+    await demo.page.screenshot({
+      path: testInfo.outputPath("synced-reminder.png"),
+      animations: "disabled",
+    });
+    await demo.page.keyboard.press("Escape");
+
+    await openAssistant(demo.page);
+    const ask = async (question: string) => {
+      const request = await answerNext(demo, "main-window.html", `Answer to ${question}`);
+      await demo.page.getByRole("textbox", { name: "Message" }).fill(question);
+      await demo.page.getByRole("button", { name: "Send", exact: true }).click();
+      await expect(demo.page.locator('[data-from="assistant"]').last()).toContainText(question);
+      return JSON.stringify((await request()).args);
+    };
+    const withheldRequest = await ask("What is due");
+    expect(withheldRequest).toContain("Call Mom");
+    expect(withheldRequest).not.toContain(synced);
+    await switchProvider(demo.page, "openai");
+    await expect(demo.page.getByText(/^Messages above aren't sent to/)).toHaveCount(0);
+    expect(await ask("What is due today")).toContain(synced);
     expect(demo.errors).toEqual([]);
   } finally {
     await demo.close();

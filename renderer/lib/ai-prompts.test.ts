@@ -189,7 +189,32 @@ const plannedTask = event({
 });
 const googleTask = todo({ key: "tasks:g", title: "Google tax filing" });
 const reminder = todo({ key: "reminders:r", source: "reminders", title: "Buy milk reminder" });
-const GOOGLE_TEXT = ["Google board meeting", "Google tax filing", "Google task planned on iCloud"];
+const syncedReminder = todo({
+  key: "reminders:s",
+  source: "reminders",
+  title: "Google visa renewal",
+  reminder: {
+    identity: "s",
+    ref: "s",
+    listId: "home",
+    listTitle: "Home",
+    title: "Google visa renewal",
+    notes: null,
+    dueDate: null,
+    dueTime: null,
+    priority: 0,
+    completed: false,
+    completedAt: null,
+    recurring: false,
+    googleData: true,
+  },
+});
+const GOOGLE_TEXT = [
+  "Google board meeting",
+  "Google tax filing",
+  "Google visa renewal",
+  "Google task planned on iCloud",
+];
 const APPLE_TEXT = ["Dentist on iCloud", "Buy milk reminder"];
 
 function assertWithheld(prompt: string) {
@@ -222,7 +247,7 @@ test("only API providers that don't train on API data may receive Google data", 
 
 test("the Assistant snapshot leaves out Google Calendar and Google Tasks when not allowed", () => {
   const input = {
-    todos: [googleTask, reminder],
+    todos: [googleTask, syncedReminder, reminder],
     todosAvailable: true,
     calendar: { state: "ok" as const, items: [googleEvent, macEvent, plannedTask] },
     mail: { state: "ok" as const, items: [] },
@@ -235,7 +260,7 @@ test("the Assistant snapshot leaves out Google Calendar and Google Tasks when no
 });
 
 test("an Apple reminder linked under a Google task stays when the task is left out", () => {
-  const linked = todo({ ...googleTask, linked: [reminder] });
+  const linked = todo({ ...googleTask, linked: [syncedReminder, reminder] });
   const snapshot = buildAssistantSnapshot({
     todos: [linked],
     todosAvailable: true,
@@ -247,13 +272,14 @@ test("an Apple reminder linked under a Google task stays when the task is left o
     googleData: false,
   });
   assert.ok(!snapshot.includes("Google tax filing"));
+  assert.ok(!snapshot.includes("Google visa renewal"));
   assert.ok(snapshot.includes("Buy milk reminder"));
 });
 
 test("briefing, priorities and weekly review follow the same rule", () => {
   const briefing = (googleData: boolean) =>
     buildBriefingPrompt({
-      todos: [googleTask, reminder],
+      todos: [googleTask, syncedReminder, reminder],
       todosAvailable: true,
       calendar: { state: "ok", items: [googleEvent, macEvent, plannedTask] },
       mail: { state: "ok", items: [] },
@@ -265,6 +291,7 @@ test("briefing, priorities and weekly review follow the same rule", () => {
       [
         { key: "i1", todo: googleTask },
         { key: "i2", todo: reminder },
+        { key: "i3", todo: syncedReminder },
       ],
       [googleEvent, macEvent, plannedTask],
       [],
@@ -273,7 +300,7 @@ test("briefing, priorities and weekly review follow the same rule", () => {
   const review = (googleData: boolean) =>
     buildWeeklyReviewPrompt({
       since: "2026-09-23T00:00:00Z",
-      completed: [googleTask, reminder],
+      completed: [googleTask, syncedReminder, reminder],
       pastEvents: [googleEvent, macEvent, plannedTask],
       overdue: [],
       upcoming: [],
@@ -370,8 +397,19 @@ test("Ask Assistant sends nothing about a Google task when Google data can't be 
     events: [googleEvent, macEvent, plannedTask],
   };
   assert.equal(buildRelatedContextPrompt({ ...input, googleData: false }), null);
+  assert.equal(
+    buildRelatedContextPrompt({ ...input, todo: syncedReminder, googleData: false }),
+    null,
+  );
   const shared = buildRelatedContextPrompt({ ...input, googleData: true });
-  for (const text of [...GOOGLE_TEXT, "Accountant PIN 4411", "Tax filing", "Dentist on iCloud"])
+  for (const text of [
+    "Google tax filing",
+    "Google board meeting",
+    "Google task planned on iCloud",
+    "Accountant PIN 4411",
+    "Tax filing",
+    "Dentist on iCloud",
+  ])
     assert.ok(shared?.includes(text), text);
 });
 

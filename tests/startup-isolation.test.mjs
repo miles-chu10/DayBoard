@@ -77,6 +77,7 @@ for (const mode of ["compiled test", "compiled QA", "runtime demo"]) {
         `export const startMcpHttpServer = () => { globalThis.__calls.push("mcp"); };`,
       ],
       ["./services/agenda-store.js", `export const drainAgendaStore = async () => {};`],
+      ["./services/list-sync-store.js", `export const drainListSyncStore = async () => {};`],
       ["./handlers/productivity.js", `export const drainProductivityWrites = async () => {};`],
       [
         "./handlers/note-drafts.js",

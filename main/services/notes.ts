@@ -1,5 +1,6 @@
 // Notes: local markdown notes the user writes, saves from an Assistant chat, or an agent creates.
 
+import { noteHasGoogleData } from "../../shared/ai-google-data.js";
 import type { Note } from "../shared-types.js";
 
 export const MAX_NOTES = 500;
@@ -44,6 +45,7 @@ export function parseNoteInput(value: unknown): {
   expectedUpdatedAt?: number;
   title: string;
   body: string;
+  googleData?: boolean;
 } {
   if (typeof value !== "object" || value === null) throw new Error("A note must be an object.");
   const input = value as Record<string, unknown>;
@@ -58,6 +60,8 @@ export function parseNoteInput(value: unknown): {
     (typeof input.expectedUpdatedAt !== "number" || !Number.isFinite(input.expectedUpdatedAt))
   )
     throw new Error("A note version must be a finite timestamp.");
+  if (input.googleData !== undefined && typeof input.googleData !== "boolean")
+    throw new Error("A note's Google data mark must be true or false.");
   return {
     ...(input.expectedUpdatedAt !== undefined
       ? { expectedUpdatedAt: input.expectedUpdatedAt as number }
@@ -65,13 +69,20 @@ export function parseNoteInput(value: unknown): {
     ...(input.id ? { id: input.id as string } : {}),
     title: (input.title as string | undefined) ?? "",
     body: input.body,
+    ...(input.googleData !== undefined ? { googleData: input.googleData } : {}),
   };
 }
 
 /** Creates a note, or updates the one with `input.id`; returns the list and the saved note. */
 export function saveNote(
   notes: Note[],
-  input: { id?: string; expectedUpdatedAt?: number; title: string; body: string },
+  input: {
+    id?: string;
+    expectedUpdatedAt?: number;
+    title: string;
+    body: string;
+    googleData?: boolean;
+  },
   now: number,
   newId: string,
 ): { notes: Note[]; note: Note } {
@@ -87,10 +98,14 @@ export function saveNote(
     );
   if (!existing && notes.length >= MAX_NOTES)
     throw new Error(`DayBoard keeps up to ${MAX_NOTES} notes. Delete one to add another.`);
+  // Editing a saved chat doesn't make the rest of it safe to share.
+  const googleData =
+    existing && noteHasGoogleData(existing) ? true : (input.googleData ?? existing?.googleData);
   const note: Note = {
     id: existing?.id ?? newId,
     title: noteTitle(input.title, input.body),
     body: input.body,
+    ...(googleData !== undefined ? { googleData } : {}),
     createdAt: existing?.createdAt ?? now,
     updatedAt: existing ? Math.max(now, existing.updatedAt + 1) : now,
   };

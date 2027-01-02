@@ -8,7 +8,7 @@ interface WriteDrainOptions {
   mailFailureSince: (since: number) => Error | undefined;
   /** True while an email is held for Undo or being sent. */
   hasUnsentMail: () => boolean;
-  /** Run one after another once the emails are done. */
+  /** Run one after another once the emails are done. One that fails doesn't stop the rest. */
   saves: Array<() => Promise<void>>;
 }
 
@@ -45,10 +45,12 @@ export function createWriteDrain({
       } catch (error) {
         problem = { error };
       }
-      try {
-        for (const save of saves) await save();
-      } catch (error) {
-        problem ??= { error };
+      for (const save of saves) {
+        try {
+          await save();
+        } catch (error) {
+          problem ??= { error };
+        }
       }
       const failure = mailFailureSince(since);
       if (failure) throw failure;

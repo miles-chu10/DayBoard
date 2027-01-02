@@ -77,6 +77,20 @@ test("an old drain that finishes late doesn't bring back a failure already asked
   assert.equal(writes.mailProblem(), undefined);
 });
 
+test("a save that fails doesn't stop the ones after it", async () => {
+  const ran = [];
+  const save = (name, error) => async () => {
+    ran.push(name);
+    if (error) throw new Error(error);
+  };
+  const { writes } = fixture({
+    saves: [save("first", "disk full"), save("second", "later problem"), save("third")],
+  });
+  writes.begin();
+  await assert.rejects(writes.drain(), /disk full/);
+  assert.deepEqual(ran, ["first", "second", "third"]);
+});
+
 test("a save that fails doesn't hide a failed email", async () => {
   const save = async () => {
     throw new Error("disk full");

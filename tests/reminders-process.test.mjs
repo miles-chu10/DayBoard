@@ -65,6 +65,12 @@ function fakeChild() {
       return true;
     },
   };
+  child.refuse = (index, error) => {
+    child.stdout.emit(
+      "data",
+      `${JSON.stringify({ id: child.sent[index].id, ok: false, error })}\n`,
+    );
+  };
   child.respond = (index, result) => {
     child.stdout.emit(
       "data",
@@ -322,4 +328,21 @@ test("synchronous stdin write throw retires helper and allows a fresh request", 
   );
   children[1].respond(0, "full-access");
   assert.equal(await next, "full-access");
+});
+
+test("only the request that got no reply may still have been saved", async (t) => {
+  const { children, reminders } = await fixture(t);
+  const name = (request) =>
+    request.then(
+      () => "saved",
+      (error) => error.name,
+    );
+  const refused = name(reminders.createReminder({ title: "refused" }));
+  children[0].refuse(0, "no such list");
+  assert.equal(await refused, "Error");
+
+  const active = name(reminders.createReminder({ title: "active" }));
+  const queued = name(reminders.createReminder({ title: "queued" }));
+  t.mock.timers.tick(15_000);
+  assert.deepEqual([await active, await queued], ["NoReplyError", "Error"]);
 });

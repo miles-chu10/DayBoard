@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -306,6 +306,7 @@ const world = {
   reminders: [],
   links: [],
   syncState: { pairs: [], retired: [] },
+  googleReminders: [],
   calls: [],
   nextId: 1,
 };
@@ -314,7 +315,7 @@ globalThis.__listSync = world;
 const stubs = {
   "../platform/index.js": `
     const handlers = new Map();
-    export const ipcMain = { handle: (c, f) => handlers.set(c, f), broadcast: (c, p) => globalThis.__listSync.calls.push(["broadcast", c]) };
+    export const ipcMain = { handle: (c, f) => handlers.set(c, f), broadcast: (c, p) => { globalThis.__listSync.onBroadcast?.(c, p); globalThis.__listSync.calls.push(["broadcast", c]); } };
     export const logger = { warn: () => {}, info: () => {}, error: () => {} };
     globalThis.__listSync.handlers = handlers;`,
   "../services/agenda-store.js": `
@@ -352,6 +353,7 @@ const stubs = {
       const item = { identity: "id-" + id, ref: "ref-" + id, listId: input.listId, listTitle: "Reminders", title: input.title, notes: input.notes ?? null, dueDate: input.dueDate ?? null, dueTime: null, priority: 0, completed: false, completedAt: null, recurring: false };
       w().reminders.push(item);
       w().calls.push(["createReminder", input]);
+      if (input.googleData) w().googleReminders.push(item.ref);
       return {...item};
     };
     export const setReminderCompleted = async (ref, completed) => {
@@ -406,7 +408,11 @@ const stubs = {
   "../services/list-sync-store.js": `
     const w = () => globalThis.__listSync;
     export const readListSyncState = async () => structuredClone(w().syncState);
-    export const updateListSyncState = async (scope, change) => { const next = structuredClone(w().syncState); change(next); w().syncState = next; return structuredClone(next); };`,
+    export const updateListSyncState = async (scope, change, ids = []) => { const next = structuredClone(w().syncState); change(next); w().syncState = next; w().googleReminders.push(...ids); return structuredClone(next); };
+    export const addGoogleReminders = async (ids) => {
+      if (w().markFails) throw new Error("disk full");
+      w().googleReminders.push(...ids);
+    };`,
   "../services/pending-writes.js": `export const trackPendingWrite = (op) => Promise.resolve().then(op);`,
   "../services/settings-store.js": `
     export const getSettings = async () => globalThis.__listSync.settings;
@@ -439,6 +445,8 @@ function resetWorld() {
     reminders: [],
     links: [],
     syncState: { pairs: [], retired: [] },
+    googleReminders: [],
+    markFails: false,
     calls: [],
     nextId: 1,
     tasksComplete: true,
@@ -477,6 +485,7 @@ test("engine: copies both ways, links each copy, and a second run changes nothin
     notes: undefined,
     dueDate: "2026-12-03",
     listId: "R",
+    googleData: true,
   });
   assert.equal(world.tasks.length, 2);
   assert.equal(world.reminders.length, 3);
@@ -864,7 +873,10 @@ const fakePlatform = {
     }));
     build.onLoad({ filter: /.*/, namespace: "list-sync-fake-platform" }, () => ({
       contents: `
+        import { NoReplyError } from "./main/platform/no-reply-error.ts";
         const w = () => globalThis.__listSync;
+        // The class this bundle checks for; each bundle has its own.
+        w().NoReplyError = NoReplyError;
         export const app = { getPath: () => w().profile };
         export const logger = { warn: () => {} };
         export const systemPreferences = {};
@@ -877,6 +889,7 @@ const fakePlatform = {
           updateReminder: (ref, patch) => w().native.updateReminder(ref, patch),
         };`,
       loader: "js",
+      resolveDir: path.resolve(import.meta.dirname, ".."),
     }));
   },
 };
@@ -1404,4 +1417,363 @@ test("Reminders adapter asks the helper to move only the date, and leaves notes"
   }
   await service.updateReminder({ ...input, dueDate: null });
   assert.deepEqual(patches.at(-1).clearFields, ["due"]);
+});
+
+// ── Which reminders hold a Google task's data ──────────────────────────────
+
+const inList = (listId, ...ids) => JSON.stringify([listId, ...ids]);
+
+test("Google data: a reminder is recorded when sync copies a Google task into it or matches it to one", async () => {
+  resetWorld();
+  world.tasks.push(
+    task("a", { title: "Call bank" }),
+    task("m", { title: "Same", due: "2026-12-02" }),
+  );
+  world.reminders.push(
+    reminder("mine", { title: "Gym" }),
+    reminder("match", { title: "Same", dueDate: "2026-12-02" }),
+  );
+  assert.equal((await engine.runListSync()).state, "ok");
+  const copy = world.reminders.find((item) => item.title === "Call bank");
+  const match = world.reminders.find((item) => item.title === "Same");
+  const mine = world.reminders.find((item) => item.title === "Gym");
+  for (const item of [copy, match]) assert.ok(world.googleReminders.includes(item.ref), item.title);
+  // DayBoard copied this one the other way, so it still holds only the user's own text.
+  assert.ok(!world.googleReminders.includes(mine.ref));
+
+  // Until the Google side changes it.
+  world.calls = [];
+  const googleCopy = world.tasks.find((item) => item.title === "Gym");
+  googleCopy.title = "Gym with Sam";
+  let markedFirst;
+  world.beforeUpdateReminder = () => (markedFirst = world.googleReminders.includes(mine.ref));
+  assert.equal((await engine.runListSync()).state, "ok");
+  assert.equal(mine.title, "Gym with Sam");
+  assert.equal(markedFirst, true);
+});
+
+test("Google data: windows reload reminders when sync only matches one", async () => {
+  resetWorld();
+  world.tasks.push(task("m", { title: "Same", due: "2026-12-02" }));
+  world.reminders.push(reminder("match", { title: "Same", dueDate: "2026-12-02" }));
+  const sources = [];
+  world.onBroadcast = (channel, payload) => sources.push([channel, payload?.source]);
+  assert.equal((await engine.runListSync()).state, "ok");
+  world.onBroadcast = undefined;
+  assert.deepEqual(
+    writesOnly().map(([kind]) => kind),
+    ["link"],
+  );
+  assert.ok(
+    sources.some(([channel, source]) => channel === "data:changed" && source === "reminders"),
+  );
+});
+
+test("Google data: a change that can't be recorded isn't written to the reminder", async () => {
+  resetWorld();
+  world.reminders.push(reminder("mine", { title: "Gym" }));
+  assert.equal((await engine.runListSync()).state, "ok");
+  world.calls = [];
+  world.tasks[0].title = "Secret from Google";
+  world.markFails = true;
+  await engine.runListSync();
+  assert.deepEqual(writesOnly(), []);
+  assert.equal(world.reminders[0].title, "Gym");
+});
+
+test("Google data: a file from an older version counts every pair's reminder, in every account", async () => {
+  world.profile = await mkdtemp(path.join(tmpdir(), "dayboard-list-sync-older-"));
+  const file = path.join(world.profile, "list-sync.json");
+  const pairWith = (reminderKey) => ({ ...pairOf(task("a"), reminder("b")), reminderKey });
+  try {
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        accounts: {
+          "google:one": { pairs: [pairWith(`reminder:${inList("R", "ext-1")}`)], retired: [] },
+          "google:two": {
+            pairs: [pairWith("reminder:ref-2")],
+            retired: ["task:L:x", `reminder:${inList("Old", "ext-3")}`],
+          },
+        },
+      }),
+    );
+    const store = await loadTs("main/services/list-sync-store.ts", [fakePlatform]);
+    assert.deepEqual(await store.readGoogleReminders(), {
+      ids: new Set(["ext-1", "ref-2", "ext-3"]),
+      lostAt: null,
+    });
+
+    // Dropping the pairs doesn't forget what was copied.
+    await store.updateListSyncState("google:one", (state) => void (state.pairs = []), ["new"]);
+    await store.updateListSyncState("google:two", (state) => void (state.retired = []));
+    const reopened = await loadTs("main/services/list-sync-store.ts", [fakePlatform]);
+    assert.deepEqual(
+      [...(await reopened.readGoogleReminders()).ids],
+      ["ext-1", "ref-2", "ext-3", "new"],
+    );
+  } finally {
+    await rm(world.profile, { recursive: true, force: true });
+  }
+});
+
+test("Google data: the Reminders adapter marks recorded reminders by either ID and follows a changed one", async () => {
+  world.profile = await mkdtemp(path.join(tmpdir(), "dayboard-list-sync-adapter-"));
+  const native = (ref, externalId, calendarId = "R") => ({
+    ref: { value: ref },
+    externalId,
+    calendarId,
+    title: ref,
+    notes: null,
+    due: null,
+    priority: 0,
+    isCompleted: false,
+    completionDate: null,
+    recurrenceRules: [],
+  });
+  const open = [
+    native("ref-1", "ext-1", "moved"),
+    native("ref-2", "ext-2"),
+    native("own", "ext-own"),
+  ];
+  world.native = {
+    getCalendars: async () => [{ id: "R", title: "Reminders" }],
+    getReminders: async () => ({ reminders: open, truncated: false }),
+    updateReminder: async (ref) => native(`${ref.value}-again`, null),
+  };
+  try {
+    const store = await loadTs("main/services/list-sync-store.ts", [fakePlatform]);
+    await store.addGoogleReminders(["ext-1", "ref-2"]);
+    const service = await loadTs("main/services/apple-reminders.ts", [fakePlatform]);
+    const marks = async () =>
+      Object.fromEntries((await service.listReminders()).map((i) => [i.title, i.googleData]));
+    assert.deepEqual(await marks(), { "ref-1": true, "ref-2": true, own: undefined });
+
+    // Plan asks about one reminder before it puts it on a calendar.
+    world.native.getReminder = async ({ value }) => open.find((item) => item.ref.value === value);
+    assert.deepEqual(await service.getReminder("ref-1"), { googleData: true });
+    assert.deepEqual(await service.getReminder("own"), { googleData: false });
+
+    assert.equal((await service.setReminderCompleted("ref-1", true)).googleData, true);
+    assert.equal((await service.setReminderCompleted("own", true)).googleData, undefined);
+    const reopened = await loadTs("main/services/list-sync-store.ts", [fakePlatform]);
+    const { ids } = await reopened.readGoogleReminders();
+    for (const id of ["ref-1", "ext-2", "ref-1-again"]) assert.ok(ids.has(id), id);
+    assert.ok(!ids.has("own") && !ids.has("own-again"));
+  } finally {
+    await rm(world.profile, { recursive: true, force: true });
+  }
+});
+
+const nativeReminder = (ref, more = {}) => ({
+  ref: { value: ref },
+  externalId: null,
+  calendarId: "R",
+  title: ref,
+  notes: null,
+  due: null,
+  priority: 0,
+  isCompleted: false,
+  completionDate: null,
+  creationDate: null,
+  recurrenceRules: [],
+  ...more,
+});
+
+for (const [name, content] of [
+  ["cut short", '{"version":1,"accounts":{"google:one":{"pairs":[{"task'],
+  ["emptied", ""],
+  ["not an object", "[]"],
+  ["missing its accounts", "{}"],
+  ["holding a wrong list", '{"version":1,"accounts":{},"googleReminders":{}}'],
+  ["holding a wrong ID", '{"version":1,"accounts":{},"googleReminders":["a",1]}'],
+  ["holding wrong pairs", '{"version":1,"accounts":{"google:one":{"pairs":{}}}}'],
+])
+  test(`Google data: reminders made before a record was ${name} count, newer ones don't`, async () => {
+    world.profile = await mkdtemp(path.join(tmpdir(), "dayboard-list-sync-damaged-"));
+    const older = nativeReminder("older", { creationDate: "2026-01-01T00:00:00.000Z" });
+    const undated = nativeReminder("undated");
+    const newer = nativeReminder("newer", {
+      creationDate: new Date(Date.now() + 60_000).toISOString(),
+    });
+    world.native = {
+      getCalendars: async () => [{ id: "R", title: "Reminders" }],
+      getReminders: async () => ({ reminders: [older, undated, newer], truncated: false }),
+    };
+    try {
+      await writeFile(path.join(world.profile, "list-sync.json"), content);
+      // The second load is the next launch, when the file has been repaired.
+      const lostAt = [];
+      for (let launch = 0; launch < 2; launch++) {
+        const service = await loadTs("main/services/apple-reminders.ts", [fakePlatform]);
+        assert.deepEqual(
+          (await service.listReminders()).map((item) => [item.title, item.googleData]),
+          [
+            ["older", true],
+            ["undated", true],
+            ["newer", undefined],
+          ],
+        );
+        const saved = await readFile(path.join(world.profile, "list-sync.json"), "utf8");
+        lostAt.push(JSON.parse(saved).googleRemindersLostAt);
+      }
+      assert.ok(lostAt[0] > 0);
+      assert.equal(lostAt[1], lostAt[0]);
+    } finally {
+      await rm(world.profile, { recursive: true, force: true });
+    }
+  });
+
+test("Google data: a sync run that saves first keeps the time a damaged record was lost", async () => {
+  world.profile = await mkdtemp(path.join(tmpdir(), "dayboard-list-sync-lost-"));
+  const open = () => loadTs("main/services/list-sync-store.ts", [fakePlatform]);
+  try {
+    await writeFile(path.join(world.profile, "list-sync.json"), "{");
+    const before = Date.now();
+    const store = await open();
+    await store.updateListSyncState("google:one", () => {});
+    const { lostAt } = await store.readGoogleReminders();
+    assert.ok(lostAt >= before);
+    await store.updateListSyncState("google:one", () => {});
+    assert.equal((await (await open()).readGoogleReminders()).lostAt, lostAt);
+  } finally {
+    await rm(world.profile, { recursive: true, force: true });
+  }
+});
+
+test("Google data: a sync run's save includes reminders that couldn't be recorded before", async () => {
+  world.profile = await mkdtemp(path.join(tmpdir(), "dayboard-list-sync-unsaved-"));
+  const file = path.join(world.profile, "list-sync.json");
+  const open = () => loadTs("main/services/list-sync-store.ts", [fakePlatform]);
+  try {
+    const store = await open();
+    await store.readGoogleReminders();
+    await mkdir(file);
+    await assert.rejects(store.addGoogleReminders(["unsaved"]));
+    await rm(file, { recursive: true });
+    await store.updateListSyncState("google:one", () => {});
+    assert.ok((await (await open()).readGoogleReminders()).ids.has("unsaved"));
+
+    // Without another save, a normal quit writes it.
+    await rm(file);
+    await mkdir(file);
+    await assert.rejects(store.addGoogleReminders(["at quit"]));
+    await rm(file, { recursive: true });
+    await store.drainListSyncStore();
+    assert.ok((await (await open()).readGoogleReminders()).ids.has("at quit"));
+  } finally {
+    await rm(world.profile, { recursive: true, force: true });
+  }
+});
+
+test("Google data: a new reminder is recorded by both IDs, and counts even if that can't be saved", async () => {
+  world.profile = await mkdtemp(path.join(tmpdir(), "dayboard-list-sync-create-"));
+  const made = [];
+  world.native = {
+    getCalendars: async () => [{ id: "R", title: "Reminders" }],
+    getReminders: async () => ({ reminders: made, truncated: false }),
+    createReminder: async ({ title }) => {
+      const item = nativeReminder(`ref-${title}`, { externalId: `ext-${title}`, title });
+      made.push(item);
+      return item;
+    },
+  };
+  const file = path.join(world.profile, "list-sync.json");
+  try {
+    const service = await loadTs("main/services/apple-reminders.ts", [fakePlatform]);
+    await service.createReminder({ title: "own" });
+    await service.createReminder({ title: "google", googleData: true });
+    assert.deepEqual(JSON.parse(await readFile(file, "utf8")).googleReminders, [
+      "ref-google",
+      "ext-google",
+    ]);
+
+    // A folder in the file's place makes the save fail.
+    await rm(file);
+    await mkdir(file);
+    await service.createReminderItem({ title: "unsaved", googleData: true });
+    const marks = async () =>
+      (await service.listReminders()).map((item) => [item.title, item.googleData]);
+    const expected = [
+      ["own", undefined],
+      ["google", true],
+      ["unsaved", true],
+    ];
+    assert.deepEqual(await marks(), expected);
+
+    // The next save that works includes it.
+    await rm(file, { recursive: true });
+    await service.createReminder({ title: "later", googleData: true });
+    const saved = JSON.parse(await readFile(file, "utf8")).googleReminders;
+    for (const id of ["ref-unsaved", "ext-unsaved", "ext-later"]) assert.ok(saved.includes(id), id);
+  } finally {
+    await rm(world.profile, { recursive: true, force: true });
+  }
+});
+
+test("Google data: a new reminder whose save was never confirmed counts by its title", async () => {
+  world.profile = await mkdtemp(path.join(tmpdir(), "dayboard-list-sync-unconfirmed-"));
+  const made = [];
+  world.native = {
+    getCalendars: async () => [{ id: "R", title: "Reminders" }],
+    getReminders: async () => ({ reminders: made, truncated: false }),
+    createReminder: async ({ title }) => {
+      if (title === "refused") throw new Error("this list can't be changed");
+      made.push(nativeReminder(`ref-${title}`, { title }));
+      throw new world.NoReplyError(new Error("the reply was lost"));
+    },
+  };
+  try {
+    const service = await loadTs("main/services/apple-reminders.ts", [fakePlatform]);
+    await assert.rejects(service.createReminder({ title: "own" }), /reply was lost/);
+    await assert.rejects(
+      service.createReminder({ title: "google", googleData: true }),
+      /reply was lost/,
+    );
+    const marks = async () => {
+      const reopened = await loadTs("main/services/apple-reminders.ts", [fakePlatform]);
+      return (await reopened.listReminders()).map((item) => item.googleData);
+    };
+    assert.deepEqual(await marks(), [undefined, true]);
+    // A refused add saved nothing, so the user's own reminder with that title stays ordinary.
+    await assert.rejects(
+      service.createReminder({ title: "refused", googleData: true }),
+      /can't be changed/,
+    );
+    made.push(nativeReminder("ref-refused", { title: "refused" }));
+    assert.deepEqual(await marks(), [undefined, true, undefined]);
+    made.pop();
+    // Once seen it is known by its ID, so a new title doesn't unmark it.
+    made[1].title = "renamed";
+    assert.deepEqual(await marks(), [undefined, true]);
+  } finally {
+    await rm(world.profile, { recursive: true, force: true });
+  }
+});
+
+test("Google data: every reminder counts while the record can't be read", async () => {
+  world.profile = undefined;
+  world.native = {
+    getCalendars: async () => [{ id: "R", title: "Reminders" }],
+    getReminders: async () => ({
+      reminders: [
+        {
+          ref: { value: "own" },
+          externalId: null,
+          calendarId: "R",
+          title: "Own",
+          notes: null,
+          due: null,
+          priority: 0,
+          isCompleted: false,
+          completionDate: null,
+          recurrenceRules: [],
+        },
+      ],
+      truncated: false,
+    }),
+  };
+  const service = await loadTs("main/services/apple-reminders.ts", [fakePlatform]);
+  assert.equal((await service.listReminders())[0].googleData, true);
 });

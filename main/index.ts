@@ -33,6 +33,7 @@ import {
   NotesNotSavedError,
 } from "./services/install-preparation.js";
 import { drainPendingWrites } from "./services/pending-writes.js";
+import { drainListSyncStore } from "./services/list-sync-store.js";
 import { drainSettingsStores } from "./services/settings-store.js";
 import { clearAttachmentPicks } from "./services/ai/attachments.js";
 import { clearReminderIdentities } from "./services/apple-reminders.js";
@@ -57,6 +58,7 @@ const writes = {
     drainPendingWrites,
     drainSettingsStores,
     drainAgendaStore,
+    drainListSyncStore,
     drainNativeThemeWrites,
   ],
 };

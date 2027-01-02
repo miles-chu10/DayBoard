@@ -1,4 +1,4 @@
-import { reminders, systemPreferences } from "../platform/index.js";
+import { logger, reminders, systemPreferences } from "../platform/index.js";
 
 import type {
   CreateReminderInput,
@@ -6,7 +6,10 @@ import type {
   ReminderItem,
   RemindersAccess,
 } from "../shared-types.js";
+import { unconfirmedTitle } from "../../shared/ai-google-data.js";
 import type { UpdateReminderInput } from "../../shared/item-edits.js";
+import { NoReplyError } from "../platform/no-reply-error.js";
+import { addGoogleReminders, readGoogleReminders } from "./list-sync-store.js";
 
 type NativeReminder = Awaited<ReturnType<typeof reminders.getReminders>>["reminders"][number];
 const knownIdentities = new Map<string, { identity: string; seenAt: number }>();
@@ -41,10 +44,58 @@ function stableIdentity(reminder: NativeReminder): string {
     : reminder.ref.value;
 }
 
+function idsOf(reminder: NativeReminder): string[] {
+  return [reminder.ref.value, ...(reminder.externalId ? [reminder.externalId] : [])];
+}
+
+/** Records reminders that hold Google data. If that fails they still count, and go out later. */
+async function recordGoogleReminders(ids: string[]): Promise<void> {
+  await addGoogleReminders(ids).catch((error) =>
+    logger.warn("reminders", "Could not record a reminder that holds Google data", error),
+  );
+}
+
+/**
+ * Which of these reminders hold Google data. A reminder is recognized by its ref, its external ID,
+ * the ref it had before a change or its `unconfirmedTitle`, and any ID not recorded yet is added.
+ * When the record can't be read, every reminder counts; when it was lost, every one created before
+ * that does.
+ */
+async function googleReminders(
+  found: NativeReminder[],
+  previousRef?: string,
+): Promise<ReadonlySet<NativeReminder>> {
+  let recorded: ReadonlySet<string>;
+  let lostAt: number | null;
+  try {
+    ({ ids: recorded, lostAt } = await readGoogleReminders());
+  } catch (error) {
+    logger.warn("reminders", "Could not read which reminders hold Google data", error);
+    return new Set(found);
+  }
+  if (!recorded.size && lostAt === null) return new Set();
+  const followed = previousRef !== undefined && recorded.has(previousRef);
+  const fromGoogle = new Set<NativeReminder>();
+  const unrecorded: string[] = [];
+  for (const reminder of found) {
+    const ids = idsOf(reminder);
+    const known =
+      followed || [...ids, unconfirmedTitle(reminder.title)].some((id) => recorded.has(id));
+    // An unknown creation date fails the comparison and counts too.
+    const before = lostAt !== null && !(Date.parse(reminder.creationDate ?? "") > lostAt);
+    if (!known && !before) continue;
+    fromGoogle.add(reminder);
+    if (known) unrecorded.push(...ids.filter((id) => !recorded.has(id)));
+  }
+  if (unrecorded.length) await recordGoogleReminders(unrecorded);
+  return fromGoogle;
+}
+
 function toItem(
   reminder: NativeReminder,
   listTitles: Map<string, string>,
   identity = stableIdentity(reminder),
+  fromGoogle?: ReadonlySet<NativeReminder>,
 ): ReminderItem {
   let dueDate: string | null = null;
   let dueTime: string | null = null;
@@ -67,6 +118,7 @@ function toItem(
     completed: reminder.isCompleted,
     completedAt: reminder.completionDate,
     recurring: reminder.recurrenceRules.length > 0,
+    ...(fromGoogle?.has(reminder) ? { googleData: true } : {}),
   };
 }
 
@@ -94,7 +146,10 @@ async function listWith(options: {
     reminders.getReminders(options),
   ]);
   const titles = new Map(calendars.map((calendar) => [calendar.id, calendar.title]));
-  const items = page.reminders.map((reminder) => toItem(reminder, titles));
+  const fromGoogle = await googleReminders(page.reminders);
+  const items = page.reminders.map((reminder) =>
+    toItem(reminder, titles, stableIdentity(reminder), fromGoogle),
+  );
   const identityCounts = new Map<string, number>();
   for (const item of items)
     identityCounts.set(item.identity, (identityCounts.get(item.identity) ?? 0) + 1);
@@ -164,6 +219,7 @@ export async function setReminderCompleted(ref: string, completed: boolean): Pro
     updated,
     new Map(calendars.map((calendar) => [calendar.id, calendar.title])),
     identity,
+    await googleReminders([updated], ref),
   );
 }
 
@@ -216,6 +272,7 @@ export async function updateReminder(input: UpdateReminderInput): Promise<Remind
     updated,
     new Map(calendars.map((calendar) => [calendar.id, calendar.title])),
     mutationIdentity(input.ref, updated),
+    await googleReminders([updated], input.ref),
   );
 }
 
@@ -230,9 +287,10 @@ export async function deleteReminder(ref: string): Promise<void> {
   await reminders.deleteReminder({ value: ref });
 }
 
-/** Confirms a reminder reference still resolves before linking it to a calendar block. */
-export async function getReminder(ref: string): Promise<void> {
-  await reminders.getReminder({ value: ref });
+/** Checks that a reminder still exists. Returns whether it holds Google data. */
+export async function getReminder(ref: string): Promise<{ googleData: boolean }> {
+  const reminder = await reminders.getReminder({ value: ref });
+  return { googleData: (await googleReminders([reminder], ref)).has(reminder) };
 }
 
 /** Resolves a previously observed sync ref without matching by title or searching other lists. */
@@ -253,18 +311,27 @@ export async function getReminderInList(
   return toItem(reminder, new Map(), identity);
 }
 
-function createNativeReminder(input: CreateReminderInput): Promise<NativeReminder> {
+async function createNativeReminder(input: CreateReminderInput): Promise<NativeReminder> {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return reminders.createReminder({
-    title: input.title,
-    calendarId: input.listId || undefined,
-    notes: input.notes || undefined,
-    due: input.dueDate
-      ? input.dueTime
-        ? { kind: "date-time", dateTime: `${input.dueDate}T${input.dueTime}:00`, timeZone }
-        : { kind: "date", date: input.dueDate }
-      : undefined,
-  });
+  const created = await reminders
+    .createReminder({
+      title: input.title,
+      calendarId: input.listId || undefined,
+      notes: input.notes || undefined,
+      due: input.dueDate
+        ? input.dueTime
+          ? { kind: "date-time", dateTime: `${input.dueDate}T${input.dueTime}:00`, timeZone }
+          : { kind: "date", date: input.dueDate }
+        : undefined,
+    })
+    .catch(async (error) => {
+      // Without a reply, Reminders may have saved it.
+      if (input.googleData && error instanceof NoReplyError)
+        await recordGoogleReminders([unconfirmedTitle(input.title)]);
+      throw error;
+    });
+  if (input.googleData) await recordGoogleReminders(idsOf(created));
+  return created;
 }
 
 /** Returns the new reminder's reference, so Quick Capture can undo exactly this reminder. */

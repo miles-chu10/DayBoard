@@ -28,3 +28,12 @@ test("a chat becomes a markdown note with each turn labeled", () => {
 test("an untitled chat gets a plain title", () => {
   assert.equal(chatAsNote("  ", [], new Date(2026, 10, 4)).title, "Assistant chat");
 });
+
+test("a note may hold Google data unless every turn with text was free of it", () => {
+  const free = { role: "user" as const, content: "Hi", googleFree: true as const };
+  const marked = (...turns: Parameters<typeof chatAsNote>[1]) =>
+    chatAsNote("Chat", turns, new Date(2026, 10, 4)).googleData;
+  assert.equal(marked(free, free), false);
+  assert.equal(marked(free, { role: "assistant", content: "Two meetings." }), true);
+  assert.equal(marked(free, { role: "assistant", content: "  " }), false);
+});
