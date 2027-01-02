@@ -53,10 +53,11 @@ MCP servers, such as Google Drive.
   sync pair.
 - The same file lists, for all accounts together, the IDs of reminders that hold Google data: ones
   sync copied from a task, matched to one, or updated from one, and ones added from an Assistant
-  answer given with Google data. A reminder DayBoard copied to Google Tasks isn't listed until the
-  Google side changes it. A file from an older version doesn't say which side came first, so every
-  reminder it still pairs counts. Older versions forgot the pairs of a list when another was chosen,
-  so copies left in the earlier list can't be recognized. `apple-reminders.ts` marks
+  answer given by a provider that may receive Google data, whether or not the answer used any. A
+  reminder DayBoard copied to Google Tasks isn't listed until the Google side changes it. A file
+  from an older version doesn't say which side came first, so every reminder it still pairs counts.
+  Older versions forgot the pairs of a list when another was chosen, so copies left in the earlier
+  list can't be recognized. `apple-reminders.ts` marks
   these reminders (`googleData`), and AI features and MCP tools treat them like Google Tasks (see
   `shared/ai-google-data.ts`). IDs stay listed after a pair ends. If the file can't be read, every
   reminder is marked. If it was damaged, every reminder created before DayBoard noticed is.

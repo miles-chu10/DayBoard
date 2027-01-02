@@ -1578,6 +1578,8 @@ for (const [name, content] of [
   ["not an object", "[]"],
   ["missing its accounts", "{}"],
   ["holding a wrong list", '{"version":1,"accounts":{},"googleReminders":{}}'],
+  ["holding a wrong ID", '{"version":1,"accounts":{},"googleReminders":["a",1]}'],
+  ["holding wrong pairs", '{"version":1,"accounts":{"google:one":{"pairs":{}}}}'],
 ])
   test(`Google data: reminders made before a record was ${name} count, newer ones don't`, async () => {
     world.profile = await mkdtemp(path.join(tmpdir(), "dayboard-list-sync-damaged-"));
@@ -1613,6 +1615,40 @@ for (const [name, content] of [
       await rm(world.profile, { recursive: true, force: true });
     }
   });
+
+test("Google data: a sync run that saves first keeps the time a damaged record was lost", async () => {
+  world.profile = await mkdtemp(path.join(tmpdir(), "dayboard-list-sync-lost-"));
+  const open = () => loadTs("main/services/list-sync-store.ts", [fakePlatform]);
+  try {
+    await writeFile(path.join(world.profile, "list-sync.json"), "{");
+    const before = Date.now();
+    const store = await open();
+    await store.updateListSyncState("google:one", () => {});
+    const { lostAt } = await store.readGoogleReminders();
+    assert.ok(lostAt >= before);
+    await store.updateListSyncState("google:one", () => {});
+    assert.equal((await (await open()).readGoogleReminders()).lostAt, lostAt);
+  } finally {
+    await rm(world.profile, { recursive: true, force: true });
+  }
+});
+
+test("Google data: a sync run's save includes reminders that couldn't be recorded before", async () => {
+  world.profile = await mkdtemp(path.join(tmpdir(), "dayboard-list-sync-unsaved-"));
+  const file = path.join(world.profile, "list-sync.json");
+  const open = () => loadTs("main/services/list-sync-store.ts", [fakePlatform]);
+  try {
+    const store = await open();
+    await store.readGoogleReminders();
+    await mkdir(file);
+    await assert.rejects(store.addGoogleReminders(["unsaved"]));
+    await rm(file, { recursive: true });
+    await store.updateListSyncState("google:one", () => {});
+    assert.ok((await (await open()).readGoogleReminders()).ids.has("unsaved"));
+  } finally {
+    await rm(world.profile, { recursive: true, force: true });
+  }
+});
 
 test("Google data: a new reminder is recorded by both IDs, and counts even if that can't be saved", async () => {
   world.profile = await mkdtemp(path.join(tmpdir(), "dayboard-list-sync-create-"));

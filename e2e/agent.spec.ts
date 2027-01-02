@@ -312,72 +312,83 @@ test("Notes saves the last edit when quitting before autosave", async ({
   }
 });
 
-test("Notes keeps an unsaved draft available when a quit save fails", async () => {
-  const initial = await launchEmptyProfile();
-  try {
-    const { app, page } = initial;
-    const note = await page.evaluate(() =>
-      (globalThis as AppGlobal).dayboard.ipc.invoke<Note>("notes:save", {
-        title: "Original note",
-        body: "Original text",
-        // As a note saved from a chat that saw Google data is.
-        googleData: true,
-      }),
-    );
-    await navigate(page, "Notes");
-    await page.getByRole("button", { name: /^Original note/ }).click();
-    const body = page.getByRole("textbox", { name: "Note", exact: true });
-    await expect(body).toHaveValue(note.body);
+// The second note is from a chat without Google data, whose header alone would count as having some.
+for (const { name, googleData, edit } of [
+  { name: "", googleData: true, edit: "My unsaved text" },
+  {
+    name: " (chat without Google data)",
+    googleData: false,
+    edit: "My unsaved text\n\n_Saved from the Assistant on January 1, 2027._",
+  },
+])
+  test(`Notes keeps an unsaved draft available when a quit save fails${name}`, async () => {
+    const initial = await launchEmptyProfile();
+    try {
+      const { app, page } = initial;
+      const note = await page.evaluate(
+        (googleData) =>
+          (globalThis as AppGlobal).dayboard.ipc.invoke<Note>("notes:save", {
+            title: "Original note",
+            body: "Original text",
+            // As a note saved from a chat is.
+            googleData,
+          }),
+        googleData,
+      );
+      await navigate(page, "Notes");
+      await page.getByRole("button", { name: /^Original note/ }).click();
+      const body = page.getByRole("textbox", { name: "Note", exact: true });
+      await expect(body).toHaveValue(note.body);
 
-    await page.evaluate(
-      ({ id, title }) =>
-        (globalThis as AppGlobal).dayboard.ipc.invoke("notes:save", {
-          id,
-          title,
-          body: "An edit from another client",
-        }),
-      note,
-    );
-    await body.fill("My unsaved text");
-    const warning = await app.evaluate(
-      ({ app, dialog }) =>
-        new Promise<{ title?: string; buttons?: string[] }>((resolve) => {
-          const showMessageBox = dialog.showMessageBox;
-          dialog.showMessageBox = async (
-            windowOrOptions: BaseWindow | MessageBoxOptions,
-            options?: MessageBoxOptions,
-          ) => {
-            dialog.showMessageBox = showMessageBox;
-            const message =
-              options ?? ("isDestroyed" in windowOrOptions ? undefined : windowOrOptions);
-            resolve({ title: message?.title, buttons: message?.buttons });
-            return { response: 0, checkboxChecked: false };
-          };
-          app.quit();
-        }),
-    );
-    expect(warning).toEqual({
-      title: "Changes are still saving",
-      buttons: ["Keep Open", "Quit Without Waiting"],
-    });
-    await expect(body).toHaveValue("My unsaved text");
-    await expect(
-      page.getByRole("alert").filter({ hasText: "This note changed elsewhere" }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Save my edits as a new note" }).click();
-    await expect(
-      page.getByRole("list", { name: "Notes" }).getByText("My unsaved text"),
-    ).toBeVisible();
-    // The copy may repeat what the original held, so it keeps the mark.
-    const saved = await page.evaluate(() =>
-      (globalThis as AppGlobal).dayboard.ipc.invoke<Note[]>("notes:list"),
-    );
-    expect(saved.find((item) => item.body === "My unsaved text")?.googleData).toBe(true);
-    expect(initial.errors).toEqual([]);
-  } finally {
-    await initial.close();
-  }
-});
+      await page.evaluate(
+        ({ id, title }) =>
+          (globalThis as AppGlobal).dayboard.ipc.invoke("notes:save", {
+            id,
+            title,
+            body: "An edit from another client",
+          }),
+        note,
+      );
+      await body.fill(edit);
+      const warning = await app.evaluate(
+        ({ app, dialog }) =>
+          new Promise<{ title?: string; buttons?: string[] }>((resolve) => {
+            const showMessageBox = dialog.showMessageBox;
+            dialog.showMessageBox = async (
+              windowOrOptions: BaseWindow | MessageBoxOptions,
+              options?: MessageBoxOptions,
+            ) => {
+              dialog.showMessageBox = showMessageBox;
+              const message =
+                options ?? ("isDestroyed" in windowOrOptions ? undefined : windowOrOptions);
+              resolve({ title: message?.title, buttons: message?.buttons });
+              return { response: 0, checkboxChecked: false };
+            };
+            app.quit();
+          }),
+      );
+      expect(warning).toEqual({
+        title: "Changes are still saving",
+        buttons: ["Keep Open", "Quit Without Waiting"],
+      });
+      await expect(body).toHaveValue(edit);
+      await expect(
+        page.getByRole("alert").filter({ hasText: "This note changed elsewhere" }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Save my edits as a new note" }).click();
+      await expect(
+        page.getByRole("list", { name: "Notes" }).getByText("My unsaved text"),
+      ).toBeVisible();
+      // The copy may repeat what the original held, so it keeps the mark.
+      const saved = await page.evaluate(() =>
+        (globalThis as AppGlobal).dayboard.ipc.invoke<Note[]>("notes:list"),
+      );
+      expect(saved.find((item) => item.body === edit)?.googleData).toBe(googleData);
+      expect(initial.errors).toEqual([]);
+    } finally {
+      await initial.close();
+    }
+  });
 
 test("⌘K finds a note by title and starts a new one", async () => {
   const demo = await launchDemo();

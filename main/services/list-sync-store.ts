@@ -56,7 +56,12 @@ const store = createJsonStore<ListSyncFile>({
       value !== null &&
       (!isRecord(value) ||
         !isRecord(value.accounts) ||
-        (value.googleReminders !== undefined && !Array.isArray(value.googleReminders)))
+        Object.values(value.accounts).some(
+          (state) => !isRecord(state) || !Array.isArray(state.pairs),
+        ) ||
+        (value.googleReminders !== undefined &&
+          (!Array.isArray(value.googleReminders) ||
+            value.googleReminders.some((id) => typeof id !== "string"))))
     )
       damaged = true;
     const lostAt = damaged

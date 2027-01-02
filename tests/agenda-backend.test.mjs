@@ -117,7 +117,7 @@ const remindersStub = `
 const fixture = () => globalThis.__agendaFixture;
 export async function getReminder(ref) { if (!fixture().reminders.has(ref)) throw new Error("missing reminder"); }
 export async function getRemindersAccess() { await fixture().beforeRemindersAccess?.(); return "full-access"; }
-export async function createReminder() {}
+export async function createReminder(input) { (fixture().createdReminders ??= []).push(input); }
 export async function listCompletedReminders() { return fixture().completedReminders ?? []; }
 export async function listReminders() { return []; }
 export async function listReminderLists() { return []; }
@@ -429,6 +429,21 @@ test("account replacement holds write and scope admission through status read an
       1,
     );
     assert.notEqual(await invoke("agenda:getScope"), previousScope);
+  });
+});
+
+test("a new reminder keeps whether its text may hold Google data", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    await invoke("reminders:create", { title: "From an answer", googleData: true });
+    await invoke("reminders:create", { title: "Typed" });
+    assert.deepEqual(
+      state.createdReminders.map(({ title, googleData }) => [title, googleData]),
+      [
+        ["From an answer", true],
+        ["Typed", false],
+      ],
+    );
   });
 });
 

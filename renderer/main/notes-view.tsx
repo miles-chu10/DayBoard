@@ -241,8 +241,8 @@ function NoteEditor({
     setRecovering(true);
     try {
       const source = lastSave.note ?? note;
-      const googleData = source !== null && noteHasGoogleData(source);
-      if (await autosave.saveCopy({ title, body, ...(googleData ? { googleData } : {}) })) onBack();
+      const mark = source ? { googleData: noteHasGoogleData(source) } : {};
+      if (await autosave.saveCopy({ title, body, ...mark })) onBack();
     } finally {
       setRecovering(false);
     }
