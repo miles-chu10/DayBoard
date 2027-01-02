@@ -12,7 +12,8 @@ through this Worker instead of a plain Email Routing forward. For each message i
    sends mail.
 
 If the task API refuses a start, the Worker logs `Feedback task did not start: HTTP <status>` with
-the API's error type and message, and the email is still delivered. Every run of the task looks at
+the API's error type and message, and the email is still delivered. It also emails the inbox an
+alert, described below. Every run of the task looks at
 all unlabelled support mail from the last 30 days, so a later run picks up anything missed.
 
 ## Cooldown
@@ -24,6 +25,21 @@ catch-up run at the end of the window, so it doesn't wait for another email. Ski
 `Feedback task started recently; it runs again when the cooldown ends`. If the binding is missing or
 the object is unavailable, mail is still forwarded and the task is not started; the next email after
 the window can start it, and that run picks up everything unlabelled.
+
+## Alert when the task doesn't start
+
+Any failed start (a refused token, another API error or a timeout) sends one short email from
+`alerts@getdayboard.com` to `FORWARD_TO`, whether it came from a new message or the catch-up run. It
+gives the HTTP status, the API's error and how to replace the token. It never includes the sender,
+subject or text of the customer's email.
+
+- At most one alert goes out every 24 hours. An alert that couldn't be sent doesn't count, so the
+  next failed start tries again.
+- It uses the `ALERT_EMAIL` binding. Cloudflare sends to verified Email Routing addresses for free,
+  and `alerts@` needs no mailbox or routing rule.
+- No alert goes out when the task secrets are missing, when the cooldown object is unavailable, or
+  when the task starts and then fails. After changing a token, check the logs rather than waiting
+  for an alert, because an earlier alert that day silences the next one.
 
 ## Secrets
 
