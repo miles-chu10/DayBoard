@@ -1,14 +1,15 @@
 # GitHub workflows
 
-| Workflow               | File                | Runs on                                                                 |
-| ---------------------- | ------------------- | ----------------------------------------------------------------------- |
-| `CI`                   | `ci.yml`            | Pushes to `main`, pull requests, manual dispatch                        |
-| `Packaging`            | `packaging.yml`     | Pushes to `main` and pull requests, with path filters; manual dispatch  |
-| `macOS E2E`            | `macos-e2e.yml`     | Pull requests that touch app, test or build files; manual dispatch      |
-| `Signed macOS release` | `macos-release.yml` | Pushed `v*` tags (each tag needs Miles's approval)                      |
-| `Signed macOS beta`    | `macos-beta.yml`    | Manual dispatch only                                                    |
-| `Codex review`         | `codex-review.yml`  | Non-draft, same-repository pull requests by trusted collaborators       |
-| `Claude Code`          | `claude.yml`        | `@claude` in an issue, comment or review by the owner or a collaborator |
+| Workflow               | File                    | Runs on                                                                 |
+| ---------------------- | ----------------------- | ----------------------------------------------------------------------- |
+| `CI`                   | `ci.yml`                | Pushes to `main`, pull requests, manual dispatch                        |
+| `Packaging`            | `packaging.yml`         | Pushes to `main` and pull requests, with path filters; manual dispatch  |
+| `macOS E2E`            | `macos-e2e.yml`         | Pull requests that touch app, test or build files; manual dispatch      |
+| `macOS test matrix`    | `macos-test-matrix.yml` | Release checks before signing and PRs that edit either workflow         |
+| `Signed macOS release` | `macos-release.yml`     | Pushed `v*` tags (each tag needs Miles's approval)                      |
+| `Signed macOS beta`    | `macos-beta.yml`        | Manual dispatch only                                                    |
+| `Codex review`         | `codex-review.yml`      | Non-draft, same-repository pull requests by trusted collaborators       |
+| `Claude Code`          | `claude.yml`            | `@claude` in an issue, comment or review by the owner or a collaborator |
 
 `CI` has three kinds of job, all with Node 24 and no account credentials:
 
