@@ -14,6 +14,7 @@ import {
   buildBriefingPrompt,
   buildMeetingPrepPrompt,
   buildPriorityPrompt,
+  buildRelatedContextPrompt,
   buildWeeklyReviewPrompt,
 } from "./ai-prompts";
 import { dayHeading, localDateOf } from "./dates";
@@ -353,6 +354,38 @@ test("meeting prep refuses a Google event when Google data can't be shared", () 
   assert.ok(prep.includes("Dentist on iCloud"));
   assert.ok(prep.includes("Buy milk reminder"));
   assert.ok(!prep.includes("Google tax filing"));
+});
+
+test("Ask Assistant sends nothing about a Google task when Google data can't be shared", () => {
+  const input = {
+    todo: todo({ title: "Google tax filing", notes: "Accountant PIN 4411" }),
+    mail: [{ message: message({ subject: "Tax filing" }), url: "https://mail.example.test/1" }],
+    events: [googleEvent, macEvent],
+  };
+  assert.equal(buildRelatedContextPrompt({ ...input, googleData: false }), null);
+  const shared = buildRelatedContextPrompt({ ...input, googleData: true });
+  for (const text of [...GOOGLE_TEXT, "Accountant PIN 4411", "Tax filing", "Dentist on iCloud"])
+    assert.ok(shared?.includes(text), text);
+});
+
+test("Ask Assistant keeps a reminder, its emails and Mac events, and drops Google events", () => {
+  const input = {
+    todo: reminder,
+    mail: [{ message: message({ subject: "Milk order" }), url: "https://mail.example.test/1" }],
+    events: [googleEvent, macEvent],
+  };
+  const prompt = buildRelatedContextPrompt({ ...input, googleData: false });
+  for (const text of [...APPLE_TEXT, "Milk order", "https://mail.example.test/1"])
+    assert.ok(prompt?.includes(text), text);
+  assert.ok(!prompt?.includes("Google board meeting"));
+
+  const onlyGoogle = { todo: reminder, mail: [], events: [googleEvent] };
+  assert.equal(buildRelatedContextPrompt({ ...onlyGoogle, googleData: false }), null);
+  assert.ok(buildRelatedContextPrompt({ ...onlyGoogle, googleData: true }));
+  assert.equal(
+    buildRelatedContextPrompt({ todo: reminder, mail: [], events: [], googleData: true }),
+    null,
+  );
 });
 
 test("meeting prep names a past meeting's own day, not today", () => {
