@@ -6,6 +6,14 @@ export const MAX_NOTES = 500;
 export const MAX_NOTE_TITLE = 200;
 export const MAX_NOTE_BODY = 100_000;
 
+/** How `chatAsNote` starts a saved chat; notes saved before `googleData` existed have only this. */
+const SAVED_CHAT = "_Saved from the Assistant on ";
+
+/** Whether a note may hold Google Calendar or Google Tasks data. */
+export function noteHasGoogleData(note: Pick<Note, "body" | "googleData">): boolean {
+  return note.googleData === undefined ? note.body.includes(SAVED_CHAT) : note.googleData !== false;
+}
+
 function isNote(value: unknown): value is Note {
   if (typeof value !== "object" || value === null) return false;
   const note = value as Record<string, unknown>;
@@ -44,6 +52,7 @@ export function parseNoteInput(value: unknown): {
   expectedUpdatedAt?: number;
   title: string;
   body: string;
+  googleData?: boolean;
 } {
   if (typeof value !== "object" || value === null) throw new Error("A note must be an object.");
   const input = value as Record<string, unknown>;
@@ -58,6 +67,8 @@ export function parseNoteInput(value: unknown): {
     (typeof input.expectedUpdatedAt !== "number" || !Number.isFinite(input.expectedUpdatedAt))
   )
     throw new Error("A note version must be a finite timestamp.");
+  if (input.googleData !== undefined && typeof input.googleData !== "boolean")
+    throw new Error("A note's Google data mark must be true or false.");
   return {
     ...(input.expectedUpdatedAt !== undefined
       ? { expectedUpdatedAt: input.expectedUpdatedAt as number }
@@ -65,13 +76,20 @@ export function parseNoteInput(value: unknown): {
     ...(input.id ? { id: input.id as string } : {}),
     title: (input.title as string | undefined) ?? "",
     body: input.body,
+    ...(input.googleData !== undefined ? { googleData: input.googleData } : {}),
   };
 }
 
 /** Creates a note, or updates the one with `input.id`; returns the list and the saved note. */
 export function saveNote(
   notes: Note[],
-  input: { id?: string; expectedUpdatedAt?: number; title: string; body: string },
+  input: {
+    id?: string;
+    expectedUpdatedAt?: number;
+    title: string;
+    body: string;
+    googleData?: boolean;
+  },
   now: number,
   newId: string,
 ): { notes: Note[]; note: Note } {
@@ -87,10 +105,14 @@ export function saveNote(
     );
   if (!existing && notes.length >= MAX_NOTES)
     throw new Error(`DayBoard keeps up to ${MAX_NOTES} notes. Delete one to add another.`);
+  // Editing a saved chat doesn't make the rest of it safe to share.
+  const googleData =
+    existing && noteHasGoogleData(existing) ? true : (input.googleData ?? existing?.googleData);
   const note: Note = {
     id: existing?.id ?? newId,
     title: noteTitle(input.title, input.body),
     body: input.body,
+    ...(googleData !== undefined ? { googleData } : {}),
     createdAt: existing?.createdAt ?? now,
     updatedAt: existing ? Math.max(now, existing.updatedAt + 1) : now,
   };

@@ -313,3 +313,71 @@ test("an Ask Assistant question stays unsent when its provider changes first", a
     await demo.close();
   }
 });
+
+test("a reminder synced from Google Tasks stays away from a provider that can't get Google data", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  const synced = "Roadmap sync agenda";
+  const demo = await launchDemo();
+  try {
+    await leaveRendererDemo(demo);
+    await demo.app.evaluate(({ ipcMain }, title) => {
+      const handlers = (
+        ipcMain as unknown as {
+          _invokeHandlers: Map<string, (...args: unknown[]) => Promise<{ items: object[] }>>;
+        }
+      )._invokeHandlers;
+      const list = handlers.get("reminders:list");
+      if (!list) throw new Error("No reminders:list handler");
+      ipcMain.removeHandler("reminders:list");
+      ipcMain.handle("reminders:list", async (...args) => {
+        const result = await list(...args);
+        return {
+          ...result,
+          items: result.items.map((item) =>
+            "title" in item && item.title === "Pick up dry cleaning"
+              ? { ...item, title, fromGoogleTask: true }
+              : item,
+          ),
+        };
+      });
+    }, synced);
+    await switchProvider(demo.page, "claude");
+    await demo.page.reload();
+    await waitForWindowReady(demo.page);
+    await demo.page
+      .getByRole("button")
+      .filter({ has: demo.page.getByText("Reminders", { exact: true }) })
+      .first()
+      .click();
+    await demo.page.getByRole("button", { name: `Open ${synced}`, exact: true }).click();
+    const dialog = demo.page.getByRole("dialog", { name: synced });
+    await expect(dialog.getByRole("button", { name: "Ask Assistant" })).toBeDisabled();
+    await expect(
+      dialog.getByText(/^Ask Assistant isn't available for reminders synced from Google Tasks/),
+    ).toBeVisible();
+    await demo.page.screenshot({
+      path: testInfo.outputPath("synced-reminder.png"),
+      animations: "disabled",
+    });
+    await demo.page.keyboard.press("Escape");
+
+    await openAssistant(demo.page);
+    const ask = async (question: string) => {
+      const request = await answerNext(demo, "main-window.html", `Answer to ${question}`);
+      await demo.page.getByRole("textbox", { name: "Message" }).fill(question);
+      await demo.page.getByRole("button", { name: "Send", exact: true }).click();
+      await expect(demo.page.locator('[data-from="assistant"]').last()).toContainText(question);
+      return JSON.stringify((await request()).args);
+    };
+    const withheldRequest = await ask("What is due");
+    expect(withheldRequest).toContain("Call Mom");
+    expect(withheldRequest).not.toContain(synced);
+    await switchProvider(demo.page, "openai");
+    await expect(demo.page.getByText(/^Messages above aren't sent to/)).toHaveCount(0);
+    expect(await ask("What is due today")).toContain(synced);
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});

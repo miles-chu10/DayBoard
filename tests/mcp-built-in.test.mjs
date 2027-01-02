@@ -906,6 +906,112 @@ test("Google Calendar and Google Tasks reach only Assistant providers that don't
   }
 });
 
+test("MCP tools keep saved chats and reminders synced from Google Tasks from tools that can't get Google data", async () => {
+  const module = await loadMcpHarness();
+  const server = module.createMcpHttpServer();
+  const port = await listen(server);
+  globalThis.__mcpServerSettings = { enabled: true, allowWrites: true };
+  const note = (id, title, body, googleData) => ({
+    id,
+    title,
+    body,
+    createdAt: 0,
+    updatedAt: 1,
+    ...(googleData === undefined ? {} : { googleData }),
+  });
+  const header = "_Saved from the Assistant on November 4, 2026._";
+  globalThis.__mcpAgent = {
+    activity: [],
+    memories: [],
+    notes: [
+      note("own", "My plan", "Own words"),
+      note("chat", "Board chat", "Google board meeting", true),
+      note("older", "Older chat", `${header}\n\nGoogle board meeting`),
+      note("free", "Codex chat", `${header}\n\nNothing from Google`, false),
+    ],
+  };
+  globalThis.__mcpReminders = [
+    { ref: "r-1", listId: "home", title: "Call the plumber" },
+    { ref: "r-2", listId: "home", title: "Google tax filing", fromGoogleTask: true },
+  ];
+  globalThis.__mcpCompletedReminders = [
+    { ref: "r-3", listId: "home", title: "Paid the rent" },
+    { ref: "r-4", listId: "home", title: "Google visa renewal", fromGoogleTask: true },
+  ];
+  const external = new Client({ name: "google-copies", version: "1.0.0" });
+  const externalTransport = new StreamableHTTPClientTransport(
+    new URL(`http://127.0.0.1:${port}/mcp`),
+    { requestInit: { headers: EXTERNAL_AUTH } },
+  );
+  const config = module.getAssistantMcpServerConfig("fixture");
+  const call = async (client, name, args = {}) => {
+    const result = await client.callTool({ name, arguments: args });
+    return { text: result.content[0].text, failed: result.isError === true };
+  };
+  const assistants = [];
+  const assistantFor = async (provider) => {
+    globalThis.__mcpAiSettings = { provider, assistantProvider: "" };
+    const client = new Client({ name: `copies-${provider}`, version: "1.0.0" });
+    assistants.push(client);
+    // A provider that can't get Google data has no private connection and uses the HTTP one.
+    await client.connect(
+      (await module.createAssistantMcpTransport(config, provider)) ??
+        new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/assistant-mcp`), {
+          requestInit: { headers: config.headers },
+        }),
+    );
+    return client;
+  };
+  try {
+    await external.connect(externalTransport);
+    const listed = JSON.parse((await call(external, "list_notes")).text);
+    assert.deepEqual(
+      listed.notes.map(({ id }) => id),
+      ["own", "free"],
+    );
+    assert.match(listed.note, /^2 notes saved from Assistant chats/);
+    for (const note_id of ["chat", "older"]) {
+      for (const [name, args] of [
+        ["read_note", { note_id }],
+        ["update_note", { note_id, body: "Replaced" }],
+      ]) {
+        const { text, failed } = await call(external, name, args);
+        assert.ok(failed, `${name} ${note_id}`);
+        assert.doesNotMatch(text, /board meeting/i);
+      }
+    }
+    assert.ok(globalThis.__mcpAgent.notes.every(({ body }) => body !== "Replaced"));
+    assert.match((await call(external, "read_note", { note_id: "free" })).text, /Nothing from/);
+
+    for (const client of [external, await assistantFor("mistral")]) {
+      const reminders = (await call(client, "list_reminders")).text;
+      assert.match(reminders, /Call the plumber/);
+      assert.match(reminders, /1 reminder synced from Google Tasks isn't shared/);
+      assert.doesNotMatch(reminders, /tax filing/);
+      const review = (await call(client, "get_weekly_review")).text;
+      assert.match(review, /Paid the rent/);
+      assert.doesNotMatch(review, /visa renewal/);
+    }
+
+    const allowed = await assistantFor("openai");
+    assert.match((await call(allowed, "list_reminders")).text, /tax filing/);
+    assert.match((await call(allowed, "get_weekly_review")).text, /visa renewal/);
+  } finally {
+    await externalTransport.terminateSession().catch(() => undefined);
+    await external.close();
+    for (const client of assistants) await client.close();
+    for (const key of [
+      "__mcpServerSettings",
+      "__mcpAiSettings",
+      "__mcpAgent",
+      "__mcpReminders",
+      "__mcpCompletedReminders",
+    ])
+      delete globalThis[key];
+    await close(server);
+  }
+});
+
 test("MCP list and review tools leave out lists turned off in Settings", async () => {
   const module = await loadMcpHarness();
   const server = module.createMcpHttpServer();

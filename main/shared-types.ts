@@ -312,6 +312,8 @@ export interface Note {
   id: string;
   title: string;
   body: string;
+  /** Saved from a chat that may include Google Calendar or Google Tasks data. */
+  googleData?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -456,6 +458,8 @@ export interface ReminderItem {
   completedAt: string | null;
   /** EventKit exposes a recurring series as its next incomplete occurrence. */
   recurring: boolean;
+  /** List sync put a Google task's data in this reminder, or matched it to one. */
+  fromGoogleTask?: true;
 }
 
 export interface MailItem {

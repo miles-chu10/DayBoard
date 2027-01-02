@@ -25,14 +25,17 @@ export function isGoogleCalendarEvent(event: { provider?: "google" | "apple" }):
   return event.provider !== "apple";
 }
 
-/** Tasks from Google Tasks; Apple Reminders use `source: "reminders"`. */
-export function isGoogleTask(todo: { source: string }): boolean {
-  return todo.source === "tasks";
+/** Tasks from Google Tasks, and the Apple reminders list sync copied from one. */
+export function isGoogleTask(todo: {
+  source: string;
+  reminder?: { fromGoogleTask?: true };
+}): boolean {
+  return todo.source === "tasks" || todo.reminder?.fromGoogleTask === true;
 }
 
 /** Told to the AI where Google data was left out, so it doesn't read the gap as "nothing due". */
 export const GOOGLE_DATA_WITHHELD =
-  "Google Calendar and Google Tasks are not shared with this AI provider, so they are left out here. Only Mac calendars and Apple Reminders are included. Don't conclude the user has no Google events or tasks.";
+  "Google Calendar and Google Tasks are not shared with this AI provider, so they are left out here. Only Mac calendars and Apple Reminders are included, without reminders synced from Google Tasks. Don't conclude the user has no Google events or tasks.";
 
 /** Short user-facing note for Settings and the AI consent screen. */
 export const GOOGLE_DATA_WITHHELD_NOTICE =

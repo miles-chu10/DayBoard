@@ -36,13 +36,18 @@ import {
   pairLinkMadeBySync,
   planListSync,
   rekeyPairs,
+  reminderIds,
   syncedPair,
   taskKey,
   type SyncAction,
   type SyncPair,
   type SyncSide,
 } from "../services/list-sync-plan.js";
-import { readListSyncState, updateListSyncState } from "../services/list-sync-store.js";
+import {
+  addGoogleReminders,
+  readListSyncState,
+  updateListSyncState,
+} from "../services/list-sync-store.js";
 import { trackPendingWrite } from "../services/pending-writes.js";
 import { getSettings, onSettingsChanged } from "../services/settings-store.js";
 import {
@@ -79,11 +84,20 @@ async function finishPairLink(scope: string, pair: SyncPair): Promise<void> {
   });
 }
 
-async function recordCopy(scope: string, task: TaskItem, reminder: ReminderItem): Promise<void> {
+async function recordCopy(
+  scope: string,
+  task: TaskItem,
+  reminder: ReminderItem,
+  googleReminders: string[] = [],
+): Promise<void> {
   const keys = { taskKey: taskKey(task), reminderKey: reminderAgendaKey(reminder) };
   const pair = syncedPair(keys, task, reminder);
   // Keep the provider IDs if linking fails. Title/date matching cannot recover a renamed copy.
-  await updateListSyncState(scope, (state) => state.pairs.push({ ...pair, pendingLink: true }));
+  await updateListSyncState(
+    scope,
+    (state) => state.pairs.push({ ...pair, pendingLink: true }),
+    googleReminders,
+  );
   await finishPairLink(scope, pair);
 }
 
@@ -120,11 +134,17 @@ async function apply(
         reminderKey: reminderAgendaKey(action.reminder),
       };
       await setAgendaDuplicateLink(scope, linkInput(pair.taskKey, pair.reminderKey));
-      await updateListSyncState(scope, (state) => {
-        const next = syncedPair(pair, action.task, action.reminder);
-        state.pairs.push(action.userLink ? { ...next, userLink: true } : next);
-      });
-      return { tasks: false, reminders: false, agenda: true };
+      // A match can be a copy whose record was lost, so it counts as holding Google data too.
+      await updateListSyncState(
+        scope,
+        (state) => {
+          const next = syncedPair(pair, action.task, action.reminder);
+          state.pairs.push(action.userLink ? { ...next, userLink: true } : next);
+        },
+        reminderIds(action.reminder),
+      );
+      // The reminder itself didn't change, but windows need its new mark.
+      return { tasks: false, reminders: true, agenda: true };
     }
     case "copyToTasks": {
       const { reminder } = action;
@@ -155,7 +175,7 @@ async function apply(
         dueDate: task.due ?? undefined,
         listId: config.reminderListId,
       });
-      await recordCopy(scope, task, reminder);
+      await recordCopy(scope, task, reminder, reminderIds(reminder));
       return { tasks: false, reminders: true, agenda: true };
     }
     case "update": {
@@ -163,6 +183,8 @@ async function apply(
       if (action.pair.pendingLink) await finishPairLink(scope, action.pair);
       let reminder: ReminderItem = action.reminder;
       const applied: Partial<SyncSide> = {};
+      // Recorded before the write, so the reminder never holds Google data unrecorded.
+      if (Object.keys(reminderWrite).length) await addGoogleReminders(reminderIds(reminder));
       try {
         if (taskWrite.title !== undefined || taskWrite.due !== undefined) {
           await checkContext();

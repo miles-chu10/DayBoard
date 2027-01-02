@@ -399,9 +399,12 @@ export function AgendaDetailDialog({
       </div>
       {canAsk && prompt === null ? (
         <Text variant="small" color="secondary">
-          Ask Assistant isn't available for Google Tasks and Google Calendar items with the
-          Assistant's current model. Choose an OpenAI, Anthropic, xAI, Groq or OpenRouter API model
-          in the Assistant; you add their keys in Settings → AI.
+          Ask Assistant isn't available for{" "}
+          {todo.source === "reminders"
+            ? "reminders synced from Google Tasks and for Google Calendar items"
+            : "Google Tasks and Google Calendar items"}{" "}
+          with the Assistant's current model. Choose an OpenAI, Anthropic, xAI, Groq or OpenRouter
+          API model in the Assistant; you add their keys in Settings → AI.
         </Text>
       ) : null}
 

@@ -20,7 +20,8 @@ export type LaunchCachedSource = (typeof LAUNCH_CACHED_SOURCES)[number];
 type OkResult = Extract<SourceResult<unknown>, { state: "ok" }>;
 
 export interface LaunchSnapshot {
-  version: 1;
+  /** 2: reminders say whether they came from Google Tasks, which AI providers' rules need. */
+  version: 2;
   owner: string;
   savedAt: string;
   sources: Partial<Record<LaunchCachedSource, OkResult>>;
@@ -50,7 +51,7 @@ function isOkResult(value: unknown): value is OkResult {
 export function isLaunchSnapshot(value: unknown): value is LaunchSnapshot {
   if (!value || typeof value !== "object") return false;
   const snapshot = value as Partial<LaunchSnapshot>;
-  if (snapshot.version !== 1 || typeof snapshot.owner !== "string") return false;
+  if (snapshot.version !== 2 || typeof snapshot.owner !== "string") return false;
   if (typeof snapshot.savedAt !== "string" || Number.isNaN(Date.parse(snapshot.savedAt)))
     return false;
   if (!snapshot.sources || typeof snapshot.sources !== "object") return false;
@@ -76,7 +77,7 @@ export function buildLaunchSnapshot(
     const data = queryClient.getQueryData<SourceResult<unknown>>([source]);
     if (isOkResult(data)) sources[source] = savedResult(data);
   }
-  return { version: 1, owner, savedAt: now.toISOString(), sources };
+  return { version: 2, owner, savedAt: now.toISOString(), sources };
 }
 
 export function clearLaunchCache(): void {

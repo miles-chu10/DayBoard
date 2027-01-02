@@ -231,6 +231,27 @@ test("notes get a title from their first line, keep their creation time and reje
   });
 });
 
+test("a note from a chat with Google data keeps its mark through edits, older chat notes included", () => {
+  const save = (list, input) => notes.saveNote(list, notes.parseNoteInput(input), 10, "n1");
+  const marked = save([], { body: "Chat", googleData: true });
+  assert.equal(notes.noteHasGoogleData(marked.note), true);
+  for (const edit of [{}, { googleData: false }]) {
+    const edited = save(marked.notes, { id: "n1", body: "Shorter", ...edit });
+    assert.equal(edited.note.googleData, true);
+  }
+
+  const older = { id: "n1", title: "Chat", createdAt: 1, updatedAt: 1 };
+  older.body = "# Chat\n\n_Saved from the Assistant on November 4, 2026._\n\n**You:** Hi";
+  assert.equal(notes.noteHasGoogleData(older), true);
+  assert.equal(save([older], { id: "n1", body: "Header removed" }).note.googleData, true);
+
+  const free = save([], { body: older.body, googleData: false });
+  assert.equal(notes.noteHasGoogleData(free.note), false);
+  assert.equal(save(free.notes, { id: "n1", body: "Edited" }).note.googleData, false);
+  assert.equal(notes.noteHasGoogleData(save([], { body: "My own note" }).note), false);
+  assert.throws(() => notes.parseNoteInput({ body: "x", googleData: "no" }), /true or false/);
+});
+
 test("the JSON store reads once, writes atomically, and keeps a copy of a damaged file", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "dayboard-json-store-"));
   try {

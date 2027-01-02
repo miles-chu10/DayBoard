@@ -26,6 +26,7 @@ export const reminders = {
   createReminder: () => fixture().updated,
 };
 export const systemPreferences = { openPrivacySettings: async () => {} };
+export const logger = { warn: () => {} };
 `;
 
 function backendPlugin() {

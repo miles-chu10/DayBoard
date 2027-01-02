@@ -506,7 +506,12 @@ test("Apple Reminders fixture clears fields and refuses recurring series edits o
           getReminder: async ({ value }) => value === "series" ? globalThis.__recurring : globalThis.__ordinary,
           updateReminder: async (ref, patch) => { globalThis.__reminderCalls.push([ref, patch]); return globalThis.__ordinary; },
           deleteReminder: async (ref) => { globalThis.__reminderCalls.push(["delete", ref]); },
-        };`,
+        };
+        export const logger = { warn: () => {} };`,
+      ],
+      [
+        "./list-sync-store.js",
+        `export const readGoogleReminders = async () => new Set(); export const addGoogleReminders = async () => {};`,
       ],
     ]),
   );

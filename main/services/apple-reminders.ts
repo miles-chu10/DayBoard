@@ -1,4 +1,4 @@
-import { reminders, systemPreferences } from "../platform/index.js";
+import { logger, reminders, systemPreferences } from "../platform/index.js";
 
 import type {
   CreateReminderInput,
@@ -7,6 +7,7 @@ import type {
   RemindersAccess,
 } from "../shared-types.js";
 import type { UpdateReminderInput } from "../../shared/item-edits.js";
+import { addGoogleReminders, readGoogleReminders } from "./list-sync-store.js";
 
 type NativeReminder = Awaited<ReturnType<typeof reminders.getReminders>>["reminders"][number];
 const knownIdentities = new Map<string, { identity: string; seenAt: number }>();
@@ -41,10 +42,45 @@ function stableIdentity(reminder: NativeReminder): string {
     : reminder.ref.value;
 }
 
+/**
+ * Which of these reminders hold a Google task's data. A reminder is recognized by its ref, its
+ * external ID or the ref it had before a change, and any of them not recorded yet is added. When
+ * the record can't be read, every reminder counts.
+ */
+async function googleReminders(
+  found: NativeReminder[],
+  previousRef?: string,
+): Promise<ReadonlySet<NativeReminder>> {
+  let recorded: ReadonlySet<string>;
+  try {
+    recorded = await readGoogleReminders();
+  } catch (error) {
+    logger.warn("reminders", "Could not read which reminders came from Google Tasks", error);
+    return new Set(found);
+  }
+  if (!recorded.size) return new Set();
+  const followed = previousRef !== undefined && recorded.has(previousRef);
+  const fromGoogle = new Set<NativeReminder>();
+  const unrecorded: string[] = [];
+  for (const reminder of found) {
+    const ids = [reminder.ref.value, ...(reminder.externalId ? [reminder.externalId] : [])];
+    if (!followed && !ids.some((id) => recorded.has(id))) continue;
+    fromGoogle.add(reminder);
+    unrecorded.push(...ids.filter((id) => !recorded.has(id)));
+  }
+  if (unrecorded.length) {
+    await addGoogleReminders(unrecorded).catch((error) =>
+      logger.warn("reminders", "Could not record a reminder from Google Tasks", error),
+    );
+  }
+  return fromGoogle;
+}
+
 function toItem(
   reminder: NativeReminder,
   listTitles: Map<string, string>,
   identity = stableIdentity(reminder),
+  fromGoogle?: ReadonlySet<NativeReminder>,
 ): ReminderItem {
   let dueDate: string | null = null;
   let dueTime: string | null = null;
@@ -67,6 +103,7 @@ function toItem(
     completed: reminder.isCompleted,
     completedAt: reminder.completionDate,
     recurring: reminder.recurrenceRules.length > 0,
+    ...(fromGoogle?.has(reminder) ? { fromGoogleTask: true } : {}),
   };
 }
 
@@ -94,7 +131,10 @@ async function listWith(options: {
     reminders.getReminders(options),
   ]);
   const titles = new Map(calendars.map((calendar) => [calendar.id, calendar.title]));
-  const items = page.reminders.map((reminder) => toItem(reminder, titles));
+  const fromGoogle = await googleReminders(page.reminders);
+  const items = page.reminders.map((reminder) =>
+    toItem(reminder, titles, stableIdentity(reminder), fromGoogle),
+  );
   const identityCounts = new Map<string, number>();
   for (const item of items)
     identityCounts.set(item.identity, (identityCounts.get(item.identity) ?? 0) + 1);
@@ -164,6 +204,7 @@ export async function setReminderCompleted(ref: string, completed: boolean): Pro
     updated,
     new Map(calendars.map((calendar) => [calendar.id, calendar.title])),
     identity,
+    await googleReminders([updated], ref),
   );
 }
 
@@ -216,6 +257,7 @@ export async function updateReminder(input: UpdateReminderInput): Promise<Remind
     updated,
     new Map(calendars.map((calendar) => [calendar.id, calendar.title])),
     mutationIdentity(input.ref, updated),
+    await googleReminders([updated], input.ref),
   );
 }
 

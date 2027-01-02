@@ -25,7 +25,7 @@ import type {
   AssistantResult,
   Note,
 } from "@main/shared-types";
-import { isGoogleCalendarEvent } from "@shared/ai-google-data";
+import { isGoogleCalendarEvent, isGoogleTask } from "@shared/ai-google-data";
 import type { AssistantHistory } from "../../shared/assistant-history";
 
 import { AssistantComposer, type ContextUsage } from "../components/assistant-composer";
@@ -97,6 +97,7 @@ function shareableDraftMentions(mentions: MentionItem[], googleData: boolean): M
   return mentions.filter(
     (mention) =>
       mention.kind !== "task" &&
+      !(mention.todo && isGoogleTask(mention.todo)) &&
       (mention.kind !== "event" || (mention.event && !isGoogleCalendarEvent(mention.event))),
   );
 }

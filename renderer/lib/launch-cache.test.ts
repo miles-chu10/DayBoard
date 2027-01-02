@@ -46,7 +46,7 @@ const tasks = { state: "ok", items: [{ id: "t1", title: "Ship 1.3.14" }], refres
 const mail = { state: "ok", items: [{ id: "m1", subject: "Hi" }], refreshedAt: FETCHED };
 
 function saveSnapshot(owner: string, sources: Record<string, unknown>, savedAt = FETCHED) {
-  store.set(LAUNCH_CACHE_KEY, JSON.stringify({ version: 1, owner, savedAt, sources }));
+  store.set(LAUNCH_CACHE_KEY, JSON.stringify({ version: 2, owner, savedAt, sources }));
 }
 
 test.beforeEach(() => store.clear());
@@ -119,7 +119,7 @@ test("malformed or foreign storage is ignored", () => {
   assert.deepEqual(hydrateLaunchCache(client, accounts("a@example.com"), NOW), []);
   store.set(
     LAUNCH_CACHE_KEY,
-    JSON.stringify({ version: 1, owner: "x", savedAt: FETCHED, sources: { tokens: tasks } }),
+    JSON.stringify({ version: 2, owner: "x", savedAt: FETCHED, sources: { tokens: tasks } }),
   );
   assert.deepEqual(hydrateLaunchCache(client, accounts("a@example.com"), NOW), []);
 });
@@ -184,4 +184,13 @@ test("the notice covers saved copies only: refreshing, then failed, then gone", 
   const now = new Date(2026, 10, 24, 12, 0);
   assert.doesNotMatch(savedCopyTime(new Date(2026, 10, 24, 9, 41).toISOString(), now), /Nov/);
   assert.match(savedCopyTime(new Date(2026, 10, 22, 21, 41).toISOString(), now), /^Nov 22, /);
+});
+
+test("listings saved before reminders said whether they came from Google Tasks are dropped", () => {
+  const owner = launchCacheOwner(accounts("a@example.com"))!;
+  store.set(
+    LAUNCH_CACHE_KEY,
+    JSON.stringify({ version: 1, owner, savedAt: FETCHED, sources: { tasks } }),
+  );
+  assert.deepEqual(hydrateLaunchCache(new QueryClient(), accounts("a@example.com"), NOW), []);
 });
