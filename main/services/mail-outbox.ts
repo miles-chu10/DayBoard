@@ -62,6 +62,12 @@ export function createOutbox<T>(options: {
     return sending;
   }
 
+  /** The emails that failed after an earlier `failureCount`, if any did. */
+  function failureSince(count: number): MailNotSentError | undefined {
+    const failures = failed.slice(count);
+    return failures.length ? new MailNotSentError(failures) : undefined;
+  }
+
   return {
     /** Holds `payload` for `delayMs`; with no delay it sends now and resolves with the result. */
     queue(payload: T, delayMs: number): { id: string; sendAt: number; sent?: Promise<SendResult> } {
@@ -84,10 +90,11 @@ export function createOutbox<T>(options: {
     async drain(since = failed.length): Promise<void> {
       for (const id of [...held.keys()]) dispatch(id);
       await Promise.all([...inFlight]);
-      const failures = failed.slice(since);
-      if (failures.length) throw new MailNotSentError(failures);
+      const failure = failureSince(since);
+      if (failure) throw failure;
     },
     failureCount: () => failed.length,
+    failureSince,
     held: () => held.size,
     unsent: () => held.size + inFlight.size,
   };

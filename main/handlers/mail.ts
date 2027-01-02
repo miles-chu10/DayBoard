@@ -13,7 +13,7 @@ import {
   threadHasReplyAfter,
 } from "../services/gmail-imap.js";
 import { MAX_BODY, parseRecipients, replySubject } from "../services/mail-compose.js";
-import { createOutbox } from "../services/mail-outbox.js";
+import { createOutbox, type MailNotSentError } from "../services/mail-outbox.js";
 import {
   groupSubscriptions,
   parseMailto,
@@ -174,9 +174,13 @@ export function hasUnsentMail(): boolean {
   return outbox.unsent() > 0;
 }
 
-/** Emails that have failed to send so far; `drainMailOutbox` takes it as its starting point. */
+/** Emails that have failed to send so far: the starting point for the two functions below. */
 export function mailFailureCount(): number {
   return outbox.failureCount();
+}
+
+export function mailFailureSince(count: number): MailNotSentError | undefined {
+  return outbox.failureSince(count);
 }
 
 export async function drainMailOutbox(failuresSince?: number): Promise<void> {

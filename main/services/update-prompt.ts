@@ -21,6 +21,8 @@ export interface UpdatePromptOptions {
     close(): void;
     isOpen(): boolean;
   };
+  /** Install was clicked. The update may still have to download first. */
+  onInstallRequested(): void;
 }
 
 /**
@@ -93,6 +95,7 @@ export function createUpdatePrompt(options: UpdatePromptOptions) {
    * DayBoard during the download calls off the relaunch, which could discard unsaved text.
    */
   async function installNow(): Promise<AppUpdateState> {
+    options.onInstallRequested();
     relaunchRequested = true;
     let state = options.updates.status();
     await show("progress", state.availableVersion);

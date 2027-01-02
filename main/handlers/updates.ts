@@ -15,6 +15,8 @@ import { parseWhatsNew, whatsNewDecision } from "../services/whats-new.js";
 import { focusMainWindow, isMainRoute } from "../window.js";
 
 export interface UpdateHandlerOptions {
+  /** Install was clicked. The update may still have to download first. */
+  onInstallRequested: () => void;
   prepareForInstall: (signal: AbortSignal) => Promise<void>;
   resumeAfterInstallFailure: () => void;
 }
@@ -55,7 +57,12 @@ export function registerUpdateHandlers(options: UpdateHandlerOptions) {
     },
   });
   const host = createUpdateWindowHost({ onClosed: () => ref.prompt?.closed() });
-  const prompt = createUpdatePrompt({ updates, preferences: updatePreferences, window: host });
+  const prompt = createUpdatePrompt({
+    updates,
+    preferences: updatePreferences,
+    window: host,
+    onInstallRequested: options.onInstallRequested,
+  });
   ref.prompt = prompt;
   app.on("browser-window-focus", (_event, focused) => {
     if (!host.owns(focused)) prompt.cancelRelaunch();
@@ -65,7 +72,10 @@ export function registerUpdateHandlers(options: UpdateHandlerOptions) {
   ipcMain.handle("updates:status", () => updates.status());
   ipcMain.handle("updates:check", () => updates.check());
   ipcMain.handle("updates:download", () => updates.download());
-  ipcMain.handle("updates:install", () => updates.install());
+  ipcMain.handle("updates:install", () => {
+    options.onInstallRequested();
+    return updates.install();
+  });
   ipcMain.handle("updates:window", () => prompt.windowState());
   ipcMain.handle("updates:releaseNotes", (_event, version: unknown) => readReleaseNotes(version));
   ipcMain.handle("updates:installOnQuit", () => prompt.installOnQuit());

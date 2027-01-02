@@ -345,6 +345,7 @@ test("one Install and Relaunch click takes an offered update all the way to the 
       close: () => (open = false),
       isOpen: () => open,
     },
+    onInstallRequested: () => {},
   });
   await prompt.checkNow();
   await until(() => prompt.windowState()?.mode === "prompt");
