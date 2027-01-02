@@ -1,9 +1,15 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Dialog, Field, FieldGroup, Input, Text, Textarea, toast } from "@renderer/ui";
-import type { MailSendRequest, MailSendResult, MailSendTicket } from "@main/shared-types";
+import type {
+  AccountsStatus,
+  MailSendRequest,
+  MailSendResult,
+  MailSendTicket,
+} from "@main/shared-types";
 
 import { errorMessage, invoke } from "../lib/ipc";
+import { mailScope } from "../lib/mail-account";
 import { queryKeys } from "../lib/queries";
 
 export interface ComposeDraft {
@@ -32,6 +38,20 @@ export function useCompose() {
 
 const EMPTY: ComposeDraft = { to: "", cc: "", subject: "", body: "" };
 
+/** `id` replaces the "Sending…" toast, whose Undo no longer applies. */
+function toastSent(refused: string[] | undefined, id?: string | number) {
+  if (!refused?.length) {
+    toast.success("Sent", { id, duration: 2500 });
+    return;
+  }
+  toast.warning(`Sent, but not to ${refused.join(", ")}`, {
+    id,
+    description: `Your email server refused ${refused.length > 1 ? "those addresses" : "that address"}. Everyone else got it.`,
+    action: undefined,
+    duration: 15_000,
+  });
+}
+
 /**
  * New emails and the shared send path. A held send shows a toast with Undo; undoing (or a failed
  * send) reopens the message here so nothing typed is lost.
@@ -43,7 +63,11 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
   const waitingDrafts = useRef<ComposeDraft[]>([]);
   const tickets = useRef(new Map<string, { toastId: string | number; restore: () => void }>());
   const queryClient = useQueryClient();
-  const currentScope = () => queryClient.getQueryData<string>(queryKeys.agendaScope);
+  const currentScope = () =>
+    mailScope(
+      queryClient.getQueryData<AccountsStatus>(queryKeys.accounts),
+      queryClient.getQueryData<string>(queryKeys.agendaScope),
+    );
 
   function openCompose(next?: Partial<ComposeDraft>, options?: { recovered?: boolean }) {
     const opened = { ...EMPTY, ...next, scope: next?.scope ?? currentScope() };
@@ -73,7 +97,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
         if (!ticket) return;
         tickets.current.delete(result.id);
         if (result.ok) {
-          toast.success("Sent", { id: ticket.toastId, duration: 2500 });
+          toastSent(result.refused, ticket.toastId);
           return;
         }
         // Reopen it straight away: the text lives nowhere else once this toast is gone.
@@ -86,7 +110,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
   const sendMail: SendMail = async (request, restore) => {
     const ticket = await invoke<MailSendTicket>("mail:send", request);
     if (!ticket.held) {
-      toast.success("Sent");
+      toastSent(ticket.refused);
       return;
     }
     const toastId = toast("Sending…", {
@@ -175,14 +199,14 @@ function ComposeDialog({
     if (current && current !== expectedScope) {
       if (reply) {
         setError(
-          "This reply was started in a different Google account. Switch back to that account to send it.",
+          "This reply was started in a different email account. Switch back to that account to send it.",
         );
         return;
       }
       // Sending from the new account has to be a deliberate second press.
       setValue((draft) => ({ ...draft, scope: current }));
       setError(
-        "Your Google account changed while you were writing. Press Send again to send this from the account that's connected now.",
+        "Your email account changed while you were writing. Press Send again to send this from the account that's connected now.",
       );
       return;
     }

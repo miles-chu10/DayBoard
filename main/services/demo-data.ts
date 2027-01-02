@@ -172,6 +172,7 @@ export const demoAccounts: AccountsStatus = {
     missingAccess: [],
   },
   gmail: { connected: true, email: "alex.rivera@example.com", rejected: false },
+  otherMail: { connected: false, email: null, rejected: false, provider: null, scope: null },
   reminders: "full-access",
   calendar: "not-determined",
 };

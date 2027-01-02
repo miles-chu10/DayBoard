@@ -47,6 +47,14 @@ test("a connection that stopped working still needs attention", () => {
     ),
     "problem",
   );
+  // So is a saved password for an email account that isn't Gmail.
+  assert.equal(
+    health(
+      { state: "mail-not-connected" },
+      { ...signedOut, otherMail: { email: "me@example.test" } },
+    ),
+    "problem",
+  );
   // macOS access was asked for and is off: it may have worked until someone turned it off.
   for (const access of ["denied", "restricted", "unknown"] as const)
     assert.equal(health({ state: "no-access", access }), "problem", access);

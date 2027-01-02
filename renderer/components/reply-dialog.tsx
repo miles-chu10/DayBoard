@@ -7,6 +7,7 @@ import { useAITask } from "../lib/ai";
 import { learnFromDraft } from "../lib/agent-data";
 import { REPLY_SYSTEM, buildReplyPrompt } from "../lib/ai-prompts";
 import { errorMessage, invoke } from "../lib/ipc";
+import { mailAddress, mailScope, usesOtherMail } from "../lib/mail-account";
 import { queryKeys, useAccounts } from "../lib/queries";
 import { featureOn, useSettings } from "../lib/settings";
 import { useCompose } from "./compose-dialog";
@@ -27,7 +28,9 @@ export function ReplyDialog({
   const { sendMail, openCompose } = useCompose();
   const queryClient = useQueryClient();
   // The account this reply is written in; the backend refuses to send it from any other.
-  const [scope] = useState(() => queryClient.getQueryData<string>(queryKeys.agendaScope));
+  const currentScope = () =>
+    mailScope(accounts.data, queryClient.getQueryData<string>(queryKeys.agendaScope));
+  const [scope] = useState(currentScope);
   const [instructions, setInstructions] = useState("");
   const [draft, setDraft] = useState("");
   const alive = useRef(true);
@@ -68,7 +71,7 @@ export function ReplyDialog({
     void ai.run({
       system: REPLY_SYSTEM,
       prompt: buildReplyPrompt({
-        userEmail: accounts.data?.google.email ?? null,
+        userEmail: mailAddress(accounts.data),
         message,
         body: body.data.text,
         instructions,
@@ -93,7 +96,7 @@ export function ReplyDialog({
       await invoke("mail:createDraft", { id: message.id, body: draft });
       lastSavedDraftRef.current = trimmedDraft;
       setLastSavedDraft(trimmedDraft);
-      toast.success("Draft saved in Gmail");
+      toast.success(usesOtherMail(accounts.data) ? "Draft saved" : "Draft saved in Gmail");
     } catch (error) {
       toast.error(`Couldn't save draft: ${errorMessage(error)}`);
     } finally {
@@ -104,7 +107,7 @@ export function ReplyDialog({
 
   async function send() {
     if (!message || sending.current || !trimmedDraft || ai.isRunning) return;
-    const expectedScope = scope ?? queryClient.getQueryData<string>(queryKeys.agendaScope);
+    const expectedScope = scope ?? currentScope();
     if (!expectedScope) {
       toast.error("Your account is still loading. Try again in a moment.");
       return;

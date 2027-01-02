@@ -33,6 +33,7 @@ import { dayHeading, parseISODate, toISODate } from "../lib/dates";
 import { ageLabel, isStale, needsYou } from "../lib/home";
 import { errorMessage, invoke, openSettings } from "../lib/ipc";
 import { useLicenseSnapshot } from "../lib/license";
+import { mailAddress } from "../lib/mail-account";
 import { dueFollowUps, useMailSchedule } from "../lib/mail-schedule";
 import {
   queryKeys,
@@ -421,7 +422,7 @@ export function MenuBarPanel() {
       calendar: calendar.data,
       mail: mail.data,
       triage: featureOn(settings, "triage") ? readTriageMap() : {},
-      userEmail: accounts?.google.email ?? null,
+      userEmail: mailAddress(accounts),
       // One-shot asks use the default provider, like every useAITask feature.
       googleData: mayShareGoogleData(settings?.ai.provider),
     }),

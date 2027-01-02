@@ -18,6 +18,7 @@ import {
 import { MailX, RotateCw, Sparkles, Square, SquarePen } from "lucide-react";
 import type { MailItem } from "@main/shared-types";
 
+import { MailAccountConnect } from "../components/mail-account-connect";
 import { MailDetail } from "../components/mail-detail";
 import { MailRow } from "../components/mail-row";
 import { ReplyDialog } from "../components/reply-dialog";
@@ -27,7 +28,8 @@ import { SourceGate } from "../components/source-gate";
 import { HistoryNav } from "../components/history-nav";
 import { WindowActions } from "../components/view-actions";
 import { errorMessage, invoke } from "../lib/ipc";
-import { queryKeys, useMail } from "../lib/queries";
+import { usesOtherMail } from "../lib/mail-account";
+import { queryKeys, useAccounts, useMail } from "../lib/queries";
 import { autoTriageOn, featureOn, sourceOn, useSettings } from "../lib/settings";
 import { useAutoTriage, useTriage, type TriageCategory } from "../lib/triage";
 import { contextItemKey } from "../lib/agent-context";
@@ -37,6 +39,7 @@ type MailFilter = "all" | TriageCategory;
 
 export function MailView() {
   const mail = useMail();
+  const otherMail = usesOtherMail(useAccounts().data);
   const settings = useSettings().data;
   const triageOn = featureOn(settings, "triage");
   const detailView = settings?.general.detailView ?? "sidebar";
@@ -201,7 +204,11 @@ export function MailView() {
                 Couldn't open email: {errorMessage(fallback.error)}
               </Callout>
             ) : null}
-            <SourceGate query={mail} label="Gmail inbox">
+            <SourceGate
+              query={mail}
+              label={otherMail ? "inbox" : "Gmail inbox"}
+              otherActions={<MailAccountConnect variant="transparent" />}
+            >
               {(items) => {
                 const filtered =
                   activeFilter === "all"
@@ -282,7 +289,9 @@ export function MailView() {
                         description={
                           items.length
                             ? "No emails match this filter yet."
-                            : "Your Gmail inbox is empty."
+                            : otherMail
+                              ? "Your inbox is empty."
+                              : "Your Gmail inbox is empty."
                         }
                       />
                     )}

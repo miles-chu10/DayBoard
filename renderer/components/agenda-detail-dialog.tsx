@@ -28,6 +28,7 @@ import type {
 import { getAvailableSlots, findRelatedTodos, findTimedTwin } from "../lib/agenda";
 import { formatClock, formatMailDate, shortDate } from "../lib/dates";
 import { errorMessage, openExternal } from "../lib/ipc";
+import { gmailMessageUrl } from "../lib/mail-account";
 import {
   useAccounts,
   useAgendaState,
@@ -141,8 +142,7 @@ export function AgendaDetailDialog({
   const focusLimitReached = !isFocused && focusKeys.length >= 3;
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const gmailUrl = gmailUrlFromNotes(todo.notes);
-  const mailUrl = (message: MailItem) =>
-    `https://mail.google.com/mail/${accountEmail ? `?authuser=${encodeURIComponent(accountEmail)}` : ""}#all/${message.threadId}`;
+  const mailUrl = (message: MailItem) => gmailMessageUrl(message, accountEmail);
 
   const suggestedMail = useMemo(
     () =>
@@ -285,7 +285,7 @@ export function AgendaDetailDialog({
     const context = [
       ...suggestedMail.map(
         ({ message }) =>
-          `Email: ${message.subject} (${message.from}, ${message.date}); preview: ${message.snippet}; source: ${mailUrl(message)}`,
+          `Email: ${message.subject} (${message.from}, ${message.date}); preview: ${message.snippet}; source: ${mailUrl(message) ?? "the inbox"}`,
       ),
       ...suggestedEvents.map(
         ({ event }) =>
@@ -495,7 +495,11 @@ export function AgendaDetailDialog({
                 variant="transparent"
                 iconOnly
                 aria-label={`Open email: ${message.subject}`}
-                onClick={() => void openExternal(mailUrl(message))}
+                onClick={() => {
+                  const url = mailUrl(message);
+                  if (url) void openExternal(url);
+                  else void navigate({ to: "/mail", search: { item: message.id } });
+                }}
               >
                 <ExternalLink />
               </Button>

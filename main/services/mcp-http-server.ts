@@ -11,8 +11,14 @@ import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
 import { listCompletedTasks, listEventsBetweenWithCoverage, listTasks } from "./google-api.js";
-import { createReplyDraft, getMessageBody, listInbox, modifyMessage } from "./gmail-imap.js";
 import { GoogleAuthError, getGoogleStatus } from "./google-auth.js";
+import {
+  createReplyDraft,
+  getMessageBody,
+  listInbox,
+  modifyMessage,
+  otherMailScope,
+} from "./mail-service.js";
 import {
   createReminder,
   getRemindersAccess,
@@ -91,7 +97,7 @@ export interface AssistantMcpStatus {
 const SOURCE_NAMES: Record<SourceId, string> = {
   tasks: "Google Tasks",
   reminders: "Apple Reminders",
-  mail: "Gmail",
+  mail: "Email",
   calendar: "Calendar",
 };
 
@@ -219,6 +225,8 @@ function run<A>(source: SourceId, body: (args: A) => Promise<ToolResult>) {
     } catch (error) {
       if (error instanceof SourceUnavailable) return failure(error.message);
       if (error instanceof GoogleAuthError) {
+        if (error.reason === "mail-not-connected" && (await otherMailScope()))
+          return failure(error.message);
         return failure(
           error.reason === "needs-setup"
             ? "Google isn't set up in DayBoard. Add the Google account in the app's Settings."
@@ -307,7 +315,7 @@ function registerReadOnlyTools(
     {
       title: "List inbox",
       description:
-        "List the newest Gmail inbox messages with sender, subject, snippet, and unread state.",
+        "List the newest inbox messages with sender, subject, snippet, and unread state.",
       inputSchema: {
         max: z
           .number()
@@ -328,7 +336,7 @@ function registerReadOnlyTools(
     "read_email",
     {
       title: "Read email",
-      description: "Get the plain-text body of a Gmail message. The id comes from list_inbox.",
+      description: "Get the plain-text body of an email. The id comes from list_inbox.",
       inputSchema: { id: z.string().min(1) },
     },
     run("mail", async ({ id }: { id: string }) => {
@@ -510,13 +518,13 @@ function buildMcpServer(allowWrites: boolean): McpServer {
     "draft_email_reply",
     {
       title: "Draft email reply",
-      description:
-        "Save a reply to a Gmail message as a draft in the same thread. Nothing is sent.",
+      description: "Save a reply to an email as a draft in the same thread. Nothing is sent.",
       inputSchema: { id: z.string().min(1), body: z.string().min(1) },
     },
     runWrite("mail", async ({ id, body }: { id: string; body: string }) => {
       const { draftId } = await createReplyDraft(id, body);
-      return text(`Saved reply draft ${draftId} in Gmail.`);
+      const place = (await otherMailScope()) ? "the Drafts folder" : "Gmail";
+      return text(`Saved reply draft ${draftId} in ${place}.`);
     }),
   );
 
@@ -524,7 +532,8 @@ function buildMcpServer(allowWrites: boolean): McpServer {
     "archive_email",
     {
       title: "Archive email",
-      description: "Remove a Gmail message from the inbox (it stays in All Mail).",
+      description:
+        "Remove an email from the inbox. It stays in Gmail's All Mail or the Archive folder.",
       inputSchema: { id: z.string().min(1) },
     },
     runWrite("mail", async ({ id }: { id: string }) => {
@@ -538,7 +547,7 @@ function buildMcpServer(allowWrites: boolean): McpServer {
     "mark_email_read",
     {
       title: "Mark email read",
-      description: "Mark a Gmail message as read.",
+      description: "Mark an email as read.",
       inputSchema: { id: z.string().min(1) },
     },
     runWrite("mail", async ({ id }: { id: string }) => {

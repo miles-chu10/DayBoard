@@ -1,6 +1,6 @@
 import * as React from "react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
-import { CalendarDays, Sparkles } from "lucide-react";
+import { CalendarDays, Mail, Sparkles } from "lucide-react";
 import {
   Button,
   Callout,
@@ -46,6 +46,7 @@ import { API_KEY_HELP, useApiKeyMutations, useApiKeyStatuses } from "../settings
 import { SettingSelect } from "../settings/setting-select";
 import { AIConsentDialog } from "./ai-consent-dialog";
 import { GmailConnect } from "./gmail-connect";
+import { MailAccountConnect } from "./mail-account-connect";
 import { GoogleConnect } from "./google-sign-in";
 import { CliAccountControls, useProviderStatus } from "./cli-account";
 import { ProviderMark } from "./provider-logo";
@@ -381,7 +382,19 @@ function ConnectStep() {
             <Status variant="neutral">Unavailable</Status>
           )}
         </AccountRow>
-        {google?.connected ? (
+        {accounts?.otherMail?.email ? (
+          <AccountRow
+            icon={<Mail className="size-4 text-support-red" />}
+            title="Email"
+            description={accounts.otherMail.email}
+          >
+            {accounts.otherMail.connected ? (
+              <Connected>Connected</Connected>
+            ) : (
+              <MailAccountConnect label="Enter a New Password" />
+            )}
+          </AccountRow>
+        ) : google?.connected ? (
           <AccountRow
             icon={<GmailLogo className="size-4 text-support-red" />}
             title="Gmail"
@@ -686,7 +699,7 @@ function DayPreview({ step, assistant }: { step: OnboardingStep; assistant: AIPr
     // Events come from Google Calendar or from the calendars on this Mac.
     calendar: Boolean(accounts?.google.connected) || accounts?.calendar === "full-access",
     google: Boolean(accounts?.google.connected),
-    gmail: Boolean(accounts?.gmail.connected),
+    gmail: Boolean(accounts?.gmail.connected || accounts?.otherMail?.connected),
     reminders: accounts?.reminders === "full-access",
   };
   const showAll = step === "welcome";

@@ -13,9 +13,10 @@ import type { SourceId, SourceResult } from "@main/shared-types";
 
 import { formatTimeOfDay } from "../lib/dates";
 import { openSettings } from "../lib/ipc";
+import { usesOtherMail } from "../lib/mail-account";
 import { useAccountsForHealth } from "../lib/queries";
 import { sourceHealth } from "../lib/source-health";
-import { SOURCE_META } from "../lib/sources";
+import { useSourceLabel } from "../lib/sources";
 import { sourceStatusShort } from "./source-gate";
 import { SourceIcon } from "./source-dot";
 
@@ -32,6 +33,7 @@ export function AgendaSourceStatus({
   children: ReactNode;
 }) {
   const accounts = useAccountsForHealth();
+  const sourceLabel = useSourceLabel();
   const states = sources.map(({ query }) => sourceHealth(query, accounts));
   const problems = states.filter((state) => state === "problem").length;
   const unconnected = states.filter((state) => state === "not-connected").length;
@@ -59,7 +61,7 @@ export function AgendaSourceStatus({
             return (
               <div key={source} className="flex flex-wrap items-center gap-2 px-1">
                 <SourceIcon source={source} />
-                <Text variant="small">{SOURCE_META[source].label}</Text>
+                <Text variant="small">{sourceLabel(source)}</Text>
                 <Text variant="small" color={problem ? "orange" : "secondary"}>
                   {query.isPending
                     ? "Loading…"
@@ -67,7 +69,7 @@ export function AgendaSourceStatus({
                       ? "Unavailable"
                       : ok
                         ? `${ok.items.length} loaded${ok.coverage?.complete === false ? " · partial" : ""}${ok.refreshError ? " · refresh failed; showing saved results" : ok.savedCopy ? " · saved from last session" : ""}${ok.refreshedAt ? ` · updated ${formatTimeOfDay(ok.refreshedAt)}` : ""}`
-                        : sourceStatusShort(data)}
+                        : sourceStatusShort(data, usesOtherMail(accounts ?? undefined))}
                 </Text>
                 {problem && (query.isError || ok) ? (
                   <Button

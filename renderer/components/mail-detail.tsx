@@ -7,6 +7,7 @@ import type { MailItem, SourceResult } from "@main/shared-types";
 
 import { formatMailDate } from "../lib/dates";
 import { errorMessage, invoke, openExternal } from "../lib/ipc";
+import { emailTaskNotes, gmailMessageUrl } from "../lib/mail-account";
 import { useAddEmailTask } from "../lib/email-task";
 import { queryKeys, useAccounts } from "../lib/queries";
 import { TRIAGE_LABEL, type TriageResult } from "../lib/triage";
@@ -30,7 +31,7 @@ export function MailDetail({
   const queryClient = useQueryClient();
   const accounts = useAccounts();
   const email = accounts.data?.google.email;
-  const gmailUrl = `https://mail.google.com/mail/${email ? `?authuser=${encodeURIComponent(email)}` : ""}#all/${message.threadId}`;
+  const gmailUrl = gmailMessageUrl(message, email);
   const badge = triage ? TRIAGE_LABEL[triage.category] : null;
 
   const body = useQuery({
@@ -180,7 +181,7 @@ export function MailDetail({
             onClick={() =>
               addTask.mutate({
                 title: triage.task,
-                notes: `From email: ${message.subject}\n${gmailUrl}`,
+                notes: emailTaskNotes(message, email),
               })
             }
           >
@@ -204,10 +205,12 @@ export function MailDetail({
           onSnoozed={onClose}
         />
         <FollowUpMenu message={message} />
-        <Button size="small" variant="transparent" onClick={() => void openExternal(gmailUrl)}>
-          <ExternalLink />
-          Open in Gmail
-        </Button>
+        {gmailUrl ? (
+          <Button size="small" variant="transparent" onClick={() => void openExternal(gmailUrl)}>
+            <ExternalLink />
+            Open in Gmail
+          </Button>
+        ) : null}
       </div>
     </div>
   );

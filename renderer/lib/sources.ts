@@ -7,6 +7,8 @@ import {
   GoogleCalendarLogo,
   GoogleTasksLogo,
 } from "../components/source-logos";
+import { usesOtherMail } from "./mail-account";
+import { useAccounts } from "./queries";
 import { useSettings } from "./settings";
 import { SOURCE_LABEL } from "./source-labels";
 
@@ -27,6 +29,12 @@ export const SOURCE_META: Record<
   mail: { label: SOURCE_LABEL.mail, route: "/mail", icon: GmailLogo },
   calendar: { label: SOURCE_LABEL.calendar, route: "/calendar", icon: GoogleCalendarLogo },
 };
+
+/** Names a source as the user knows it: mail is "Email" when it comes from another account. */
+export function useSourceLabel(): (source: SourceId) => string {
+  const otherMail = usesOtherMail(useAccounts().data);
+  return (source) => (source === "mail" && otherMail ? "Email" : SOURCE_LABEL[source]);
+}
 
 const DEFAULT_COLORS: Record<SourceId, SourceColor> = {
   tasks: "blue",

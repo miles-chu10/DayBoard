@@ -70,6 +70,14 @@ export const SETTINGS_SEARCH: readonly SearchEntry[] = [
   },
   {
     tab: "sources",
+    title: "Other email",
+    target: "other-email",
+    keywords:
+      "imap smtp ionos godaddy icloud mail yahoo fastmail outlook hotmail microsoft 365 connect" +
+      " email account app password",
+  },
+  {
+    tab: "sources",
     title: "Accounts and lists",
     keywords: "connect disconnect Google Gmail Apple Reminders permissions inbox tasks calendar",
   },

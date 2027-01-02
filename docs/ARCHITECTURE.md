@@ -52,6 +52,25 @@ MCP servers, such as Google Drive.
   duplicate links, so they display once in Agenda, Home, and the menu bar. Unlinking ends the
   sync pair.
 
+### Email accounts
+
+`main/services/mail-service.ts` is the only way to read, change or send mail. It uses Gmail
+(`gmail-imap.ts`, signed in with the Google account's app password) unless another email account is
+saved, which then replaces Gmail until it is disconnected (`imap-mail.ts`, over IMAP and SMTP with a
+password). The other account, its servers and its password are one file encrypted with `safeStorage`,
+`userData/mail-account.bin`.
+
+- IDs from the other account start with `imap:<account tag>:`, and its tag is its mail scope. An email
+  held for Undo, a snooze or a follow-up only runs while the account it was made in is in use.
+- Both servers must use TLS with a trusted certificate before the password is sent. Ports other than
+  the implicit TLS ones must offer STARTTLS.
+- `shared/mail-providers.ts` lists the known providers and turns away Microsoft addresses, which need
+  OAuth, and Gmail addresses, which use the Google sign-in.
+- Snoozing and following up first check that the server can find the email by its Message-ID. A server
+  that doesn't search headers would leave a snoozed email in Archive and never find a reply.
+- If the saved account can't be decrypted, mail stops with an error and Settings offers to disconnect
+  it. Gmail doesn't take over, so an email can't start in one account and leave from the other.
+
 ## Web services and releases
 
 The product website links to Stripe Checkout through the billing worker and to downloads on

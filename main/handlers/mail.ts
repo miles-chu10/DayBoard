@@ -5,13 +5,6 @@ import * as path from "node:path";
 import { app, ipcMain, logger } from "../platform/index.js";
 import { assertNotDemo, demoSubscriptionMessages, isDemoMode } from "../services/demo-data.js";
 import { readJsonFile, writeFileAtomic } from "../services/file-store.js";
-import {
-  getReplyContext,
-  modifyMessage,
-  sendMail,
-  listSubscriptionMessages,
-  threadHasReplyAfter,
-} from "../services/gmail-imap.js";
 import { MAX_BODY, parseRecipients, replySubject } from "../services/mail-compose.js";
 import { createOutbox, type MailNotSentError } from "../services/mail-outbox.js";
 import {
@@ -27,11 +20,22 @@ import {
   type MailScheduleEntry,
   type MailScheduleKind,
 } from "../services/mail-schedule.js";
+import {
+  canFindLater,
+  getReplyContext,
+  listSubscriptionMessages,
+  modifyMessage,
+  otherMailScope,
+  sendMail,
+  threadHasReplyAfter,
+} from "../services/mail-service.js";
 import { trackPendingWrite } from "../services/pending-writes.js";
 import { getSettings } from "../services/settings-store.js";
 import type { MailSendRequest, MailSendResult, MailSendTicket } from "../shared-types.js";
 import { getAccountsStatus, onAccountsChanged, requireAgendaScope } from "./productivity.js";
 
+/** Message-IDs have no length limit in practice, so this only stops nonsense. */
+const MAX_MAIL_ID = 1200;
 const DAY = 24 * 60 * 60 * 1000;
 
 function object(value: unknown, channel: string): Record<string, unknown> {
@@ -53,6 +57,13 @@ function required(input: Record<string, unknown>, key: string, channel: string, 
   return value;
 }
 
+/** The account mail is sent from and scheduled in. Gmail shares the signed-in account's scope. */
+async function requireMailScope(): Promise<string> {
+  // Checked first, since it refuses while an account is being changed.
+  const scope = await requireAgendaScope();
+  return (await otherMailScope()) ?? scope;
+}
+
 /** Validates the renderer's request; recipients are checked now so mistakes fail before Undo. */
 export function parseSendRequest(payload: unknown): MailSendRequest {
   const channel = "mail:send";
@@ -63,7 +74,7 @@ export function parseSendRequest(payload: unknown): MailSendRequest {
   if (cc) parseRecipients(cc, "Cc");
   const expectedScope = required(input, "expectedScope", channel, 400);
   if (input.kind === "reply") {
-    const id = text(input, "id", channel, 200);
+    const id = text(input, "id", channel, MAX_MAIL_ID);
     if (!id) throw new Error(`${channel}: "id" is required`);
     return { kind: "reply", id, body, expectedScope, ...(cc ? { cc } : {}) };
   }
@@ -74,19 +85,18 @@ export function parseSendRequest(payload: unknown): MailSendRequest {
   return { kind: "new", to, subject, body, expectedScope, ...(cc ? { cc } : {}) };
 }
 
-async function send(request: MailSendRequest): Promise<void> {
+async function send(request: MailSendRequest): Promise<string[]> {
   const cc = request.cc ? parseRecipients(request.cc, "Cc") : undefined;
   if (request.kind === "new") {
-    await sendMail({
+    return sendMail({
       to: parseRecipients(request.to, "To"),
       cc,
       subject: request.subject,
       body: request.body,
     });
-    return;
   }
   const context = await getReplyContext(request.id);
-  await sendMail({
+  return sendMail({
     to: parseRecipients(context.to, "To"),
     cc,
     subject: replySubject(context.subject),
@@ -106,11 +116,11 @@ const outbox = createOutbox<HeldMail>({
   // Checked inside the tracked write, which an account change can't overlap.
   send: ({ request, scope }) =>
     trackPendingWrite(async () => {
-      if ((await requireAgendaScope()) !== scope)
+      if ((await requireMailScope()) !== scope)
         throw new Error(
-          "Your Google account changed before this email went out, so it wasn't sent.",
+          "Your email account changed before this email went out, so it wasn't sent.",
         );
-      await send(request);
+      return send(request);
     }),
   onResult: (id, result) => {
     if (!result.ok) logger.error("mail", "mail:send failed", result.error);
@@ -145,7 +155,7 @@ export const mailSchedule = createMailSchedule({
     return value === null ? null : JSON.stringify(value);
   },
   write: (contents) => writeFileAtomic(scheduleFile(), contents),
-  scope: requireAgendaScope,
+  scope: requireMailScope,
   now: () => Date.now(),
   unsnooze: (entry) =>
     trackPendingWrite(() => modifyMessage(entry.messageId, [], ["INBOX", "UNREAD"])),
@@ -196,8 +206,8 @@ function scheduleEntry(
 ): MailScheduleEntry {
   return {
     kind,
-    messageId: required(input, "messageId", channel),
-    threadId: required(input, "threadId", channel),
+    messageId: required(input, "messageId", channel, MAX_MAIL_ID),
+    threadId: required(input, "threadId", channel, MAX_MAIL_ID),
     subject: text(input, "subject", channel, 1000).slice(0, 300),
     from: text(input, "from", channel, 500).slice(0, 200),
     fromEmail: text(input, "fromEmail", channel, 320),
@@ -217,6 +227,7 @@ type UnsubscribeResult = { method: "one-click" | "email" } | { method: "browser"
 async function unsubscribe(
   method: UnsubscribeMethod,
   senderEmail: string,
+  scope: string,
 ): Promise<UnsubscribeResult> {
   const oneClick = method.oneClick ? await resolveOneClickTarget(method.oneClick) : null;
   if (oneClick) {
@@ -237,13 +248,16 @@ async function unsubscribe(
       "unsubscribe email address was rejected because it isn't on the sender's domain",
     );
   if (mailto) {
-    await trackPendingWrite(() =>
-      sendMail({
+    await trackPendingWrite(async () => {
+      // The one-click attempt takes a while, and the list belongs to the account it came from.
+      if ((await requireMailScope()) !== scope)
+        throw new Error("Your email account changed, so the unsubscribe email wasn't sent.");
+      await sendMail({
         to: [mailto.to],
         subject: mailto.subject,
         body: mailto.body,
-      }),
-    );
+      });
+    });
     return { method: "email" };
   }
   const page = method.url ?? method.oneClick;
@@ -259,19 +273,22 @@ export function registerMailHandlers(): void {
   ipcMain.handle("mail:send", async (_event, payload: unknown): Promise<MailSendTicket> => {
     assertNotDemo("mail:send");
     const request = parseSendRequest(payload);
-    const scope = await requireAgendaScope();
+    const scope = await requireMailScope();
     // The account can change while a draft is open; it must not go out from the new one.
     if (request.expectedScope !== scope)
       throw new Error(
-        "Your Google account changed while you were writing, so this email wasn't sent.",
+        "Your email account changed while you were writing, so this email wasn't sent.",
       );
     const delay = (await getSettings()).mail.undoSendSeconds * 1000;
     const ticket = outbox.queue({ request, scope }, delay);
-    if (ticket.sent) {
-      const result = await ticket.sent;
-      if (!result.ok) throw new Error(result.error);
-    }
-    return { id: ticket.id, sendAt: ticket.sendAt, held: !ticket.sent };
+    const result = await ticket.sent;
+    if (result && !result.ok) throw new Error(result.error);
+    return {
+      id: ticket.id,
+      sendAt: ticket.sendAt,
+      held: !ticket.sent,
+      ...(result?.refused ? { refused: result.refused } : {}),
+    };
   });
 
   ipcMain.handle("mail:cancelSend", (_event, payload: unknown) => {
@@ -291,6 +308,10 @@ export function registerMailHandlers(): void {
       throw new Error(`${channel}: pick a time in the future`);
     if (until > now + 366 * DAY) throw new Error(`${channel}: snooze for at most a year`);
     const entry = scheduleEntry(input, channel, "snooze", until);
+    if (!(await canFindLater(entry.messageId)))
+      throw new Error(
+        "Your email server can't find this email again once it leaves the inbox, so DayBoard can't snooze it.",
+      );
     // Record the return time first: an archived email with no saved entry would never come back.
     const previous = (await mailSchedule.list()).find(
       (item) => item.kind === "snooze" && item.messageId === entry.messageId,
@@ -311,7 +332,7 @@ export function registerMailHandlers(): void {
   ipcMain.handle("mail:unsnooze", async (_event, payload: unknown) => {
     const channel = "mail:unsnooze";
     assertNotDemo(channel);
-    const messageId = required(object(payload, channel), "messageId", channel);
+    const messageId = required(object(payload, channel), "messageId", channel, MAX_MAIL_ID);
     await trackPendingWrite(() => modifyMessage(messageId, [], ["INBOX"]));
     return { removed: Boolean(await mailSchedule.remove("snooze", messageId)) };
   });
@@ -323,13 +344,17 @@ export function registerMailHandlers(): void {
     if (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > 30)
       throw new Error(`${channel}: "days" must be 1 to 30`);
     const entry = scheduleEntry(input, channel, "follow-up", Date.now() + days * DAY);
+    if (!isDemoMode() && !(await canFindLater(entry.messageId)))
+      throw new Error(
+        "DayBoard can't look for replies to this email on your email server, so it can't follow up.",
+      );
     await mailSchedule.add(entry);
     return entry;
   });
 
   ipcMain.handle("mail:cancelFollowUp", async (_event, payload: unknown) => {
     const channel = "mail:cancelFollowUp";
-    const messageId = required(object(payload, channel), "messageId", channel);
+    const messageId = required(object(payload, channel), "messageId", channel, MAX_MAIL_ID);
     return {
       removed: Boolean(await mailSchedule.remove("follow-up", messageId)),
     };
@@ -340,7 +365,7 @@ export function registerMailHandlers(): void {
       typeof payload === "object" && payload !== null && "refresh" in payload
         ? (payload as { refresh?: unknown }).refresh === true
         : false;
-    const scope = isDemoMode() ? "demo" : await requireAgendaScope();
+    const scope = isDemoMode() ? "demo" : await requireMailScope();
     if (
       refresh ||
       subscriptions?.scope !== scope ||
@@ -365,13 +390,13 @@ export function registerMailHandlers(): void {
     const channel = "mail:unsubscribe";
     assertNotDemo(channel);
     const email = required(object(payload, channel), "email", channel, 320).toLowerCase();
-    const scope = await requireAgendaScope();
+    const scope = await requireMailScope();
     const sender =
       subscriptions?.scope === scope
         ? subscriptions.list.find((item) => item.email === email)
         : undefined;
     if (!sender) throw new Error("Refresh the list and try again.");
-    const result = await unsubscribe(sender.unsubscribe, sender.email);
+    const result = await unsubscribe(sender.unsubscribe, sender.email, scope);
     if (result.method !== "browser") unsubscribed.add(`${scope}:${email}`);
     return result;
   });
@@ -380,7 +405,7 @@ export function registerMailHandlers(): void {
     subscriptions = null;
     void mailSchedule.reload().catch(() => undefined);
   });
-  // Demo data never reaches Gmail, so its follow-ups are kept but never checked.
+  // Demo data never reaches a mailbox, so its follow-ups are kept but never checked.
   if (!isDemoMode())
     void mailSchedule.start().catch((error) => logger.warn("mail", "schedule check failed", error));
 }

@@ -31,6 +31,7 @@ export async function listEventsBetweenWithCoverage() {
 }
 export async function listInbox() { return []; }
 export async function listTasks() { return globalThis.__mcpGoogleTasks ?? []; }
+export async function otherMailScope() { return null; }
 export async function modifyMessage() { throw new Error("write should not run"); }
 export async function setTaskCompleted() { throw new Error("write should not run"); }
 `;
@@ -69,7 +70,7 @@ function mcpPlugin() {
   const stubs = new Map([
     ["dayboard:platform", backendStub],
     ["./google-api.js", googleStub],
-    ["./gmail-imap.js", googleStub],
+    ["./mail-service.js", googleStub],
     ["./google-auth.js", authStub],
     ["./apple-reminders.js", remindersStub],
     ["./apple-calendar.js", macCalendarOffStub],

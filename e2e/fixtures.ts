@@ -71,7 +71,11 @@ export async function waitForWindowReady(
   checkpoint?.("postMountFrameMs");
 }
 
-async function launchIsolated(profile?: string, demoMode = true): Promise<DemoApp> {
+async function launchIsolated(
+  profile?: string,
+  demoMode = true,
+  extraEnvironment: Record<string, string> = {},
+): Promise<DemoApp> {
   const requested = profile ?? (await createTestProfile(demoMode ? "demo" : "test"));
   const userData = resolveProfileOverride(requested, [
     path.join(homedir(), "Library", "Application Support", "DayBoard"),
@@ -85,6 +89,7 @@ async function launchIsolated(profile?: string, demoMode = true): Promise<DemoAp
     ...(packaged ? { executablePath: packaged, args: [] } : { args: [root] }),
     env: {
       ...environment,
+      ...extraEnvironment,
       DAYBOARD_USER_DATA: userData,
       DAYBOARD_TEST: "1",
       ...(demoMode ? { DAYBOARD_DEMO: "1" } : {}),
@@ -185,6 +190,9 @@ export async function createEmptyProfile(
   return profile;
 }
 
-export async function launchEmptyProfile(profile?: string): Promise<DemoApp> {
-  return launchIsolated(profile ?? (await createEmptyProfile()), false);
+export async function launchEmptyProfile(
+  profile?: string,
+  extraEnvironment?: Record<string, string>,
+): Promise<DemoApp> {
+  return launchIsolated(profile ?? (await createEmptyProfile()), false, extraEnvironment);
 }

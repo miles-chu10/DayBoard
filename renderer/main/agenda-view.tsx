@@ -70,7 +70,7 @@ import {
   useTasks,
 } from "../lib/queries";
 import { featureOn, sourceOn, useSettings } from "../lib/settings";
-import { SOURCE_META } from "../lib/sources";
+import { useSourceLabel } from "../lib/sources";
 import { readStored, writeStored } from "../lib/storage";
 import { buildTodos, mergeLinkedTodos, type Todo } from "../lib/todos";
 import { useTriage } from "../lib/triage";
@@ -400,6 +400,7 @@ export function AgendaView({
     { source: "mail" as const, query: mail },
   ].filter(({ source }) => on[source]);
   const mailHealth = sourceHealth(mail, accounts);
+  const sourceLabel = useSourceLabel();
   const unreviewed = messages.filter((message) => !triage.map[message.id]);
   const needsReply = messages.filter(
     (message) => triage.map[message.id]?.category === "needs-reply",
@@ -550,7 +551,7 @@ export function AgendaView({
                   <label key={source} className="flex items-center gap-1.5 text-small">
                     <Checkbox
                       checked={visible[source]}
-                      aria-label={`Show ${SOURCE_META[source].label}`}
+                      aria-label={`Show ${sourceLabel(source)}`}
                       onCheckedChange={(checked) => {
                         const nextLayers = {
                           ...layers,
@@ -563,7 +564,7 @@ export function AgendaView({
                       }}
                     />
                     <SourceIcon source={source} />
-                    {SOURCE_META[source].label}
+                    {sourceLabel(source)}
                   </label>
                 ))}
               {featureOn(settings, "prioritize") ? (

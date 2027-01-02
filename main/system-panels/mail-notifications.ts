@@ -7,7 +7,7 @@ import { onAccountsChanged } from "../handlers/productivity.js";
 import { ipcMain, logger } from "../platform/index.js";
 import { isDemoMode } from "../services/demo-data.js";
 import { getGoogleStatus } from "../services/google-auth.js";
-import { listInbox } from "../services/gmail-imap.js";
+import { listInbox, otherMailScope } from "../services/mail-service.js";
 import {
   badgeText,
   dueNotice,
@@ -68,7 +68,7 @@ export function startMailNotifications(enabled: boolean): void {
       return;
     }
     const started = epoch;
-    if (!(await getGoogleStatus()).connected) return;
+    if (!(await otherMailScope()) && !(await getGoogleStatus()).connected) return;
     const inbox = await listInbox(settings.mail.maxMessages);
     if (started !== epoch) return;
     const result = newUnread(seen, inbox);

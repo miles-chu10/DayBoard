@@ -17,7 +17,10 @@ const { GoogleSettings } = await loadTs("renderer/settings/account-settings.tsx"
         external: true,
       }));
       build.onResolve(
-        { filter: /^(?:@tanstack\/react-query|@renderer\/ui)$|\/lib\/(queries|ipc)$/ },
+        {
+          filter:
+            /^(?:@tanstack\/react-query|@renderer\/ui)$|\/lib\/(queries|ipc)$|\/mail-account-connect$/,
+        },
         (args) => ({ path: args.path, namespace: "fixture" }),
       );
       build.onLoad({ filter: /.*/, namespace: "fixture" }, (args) => ({
@@ -59,7 +62,9 @@ const { GoogleSettings } = await loadTs("renderer/settings/account-settings.tsx"
         export const useRequestRemindersAccess = () => ({});
         export const useAccounts = () => ({ data: undefined });
         export const queryKeys = {};`
-                : `export const invoke = () => {}; export const errorMessage = () => ""; export const openExternal = () => {};`,
+                : args.path.endsWith("mail-account-connect")
+                  ? "export const MailAccountConnect = () => null;"
+                  : `export const invoke = () => {}; export const errorMessage = () => ""; export const openExternal = () => {};`,
       }));
     },
   },

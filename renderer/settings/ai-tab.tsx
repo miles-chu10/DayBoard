@@ -85,7 +85,7 @@ const FEATURES: { feature: AIFeature; label: string; description: string }[] = [
   {
     feature: "replyDrafts",
     label: "Reply drafts",
-    description: "Write email replies you can edit and save to Gmail.",
+    description: "Write email replies you can edit, send or save as drafts.",
   },
   {
     feature: "capture",

@@ -30,7 +30,10 @@ export function setupSteps({ accounts, openAtLogin, aiEnabled }: SetupInput): Se
   if (accounts.google.connected || accounts.google.hasCredentials)
     steps.push({ id: "google", done: accounts.google.connected });
   // Gmail signs in as the Google account, so it follows Google.
-  if (accounts.google.connected) steps.push({ id: "gmail", done: accounts.gmail.connected });
+  // Another email account does the same job.
+  const otherMail = accounts.otherMail?.connected === true;
+  if (accounts.google.connected || otherMail)
+    steps.push({ id: "gmail", done: otherMail || accounts.gmail.connected });
   if (openAtLogin !== undefined) steps.push({ id: "login", done: openAtLogin });
   steps.push({ id: "ai", done: aiEnabled, optional: true });
   return steps;

@@ -4,9 +4,10 @@ import { Button, Callout, EmptyState } from "@renderer/ui";
 import type { SourceResult } from "@main/shared-types";
 
 import { errorMessage, invoke, openSettings } from "../lib/ipc";
-import { useRequestRemindersAccess } from "../lib/queries";
+import { useAccounts, useRequestRemindersAccess } from "../lib/queries";
 import { GmailConnect } from "./gmail-connect";
 import { GoogleConnect, GoogleReconnectButton } from "./google-sign-in";
+import { MailAccountConnect } from "./mail-account-connect";
 import { RowsSkeleton } from "./section-card";
 
 type UnavailableResult = Exclude<SourceResult<unknown>, { state: "ok" }>;
@@ -14,10 +15,13 @@ type UnavailableResult = Exclude<SourceResult<unknown>, { state: "ok" }>;
 export function SourceGate<T>({
   query,
   label,
+  otherActions,
   children,
 }: {
   query: UseQueryResult<SourceResult<T>>;
   label: string;
+  /** Another way to connect, beside signing in with Google. */
+  otherActions?: ReactNode;
   children: (items: T[]) => ReactNode;
 }) {
   if (query.isPending) return <RowsSkeleton rows={6} />;
@@ -37,10 +41,42 @@ export function SourceGate<T>({
     );
   }
   if (query.data.state === "ok") return <>{children(query.data.items)}</>;
-  return <SourceEmptyState result={query.data} label={label} />;
+  return <SourceEmptyState result={query.data} label={label} otherActions={otherActions} />;
 }
 
-function SourceEmptyState({ result, label }: { result: UnavailableResult; label: string }) {
+function MailNotConnected({ label, otherActions }: { label: string; otherActions?: ReactNode }) {
+  const otherMail = useAccounts().data?.otherMail;
+  return otherMail?.email ? (
+    <EmptyState
+      placement="viewport"
+      title="Email Needs a New Password"
+      description={`The server stopped accepting the saved password for ${otherMail.email}.`}
+      actions={<MailAccountConnect label="Enter a New Password" />}
+    />
+  ) : (
+    <EmptyState
+      placement="viewport"
+      title="Connect Gmail"
+      description={`Add a Gmail app password to show your ${label}. It takes about a minute.`}
+      actions={
+        <>
+          <GmailConnect />
+          {otherActions}
+        </>
+      }
+    />
+  );
+}
+
+function SourceEmptyState({
+  result,
+  label,
+  otherActions,
+}: {
+  result: UnavailableResult;
+  label: string;
+  otherActions?: ReactNode;
+}) {
   const requestAccess = useRequestRemindersAccess();
 
   switch (result.state) {
@@ -59,7 +95,12 @@ function SourceEmptyState({ result, label }: { result: UnavailableResult; label:
           placement="viewport"
           title="Google Sign-In Unavailable"
           description="This build can't open Google sign-in yet. Open Settings → Sources for account status, or try again after an update."
-          actions={<Button onClick={() => void openSettings()}>Open Settings</Button>}
+          actions={
+            <>
+              <Button onClick={() => void openSettings()}>Open Settings</Button>
+              {otherActions}
+            </>
+          }
         />
       );
     case "not-connected":
@@ -68,7 +109,12 @@ function SourceEmptyState({ result, label }: { result: UnavailableResult; label:
           placement="viewport"
           title="Google Isn't Connected"
           description={`Sign in with Google to show your ${label}.`}
-          actions={<GoogleConnect />}
+          actions={
+            <>
+              <GoogleConnect />
+              {otherActions}
+            </>
+          }
         />
       );
     case "not-granted":
@@ -81,14 +127,7 @@ function SourceEmptyState({ result, label }: { result: UnavailableResult; label:
         />
       );
     case "mail-not-connected":
-      return (
-        <EmptyState
-          placement="viewport"
-          title="Connect Gmail"
-          description={`Add a Gmail app password to show your ${label}. It takes about a minute.`}
-          actions={<GmailConnect />}
-        />
-      );
+      return <MailNotConnected label={label} otherActions={otherActions} />;
     case "no-access":
       return result.access === "not-determined" ? (
         <EmptyState
@@ -131,12 +170,16 @@ export function sourceHint(
 }
 
 /** Short status for summary tiles. */
-export function sourceStatusShort(result: SourceResult<unknown> | undefined): string | null {
+export function sourceStatusShort(
+  result: SourceResult<unknown> | undefined,
+  otherMail = false,
+): string | null {
   if (!result || result.state === "ok") return null;
   if (result.state === "no-access") return "Needs access";
   if (result.state === "needs-setup") return "Sign-in unavailable";
   if (result.state === "disabled") return "Turned off";
   if (result.state === "not-granted") return "Needs permission";
-  if (result.state === "mail-not-connected") return "Connect Gmail";
+  if (result.state === "mail-not-connected")
+    return otherMail ? "Needs a new password" : "Connect Gmail";
   return "Not signed in";
 }
