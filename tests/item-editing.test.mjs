@@ -63,7 +63,7 @@ export function demoEventsForDays() { return { state: "ok", items: [] }; }
 `;
 
 const pendingStub = `export async function trackPendingWrite(operation) { return Promise.resolve().then(operation); }`;
-const agendaStub = `export async function removeDeletedAgendaEvent(scope, eventId) { const state = globalThis.__itemEditFixture; state.calls.push(['event:unlink', {scope,eventId}]); if (state.reconcileFails) throw new Error('disk unavailable'); return {focusKeys: [], duplicateLinks: [], scheduledBlocks: []}; }`;
+const agendaStub = `export async function markGoogleTaskEvents(events) { return events; } export async function removeDeletedAgendaEvent(scope, eventId) { const state = globalThis.__itemEditFixture; state.calls.push(['event:unlink', {scope,eventId}]); if (state.reconcileFails) throw new Error('disk unavailable'); return {focusKeys: [], duplicateLinks: [], scheduledBlocks: []}; }`;
 const productivityStub = `
 const state = () => globalThis.__itemEditFixture;
 export async function requireAgendaScope() { return state().scope; }

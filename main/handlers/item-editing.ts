@@ -24,7 +24,7 @@ import {
 } from "../services/apple-calendar.js";
 import { assertNotDemo, demoEventsForDays, isDemoMode } from "../services/demo-data.js";
 import { trackPendingWrite } from "../services/pending-writes.js";
-import { removeDeletedAgendaEvent } from "../services/agenda-store.js";
+import { markGoogleTaskEvents, removeDeletedAgendaEvent } from "../services/agenda-store.js";
 import {
   reconcileReminderAgendaState,
   requireAgendaScope,
@@ -281,7 +281,7 @@ export function registerItemEditingHandlers(): void {
           : calendarWrite(() => updateEvent(input)),
       );
       ipcMain.broadcast("data:changed", { source: "calendar" });
-      return updated;
+      return (await markGoogleTaskEvents([updated]))[0];
     },
   );
 

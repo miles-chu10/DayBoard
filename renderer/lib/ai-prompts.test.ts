@@ -180,9 +180,15 @@ const macEvent = event({
   calendarName: "Home",
   provider: "apple",
 });
+const plannedTask = event({
+  ...macEvent,
+  id: "a-2",
+  title: "Google task planned on iCloud",
+  fromGoogleTask: true,
+});
 const googleTask = todo({ key: "tasks:g", title: "Google tax filing" });
 const reminder = todo({ key: "reminders:r", source: "reminders", title: "Buy milk reminder" });
-const GOOGLE_TEXT = ["Google board meeting", "Google tax filing"];
+const GOOGLE_TEXT = ["Google board meeting", "Google tax filing", "Google task planned on iCloud"];
 const APPLE_TEXT = ["Dentist on iCloud", "Buy milk reminder"];
 
 function assertWithheld(prompt: string) {
@@ -217,7 +223,7 @@ test("the Assistant snapshot leaves out Google Calendar and Google Tasks when no
   const input = {
     todos: [googleTask, reminder],
     todosAvailable: true,
-    calendar: { state: "ok" as const, items: [googleEvent, macEvent] },
+    calendar: { state: "ok" as const, items: [googleEvent, macEvent, plannedTask] },
     mail: { state: "ok" as const, items: [] },
     triage: {},
     userEmail: "user@example.test",
@@ -248,7 +254,7 @@ test("briefing, priorities and weekly review follow the same rule", () => {
     buildBriefingPrompt({
       todos: [googleTask, reminder],
       todosAvailable: true,
-      calendar: { state: "ok", items: [googleEvent, macEvent] },
+      calendar: { state: "ok", items: [googleEvent, macEvent, plannedTask] },
       mail: { state: "ok", items: [] },
       triage: {},
       googleData,
@@ -259,7 +265,7 @@ test("briefing, priorities and weekly review follow the same rule", () => {
         { key: "i1", todo: googleTask },
         { key: "i2", todo: reminder },
       ],
-      [googleEvent, macEvent],
+      [googleEvent, macEvent, plannedTask],
       [],
       googleData,
     );
@@ -267,7 +273,7 @@ test("briefing, priorities and weekly review follow the same rule", () => {
     buildWeeklyReviewPrompt({
       since: "2026-09-23T00:00:00Z",
       completed: [googleTask, reminder],
-      pastEvents: [googleEvent, macEvent],
+      pastEvents: [googleEvent, macEvent, plannedTask],
       overdue: [],
       upcoming: [],
       googleData,

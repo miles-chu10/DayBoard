@@ -76,6 +76,7 @@ import {
   getAgendaState,
   prepareAgendaBlock,
   redirectAgendaBlock,
+  markGoogleTaskEvents,
   removeAgendaDuplicateLink,
   removeAgendaScheduledBlock,
   setAgendaDuplicateLink,
@@ -373,7 +374,7 @@ export async function calendarEvents(
 ): Promise<SourceResult<CalendarEventItem>> {
   const { email, connected } = await getGoogleStatus();
   try {
-    return await listCalendarEvents({
+    const result = await listCalendarEvents({
       start,
       end,
       visibility,
@@ -382,6 +383,9 @@ export async function calendarEvents(
       google: () => listEventsBetweenWithCoverage(start, end, visibility, email),
       authReason: googleAuthReason,
     });
+    return result.state === "ok"
+      ? { ...result, items: await markGoogleTaskEvents(result.items) }
+      : result;
   } catch (error) {
     logger.error("productivity", `${channel} failed`, error);
     throw error;
@@ -560,9 +564,13 @@ async function verifyAgendaAvailability(input: AgendaCreateBlockInput): Promise<
   if (collision) throw new Error(`That time overlaps “${collision.title}”. Choose another time.`);
 }
 
-async function persistAgendaBlock(scope: string, block: AgendaScheduledBlock): Promise<void> {
+async function persistAgendaBlock(
+  scope: string,
+  block: AgendaScheduledBlock,
+  fromGoogleTask: boolean,
+): Promise<void> {
   try {
-    const state = await completeAgendaBlock(scope, block);
+    const state = await completeAgendaBlock(scope, block, fromGoogleTask);
     if (
       !state.scheduledBlocks.some(
         (entry) => entry.taskKey === block.taskKey && entry.eventId === block.eventId,
@@ -584,8 +592,14 @@ async function findPlannedEvent(
   sentTo: string,
   target: string,
 ): Promise<string | null> {
-  if (sentTo !== "google")
+  if (sentTo !== "google") {
+    // Without access EventKit lists no events, which must not be read as "never created".
+    if ((await getCalendarAccess()) !== "full-access")
+      throw new Error(
+        "This block may already be on your iCloud calendar. Allow DayBoard access to your iCloud calendars and try again, or choose another time.",
+      );
     return (await findAppleEvent(input, nativeCalendarId(sentTo) ? sentTo : null))?.eventId ?? null;
+  }
   try {
     const event = await findAgendaEvent(input.requestId, new Date(`${input.date}T00:00:00.000Z`));
     return event?.id ?? null;
@@ -645,7 +659,7 @@ async function createAgendaBlock(
     const existing = await findPlannedEvent(input, sentTo, target);
     if (existing) {
       const block = link(existing);
-      await persistAgendaBlock(scope, block);
+      await persistAgendaBlock(scope, block, input.task.source === "tasks");
       return block;
     }
     if (sentTo !== target) await redirectAgendaBlock(scope, input.requestId, target);
@@ -670,7 +684,7 @@ async function createAgendaBlock(
       ? (await createAgendaEvent(event, input.requestId)).id
       : (await createAppleEvent(event, destination.calendarId ?? undefined)).eventId;
   const block = link(eventId);
-  await persistAgendaBlock(scope, block);
+  await persistAgendaBlock(scope, block, input.task.source === "tasks");
   ipcMain.broadcast("data:changed", { source: "calendar" });
   return block;
 }

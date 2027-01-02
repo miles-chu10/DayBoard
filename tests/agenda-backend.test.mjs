@@ -162,7 +162,7 @@ export async function createAppleEvent(input, calendarId) {
   state.failMacCreateOnce = null;
   if (failure === "before") throw new Error("synthetic EventKit failure");
   const event = { calendarId: calendarId ?? "apple:default", id: "ek-" + state.macCalls.creates.length,
-    title: input.title, allDay: false,
+    title: input.title, allDay: false, provider: "apple",
     start: input.date + "T" + input.startTime + ":00-07:00", end: input.date + "T" + input.endTime + ":00-07:00" };
   state.macEvents.push(event);
   if (failure === "after") throw new Error("synthetic EventKit timeout");
@@ -569,6 +569,59 @@ test("a first attempt reports an event already at that time instead of adopting 
     await assert.rejects(invoke("agenda:createBlock", input), /overlaps/);
     assert.equal(state.macCalls.creates.length, 0);
     assert.deepEqual(state.macCalls.finds, []);
+  });
+});
+
+test("an iCloud retry without Calendar access is refused instead of adding a second event", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    state.macAccess = "full-access";
+    state.settings.calendar.newEvents = "apple:home";
+    state.failMacCreateOnce = "after";
+    await assert.rejects(invoke("agenda:createBlock", blockInput()), /EventKit timeout/);
+
+    // Without access EventKit lists nothing, which would read as "the first attempt failed".
+    state.macAccess = "denied";
+    state.settings.calendar.newEvents = "google";
+    await assert.rejects(
+      invoke("agenda:createBlock", blockInput()),
+      /may already be on your iCloud calendar/,
+    );
+    assert.equal(state.calls.creates, 0);
+
+    state.macAccess = "full-access";
+    assert.equal((await invoke("agenda:createBlock", blockInput())).eventId, "ek-1");
+    assert.equal(state.calls.creates, 0);
+  });
+});
+
+test("a Google task planned on an iCloud calendar stays marked as Google data", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    state.macAccess = "full-access";
+    state.settings.calendar.newEvents = "apple:home";
+    const day = { startDate: "2027-03-14", days: 1 };
+    const marks = async (call) =>
+      (await call("calendar:listRange", day)).items.map((item) => item.fromGoogleTask ?? false);
+
+    const block = await invoke("agenda:createBlock", blockInput());
+    await invoke(
+      "agenda:createBlock",
+      blockInput({
+        requestId: "22222222-2222-4222-8222-222222222222",
+        task: reminderTask,
+        startTime: "11:00",
+        endTime: "11:30",
+      }),
+    );
+    assert.deepEqual(await marks(invoke), [true, false], "only the Google task is marked");
+
+    // Removing DayBoard's link leaves the event, and its text, on the calendar.
+    await invoke("agenda:removeScheduledBlock", { taskKey: block.taskKey, eventId: block.eventId });
+    assert.deepEqual(await marks(invoke), [true, false]);
+    // It holds after a restart and for whichever account is signed in.
+    state.email = "second@example.test";
+    assert.deepEqual(await marks(await loadHarness(state)), [true, false]);
   });
 });
 

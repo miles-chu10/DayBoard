@@ -88,7 +88,7 @@ export function useMeetingPrep(event: CalendarEventItem) {
   /** Why prep can't run for this event, or null when it can. */
   const unavailable =
     !googleData && isGoogleCalendarEvent(event)
-      ? "Meeting prep isn't available for Google Calendar events with your AI provider. Use an OpenAI, Anthropic, xAI, Groq or OpenRouter API key in Settings → AI."
+      ? "Meeting prep isn't available for events from Google Calendar or Google Tasks with your AI provider. Use an OpenAI, Anthropic, xAI, Groq or OpenRouter API key in Settings → AI."
       : null;
 
   useEffect(() => {

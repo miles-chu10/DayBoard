@@ -26,6 +26,7 @@ export const reminders = {
   createReminder: () => fixture().updated,
 };
 export const systemPreferences = { openPrivacySettings: async () => {} };
+export const logger = { warn() {}, info() {}, error() {} };
 `;
 
 function backendPlugin() {
@@ -366,5 +367,44 @@ test("deleting an iCloud event releases its planning link even after the event w
       state.scheduledBlocks.map((entry) => entry.requestId),
       ["other", "google"],
     );
+  });
+});
+
+test("events planned from Google tasks stay marked until they are deleted, and unreadable records mark every Mac event", async () => {
+  await withStore(async (userData) => {
+    const store = await load("main/services/agenda-store.ts");
+    const { encodeAppleEventId } = await load("shared/apple-calendar.ts");
+    const eventId = (id, start) =>
+      encodeAppleEventId({ id, occurrenceDate: null, start: `2027-03-14T${start}:00.000Z` });
+    const block = { taskKey: "task:l:1", date: "2027-03-14", startTime: "09:00", endTime: "09:30" };
+    await store.completeAgendaBlock(
+      "a",
+      { ...block, requestId: "1", eventId: eventId("p", "16:00") },
+      true,
+    );
+    await store.completeAgendaBlock("a", {
+      ...block,
+      requestId: "2",
+      eventId: eventId("r", "18:00"),
+    });
+
+    // Moving the event changes the time in its ID, not which event it is.
+    const moved = { id: eventId("p", "20:00"), provider: "apple" };
+    const reminder = { id: eventId("r", "18:00"), provider: "apple" };
+    const google = { id: "g", provider: "google" };
+    const marks = async (from) =>
+      (await from.markGoogleTaskEvents([moved, reminder, google])).map((e) => !!e.fromGoogleTask);
+    assert.deepEqual(await marks(store), [true, false, false]);
+    assert.deepEqual(await marks(await load("main/services/agenda-store.ts")), [
+      true,
+      false,
+      false,
+    ]);
+
+    await store.removeDeletedAgendaEvent("a", moved.id);
+    assert.deepEqual(await marks(store), [false, false, false]);
+
+    await writeFile(path.join(userData, "agenda-state.json"), "{broken", "utf8");
+    assert.deepEqual(await marks(await load("main/services/agenda-store.ts")), [true, true, false]);
   });
 });
