@@ -1433,10 +1433,7 @@ test("the receipt asks how buyers found DayBoard after the key and its steps", a
 
 test("the buy page says tax is included, and phones see the payment card first", async () => {
   const html = await (await setup().call("/buy")).text();
-  assert.match(
-    html,
-    /<b>\$5<\/b><\/p><p class="tax">Tax included\.<\/p><button id="buy"/,
-  );
+  assert.match(html, /<b>\$5<\/b><\/p><p class="tax">Tax included\.<\/p><button id="buy"/);
   const phone = html.slice(html.indexOf("@media (max-width:860px)"));
   assert.match(phone, /\.card\{position:static;order:-1;/);
 });
