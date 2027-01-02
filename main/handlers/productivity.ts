@@ -592,6 +592,7 @@ async function persistAgendaBlock(
 
 /** The event an earlier attempt at this request created, looked up where that attempt sent it. */
 async function findPlannedEvent(
+  scope: string,
   input: AgendaCreateBlockInput,
   sentTo: string,
   target: string,
@@ -604,12 +605,17 @@ async function findPlannedEvent(
       );
     return (await findAppleEvent(input, nativeCalendarId(sentTo) ? sentTo : null))?.eventId ?? null;
   }
+  // This scope is only used while signed out of Google, so nothing was ever added there.
+  if (scope === "local") return null;
   try {
     const event = await findAgendaEvent(input.requestId, new Date(`${input.date}T00:00:00.000Z`));
     return event?.id ?? null;
   } catch (error) {
-    // Without Google Calendar there is nothing to find, and new events no longer go there.
-    if (target !== "google" && error instanceof GoogleAuthError) return null;
+    // Without access the event can't be seen, which must not be read as "never created".
+    if (target !== "google" && error instanceof GoogleAuthError)
+      throw new Error(
+        "This block may already be on your Google Calendar. Reconnect Google Calendar and try again, or choose another time.",
+      );
     throw error;
   }
 }
@@ -636,14 +642,14 @@ async function createAgendaBlock(
   const googleData = await verifyAgendaTodo(input);
   const destination = await newEventTarget();
   const target = destinationKey(destination);
+  const sent = { destination: target, ...(googleData ? { googleTaskTitle: input.title } : {}) };
   const prepared = await prepareAgendaBlock(scope, {
     requestId: input.requestId,
     taskKey: input.task.key,
     date: input.date,
     startTime: input.startTime,
     endTime: input.endTime,
-    destination: target,
-    ...(googleData ? { googleTaskTitle: input.title } : {}),
+    ...sent,
   });
   if (prepared.block) {
     if (
@@ -674,15 +680,14 @@ async function createAgendaBlock(
     endTime: input.endTime,
     requestId: input.requestId,
   });
-  if (prepared.resumed) {
-    const sentTo = prepared.pending.destination ?? "google";
-    const existing = await findPlannedEvent(input, sentTo, target);
+  const sentTo = prepared.resumed ? (prepared.pending.destination ?? "google") : null;
+  if (sentTo) {
+    const existing = await findPlannedEvent(scope, input, sentTo, target);
     if (existing) {
       const block = link(existing);
       await persistAgendaBlock(scope, block, googleData);
       return block;
     }
-    if (sentTo !== target) await redirectAgendaBlock(scope, input.requestId, target);
   }
 
   try {
@@ -691,6 +696,8 @@ async function createAgendaBlock(
     await abandonAgendaBlock(scope, input.requestId);
     throw error;
   }
+  // Only now: until the calendar was listed, the old record could still identify an earlier event.
+  if (sentTo) await redirectAgendaBlock(scope, input.requestId, sent);
   const event: CreateEventInput = {
     title: input.title,
     date: input.date,
@@ -699,18 +706,23 @@ async function createAgendaBlock(
     timeZone: input.timeZone,
     notes: input.notes,
   };
+  const toGoogle = destination.kind === "google";
   let eventId: string;
-  if (destination.kind === "google") {
-    eventId = (await createAgendaEvent(event, input.requestId)).id;
-  } else {
-    try {
-      eventId = await addAppleEvent(event, destination.calendarId, googleData);
-    } catch (error) {
-      // Calendar refused it, so there is nothing to find later. An earlier attempt may have worked.
-      if (!prepared.resumed && !(error instanceof NoReplyError))
-        await abandonAgendaBlock(scope, input.requestId);
-      throw error;
+  try {
+    eventId = toGoogle
+      ? (await createAgendaEvent(event, input.requestId)).id
+      : await addAppleEvent(event, destination.calendarId, googleData);
+  } catch (error) {
+    const refused = toGoogle ? error instanceof GoogleAuthError : !(error instanceof NoReplyError);
+    if (refused) {
+      // Nothing was added now. Google's lookup is exact, but an earlier iCloud try may still show up.
+      if (!sentTo || sentTo === "google") await abandonAgendaBlock(scope, input.requestId);
+      else {
+        const { googleTaskTitle } = prepared.pending;
+        await redirectAgendaBlock(scope, input.requestId, { destination: sentTo, googleTaskTitle });
+      }
     }
+    throw error;
   }
   const block = link(eventId);
   await persistAgendaBlock(scope, block, googleData);

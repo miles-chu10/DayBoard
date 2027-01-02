@@ -47,6 +47,8 @@ const pendingReconciliations = new Map<string, KeyReplacement[]>();
 const pendingDeletedEvents = new Map<string, Set<string>>();
 /** Google data events that couldn't be saved yet. They count at once and go out with the next save. */
 const unsavedGoogleEvents = new Set<string>();
+/** Requests a crash cut short: on a Mac calendar, their events may exist without a saved ID. */
+const interruptedRequests = new Set<string>();
 
 function statePath(): string {
   return path.join(app.getPath("userData"), "agenda-state.json");
@@ -225,6 +227,9 @@ async function load(): Promise<AgendaFile> {
     if (!(await readFileIfExists(backup))) await writeFileAtomic(backup, raw);
   }
   cached = normalizeFile(parsed);
+  for (const { pendingBlocks } of Object.values(cached.accounts))
+    for (const { requestId, destination = "google" } of pendingBlocks)
+      if (destination !== "google") interruptedRequests.add(requestId);
   return cached;
 }
 
@@ -329,15 +334,15 @@ export function prepareAgendaBlock(
   });
 }
 
-/** Records where a resumed request is about to be created, so a later retry looks there. */
+/** Records where a resumed request is being sent, and the title its event gets, for a later retry. */
 export function redirectAgendaBlock(
   scope: string,
   requestId: string,
-  destination: string,
+  sent: Pick<PendingBlock, "destination" | "googleTaskTitle">,
 ): Promise<void> {
   return update(scope, (state) => {
     state.pendingBlocks = state.pendingBlocks.map((entry) =>
-      entry.requestId === requestId ? { ...entry, destination } : entry,
+      entry.requestId === requestId ? { ...entry, ...sent } : entry,
     );
   });
 }
@@ -413,15 +418,16 @@ export async function markGoogleTaskEvents(
       ...states.flatMap((state) => state.googleTaskEvents),
       ...unsavedGoogleEvents,
     ]);
-    // Blocks still being added, or cut short by a crash.
-    const pending = new Set(
-      states.flatMap((state) => state.pendingBlocks.map((block) => block.googleTaskTitle?.trim())),
-    );
+    const pending = states.flatMap((state) => state.pendingBlocks);
     planned = (event) => {
       if (ids.has(providerEventId(event.id))) return true;
-      const unconfirmed = ids.has(unconfirmedTitle(event.title));
+      const blocks = pending.filter((block) => block.googleTaskTitle?.trim() === event.title);
+      // A block still being added gets its ID when it's done, so its title marks events only until then.
+      const unconfirmed =
+        ids.has(unconfirmedTitle(event.title)) ||
+        blocks.some((block) => interruptedRequests.has(block.requestId));
       if (unconfirmed) unrecorded.push(event.id);
-      return unconfirmed || pending.has(event.title);
+      return unconfirmed || blocks.length > 0;
     };
   } catch (error) {
     logger.warn("agenda", "Could not read which events hold Google data", error);
