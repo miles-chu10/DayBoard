@@ -1,6 +1,6 @@
 # Screenshot gallery
 
-Captured January 1, 2027 (Pacific) on a GitHub-hosted Mac from `872a5de`, whose app code is the same as
+Captured January 1, 2027 (Pacific) on a GitHub-hosted Mac from `5db903a`, whose app code is the same as
 the published DayBoard 1.3.29, using the repository's fictional demo fixtures. Captured with Node 24.
 
 Each theme includes Home, the docked Assistant, Agenda, Calendar week/month, Tasks, Reminders,
