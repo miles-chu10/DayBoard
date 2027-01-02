@@ -25,16 +25,19 @@ import type {
   MailItem,
 } from "@main/shared-types";
 
+import { isAppleCalendarId } from "../../shared/apple-calendar";
 import { getAvailableSlots, findRelatedTodos, findTimedTwin } from "../lib/agenda";
 import { assistantProvider } from "../lib/ai-models";
 import { buildRelatedContextPrompt } from "../lib/ai-prompts";
 import { formatClock, formatMailDate, shortDate } from "../lib/dates";
 import { mayShareGoogleData } from "../lib/google-data";
 import { errorMessage, openExternal } from "../lib/ipc";
+import { newEventPlace } from "../lib/new-events";
 import {
   useAccounts,
   useAgendaState,
   useCalendarRange,
+  useMacCalendars,
   useReminders,
   useToggleTodo,
 } from "../lib/queries";
@@ -118,7 +121,8 @@ export function AgendaDetailDialog({
   onClose: () => void;
 }) {
   const settings = useSettings().data;
-  const accountEmail = useAccounts().data?.google.email;
+  const accounts = useAccounts().data;
+  const accountEmail = accounts?.google.email;
   const navigate = useNavigate();
   const toggle = useToggleTodo();
   const agenda = useAgendaState();
@@ -137,6 +141,13 @@ export function AgendaDetailDialog({
   const calendarOn = sourceOn(settings, "calendar");
   const canPlan = calendarOn && Boolean(todoRef);
   const range = useCalendarRange(date, 1, planning && canPlan);
+  const newEvents = settings?.calendar.newEvents ?? "";
+  const macCalendars = useMacCalendars(
+    planning && canPlan && accounts?.calendar === "full-access" && isAppleCalendarId(newEvents),
+  );
+  const destination = accounts
+    ? newEventPlace(newEvents, accounts, macCalendars.data?.calendars)
+    : null;
   const assistantOn = featureOn(settings, "assistant");
   const focusKeys = agenda.data?.focusKeys ?? [];
   const groupKeys = linkedGroupKeys(agenda.data?.duplicateLinks, todo.key);
@@ -312,7 +323,8 @@ export function AgendaDetailDialog({
 
   const subtitle = `${todo.source === "tasks" ? "Google Tasks" : "Apple Reminders"} · ${todo.listTitle}`;
   const confirmDisabled = Boolean(
-    planning && (!selectedStart || !planningAvailable || range.isFetching),
+    planning &&
+    (!selectedStart || !planningAvailable || range.isFetching || destination?.kind === null),
   );
   const body = (
     <div className="flex flex-col gap-4">
@@ -652,11 +664,16 @@ export function AgendaDetailDialog({
               </div>
             ) : null}
             {selectedStart && selectedEnd ? (
-              <Callout color="blue">
-                Preview: creates a new block on primary Google Calendar for {shortDate(date)},{" "}
-                {formatClock(localTime(selectedStart))}–{formatClock(localTime(selectedEnd))} (
-                {timezone}). The original task stays unchanged.
-              </Callout>
+              destination?.kind === null ? (
+                <Callout color="orange">{destination.problem}</Callout>
+              ) : (
+                <Callout color="blue">
+                  Preview: creates a new block on {destination?.label ?? "your calendar"} for{" "}
+                  {shortDate(date)}, {formatClock(localTime(selectedStart))}–
+                  {formatClock(localTime(selectedEnd))} ({timezone}). The original task stays
+                  unchanged.
+                </Callout>
+              )
             ) : null}
             {planningError ? <Callout color="orange">{planningError}</Callout> : null}
           </>

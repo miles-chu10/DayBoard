@@ -1,10 +1,16 @@
 import * as path from "node:path";
 
-import { app } from "../platform/index.js";
+import { app, logger } from "../platform/index.js";
 
-import type { AgendaDuplicateLink, AgendaScheduledBlock, AgendaState } from "../shared-types.js";
+import type {
+  AgendaDuplicateLink,
+  AgendaScheduledBlock,
+  AgendaState,
+  CalendarEventItem,
+} from "../shared-types.js";
 import { createSerialQueue, readFileIfExists, writeFileAtomic } from "./file-store.js";
 import { mutateAndPersist } from "./agenda-utils.js";
+import { decodeAppleEventId } from "../../shared/apple-calendar.js";
 
 interface PendingBlock {
   requestId: string;
@@ -12,10 +18,16 @@ interface PendingBlock {
   date: string;
   startTime: string;
   endTime: string;
+  /** Where the block was sent (see `destinationKey`). Missing on older records: Google. */
+  destination?: string;
+  /** Set for Google tasks: its event may exist without an ID to recognize it by. */
+  googleTaskTitle?: string;
 }
 
 interface StoredAgendaState extends AgendaState {
   pendingBlocks: PendingBlock[];
+  /** Events planned from Google tasks. Never removed: an unlinked event keeps the task's text. */
+  googleTaskEvents: string[];
 }
 
 interface AgendaFile {
@@ -34,7 +46,13 @@ function statePath(): string {
 }
 
 function emptyState(): StoredAgendaState {
-  return { focusKeys: [], duplicateLinks: [], scheduledBlocks: [], pendingBlocks: [] };
+  return {
+    focusKeys: [],
+    duplicateLinks: [],
+    scheduledBlocks: [],
+    pendingBlocks: [],
+    googleTaskEvents: [],
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -113,19 +131,29 @@ function normalizePendingBlocks(value: unknown): PendingBlock[] {
   const blocks: PendingBlock[] = [];
   for (const entry of value) {
     if (!isRecord(entry)) throw new Error("Agenda state contains an invalid pending operation.");
-    const { requestId, taskKey, date, startTime, endTime } = entry;
+    const { requestId, taskKey, date, startTime, endTime, destination, googleTaskTitle } = entry;
     if (
       typeof requestId !== "string" ||
       typeof taskKey !== "string" ||
       typeof date !== "string" ||
       typeof startTime !== "string" ||
-      typeof endTime !== "string"
+      typeof endTime !== "string" ||
+      (destination !== undefined && typeof destination !== "string") ||
+      (googleTaskTitle !== undefined && typeof googleTaskTitle !== "string")
     ) {
       throw new Error("Agenda state contains an invalid pending operation.");
     }
     if (seen.has(requestId)) continue;
     seen.add(requestId);
-    blocks.push({ requestId, taskKey, date, startTime, endTime });
+    blocks.push({
+      requestId,
+      taskKey,
+      date,
+      startTime,
+      endTime,
+      ...(destination ? { destination } : {}),
+      ...(googleTaskTitle ? { googleTaskTitle } : {}),
+    });
   }
   return blocks;
 }
@@ -138,6 +166,7 @@ function normalizeState(value: unknown): StoredAgendaState {
     duplicateLinks: normalizeDuplicateLinks(raw.duplicateLinks),
     scheduledBlocks: normalizeScheduledBlocks(raw.scheduledBlocks),
     pendingBlocks: normalizePendingBlocks(raw.pendingBlocks),
+    googleTaskEvents: strings(raw.googleTaskEvents),
   };
 }
 
@@ -252,10 +281,16 @@ export function removeAgendaDuplicateLink(
   });
 }
 
+/** Reserves a request. `resumed` means an earlier attempt may already have created its event. */
 export function prepareAgendaBlock(
   scope: string,
   pending: PendingBlock,
-): Promise<{ block: AgendaScheduledBlock | null; pending: PendingBlock; slotTaken: boolean }> {
+): Promise<{
+  block: AgendaScheduledBlock | null;
+  pending: PendingBlock;
+  resumed: boolean;
+  slotTaken: boolean;
+}> {
   return update(scope, (state) => {
     const block =
       state.scheduledBlocks.find((entry) => entry.requestId === pending.requestId) ?? null;
@@ -279,7 +314,20 @@ export function prepareAgendaBlock(
       ),
     );
     if (!existing && !block && !slotTaken) state.pendingBlocks = [...state.pendingBlocks, pending];
-    return { block, pending: existing ?? pending, slotTaken };
+    return { block, pending: existing ?? pending, resumed: Boolean(existing), slotTaken };
+  });
+}
+
+/** Records where a resumed request is about to be created, so a later retry looks there. */
+export function redirectAgendaBlock(
+  scope: string,
+  requestId: string,
+  destination: string,
+): Promise<void> {
+  return update(scope, (state) => {
+    state.pendingBlocks = state.pendingBlocks.map((entry) =>
+      entry.requestId === requestId ? { ...entry, destination } : entry,
+    );
   });
 }
 
@@ -292,8 +340,11 @@ export function abandonAgendaBlock(scope: string, requestId: string): Promise<vo
 export function completeAgendaBlock(
   scope: string,
   block: AgendaScheduledBlock,
+  fromGoogleTask = false,
 ): Promise<AgendaState> {
   return update(scope, (state) => {
+    if (fromGoogleTask)
+      state.googleTaskEvents = strings([...state.googleTaskEvents, providerEventId(block.eventId)]);
     if (!state.scheduledBlocks.some((entry) => entry.requestId === block.requestId)) {
       state.scheduledBlocks = [...state.scheduledBlocks, block];
     }
@@ -317,18 +368,50 @@ export function removeAgendaScheduledBlock(
   });
 }
 
+/** An iCloud event's ID also carries its time, which changes when the event is moved. */
+function providerEventId(eventId: string): string {
+  return decodeAppleEventId(eventId)?.id ?? eventId;
+}
+
+/**
+ * Marks Mac events planned from a Google task, under any account, so AI features treat them as
+ * Google data. If the records can't be read, every Mac event is marked rather than risk sharing one.
+ */
+export async function markGoogleTaskEvents(
+  events: CalendarEventItem[],
+): Promise<CalendarEventItem[]> {
+  if (!events.some((event) => event.provider === "apple")) return events;
+  let planned = (_event: CalendarEventItem) => true;
+  try {
+    const states = Object.values((await load()).accounts);
+    const ids = new Set(states.flatMap((state) => state.googleTaskEvents));
+    const unconfirmed = new Set(
+      states.flatMap((state) => state.pendingBlocks.map((block) => block.googleTaskTitle?.trim())),
+    );
+    planned = (event) => ids.has(providerEventId(event.id)) || unconfirmed.has(event.title);
+  } catch (error) {
+    logger.warn("agenda", "Could not read which events were planned from Google tasks", error);
+  }
+  return events.map((event) =>
+    event.provider === "apple" && planned(event) ? { ...event, fromGoogleTask: true } : event,
+  );
+}
+
 /** A confirmed provider deletion must release its exact saved planning slot. */
 export function removeDeletedAgendaEvent(scope: string, eventId: string): Promise<AgendaState> {
   const pending = pendingDeletedEvents.get(scope) ?? new Set<string>();
   pending.add(eventId);
   pendingDeletedEvents.set(scope, pending);
+  const deletedId = providerEventId(eventId);
   return update(scope, (state) => {
     const requestIds = new Set(
       state.scheduledBlocks
-        .filter((block) => block.eventId === eventId)
+        .filter((block) => providerEventId(block.eventId) === deletedId)
         .map((block) => block.requestId),
     );
-    state.scheduledBlocks = state.scheduledBlocks.filter((block) => block.eventId !== eventId);
+    state.scheduledBlocks = state.scheduledBlocks.filter(
+      (block) => providerEventId(block.eventId) !== deletedId,
+    );
     state.pendingBlocks = state.pendingBlocks.filter((block) => !requestIds.has(block.requestId));
     return publicState(state);
   }).then((state) => {

@@ -24,7 +24,7 @@ import {
 } from "../services/apple-calendar.js";
 import { assertNotDemo, demoEventsForDays, isDemoMode } from "../services/demo-data.js";
 import { trackPendingWrite } from "../services/pending-writes.js";
-import { removeDeletedAgendaEvent } from "../services/agenda-store.js";
+import { markGoogleTaskEvents, removeDeletedAgendaEvent } from "../services/agenda-store.js";
 import {
   reconcileReminderAgendaState,
   requireAgendaScope,
@@ -281,7 +281,7 @@ export function registerItemEditingHandlers(): void {
           : calendarWrite(() => updateEvent(input)),
       );
       ipcMain.broadcast("data:changed", { source: "calendar" });
-      return updated;
+      return (await markGoogleTaskEvents([updated]))[0];
     },
   );
 
@@ -318,10 +318,23 @@ export function registerItemEditingHandlers(): void {
       const raw = asObject(payload, "calendar:delete");
       const scope = await requireAgendaScope();
       return withScope(payload, "calendar:delete", async () => {
+        // A deleted event must also release the task it was planned for.
+        const unlinkPlan = async () => {
+          try {
+            const state = await removeDeletedAgendaEvent(scope, input.eventId);
+            ipcMain.broadcast("agenda:changed", { scope, state });
+            return {};
+          } catch {
+            return {
+              agendaSaveError:
+                "The event was deleted, but DayBoard could not remove its saved planning link. Keep the app open and refresh before planning it again.",
+            };
+          }
+        };
         if (isAppleCalendarId(input.calendarId)) {
           await deleteAppleEvent(input.calendarId, input.eventId);
           ipcMain.broadcast("data:changed", { source: "calendar" });
-          return {};
+          return unlinkPlan();
         }
         const calendars = await listCalendars();
         const primary =
@@ -332,18 +345,7 @@ export function registerItemEditingHandlers(): void {
         requireExpectedAgendaScope(raw, await requireAgendaScope(), "calendar:delete");
         await calendarWrite(() => deleteEvent(input.calendarId, input.eventId));
         ipcMain.broadcast("data:changed", { source: "calendar" });
-        if (primary) {
-          try {
-            const state = await removeDeletedAgendaEvent(scope, input.eventId);
-            ipcMain.broadcast("agenda:changed", { scope, state });
-          } catch {
-            return {
-              agendaSaveError:
-                "Google Calendar deleted the event, but DayBoard could not remove its saved planning link. Keep the app open and refresh before planning it again.",
-            };
-          }
-        }
-        return {};
+        return primary ? unlinkPlan() : {};
       });
     },
   );

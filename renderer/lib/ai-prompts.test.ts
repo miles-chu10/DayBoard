@@ -16,6 +16,7 @@ import {
   buildPriorityPrompt,
   buildRelatedContextPrompt,
   buildWeeklyReviewPrompt,
+  buildAssistantSystem,
 } from "./ai-prompts";
 import { dayHeading, localDateOf } from "./dates";
 import type { Todo } from "./todos";
@@ -180,9 +181,15 @@ const macEvent = event({
   calendarName: "Home",
   provider: "apple",
 });
+const plannedTask = event({
+  ...macEvent,
+  id: "a-2",
+  title: "Google task planned on iCloud",
+  fromGoogleTask: true,
+});
 const googleTask = todo({ key: "tasks:g", title: "Google tax filing" });
 const reminder = todo({ key: "reminders:r", source: "reminders", title: "Buy milk reminder" });
-const GOOGLE_TEXT = ["Google board meeting", "Google tax filing"];
+const GOOGLE_TEXT = ["Google board meeting", "Google tax filing", "Google task planned on iCloud"];
 const APPLE_TEXT = ["Dentist on iCloud", "Buy milk reminder"];
 
 function assertWithheld(prompt: string) {
@@ -217,7 +224,7 @@ test("the Assistant snapshot leaves out Google Calendar and Google Tasks when no
   const input = {
     todos: [googleTask, reminder],
     todosAvailable: true,
-    calendar: { state: "ok" as const, items: [googleEvent, macEvent] },
+    calendar: { state: "ok" as const, items: [googleEvent, macEvent, plannedTask] },
     mail: { state: "ok" as const, items: [] },
     triage: {},
     userEmail: "user@example.test",
@@ -248,7 +255,7 @@ test("briefing, priorities and weekly review follow the same rule", () => {
     buildBriefingPrompt({
       todos: [googleTask, reminder],
       todosAvailable: true,
-      calendar: { state: "ok", items: [googleEvent, macEvent] },
+      calendar: { state: "ok", items: [googleEvent, macEvent, plannedTask] },
       mail: { state: "ok", items: [] },
       triage: {},
       googleData,
@@ -259,7 +266,7 @@ test("briefing, priorities and weekly review follow the same rule", () => {
         { key: "i1", todo: googleTask },
         { key: "i2", todo: reminder },
       ],
-      [googleEvent, macEvent],
+      [googleEvent, macEvent, plannedTask],
       [],
       googleData,
     );
@@ -267,7 +274,7 @@ test("briefing, priorities and weekly review follow the same rule", () => {
     buildWeeklyReviewPrompt({
       since: "2026-09-23T00:00:00Z",
       completed: [googleTask, reminder],
-      pastEvents: [googleEvent, macEvent],
+      pastEvents: [googleEvent, macEvent, plannedTask],
       overdue: [],
       upcoming: [],
       googleData,
@@ -360,7 +367,7 @@ test("Ask Assistant sends nothing about a Google task when Google data can't be 
   const input = {
     todo: todo({ title: "Google tax filing", notes: "Accountant PIN 4411" }),
     mail: [{ message: message({ subject: "Tax filing" }), url: "https://mail.example.test/1" }],
-    events: [googleEvent, macEvent],
+    events: [googleEvent, macEvent, plannedTask],
   };
   assert.equal(buildRelatedContextPrompt({ ...input, googleData: false }), null);
   const shared = buildRelatedContextPrompt({ ...input, googleData: true });
@@ -372,14 +379,14 @@ test("Ask Assistant keeps a reminder, its emails and Mac events, and drops Googl
   const input = {
     todo: reminder,
     mail: [{ message: message({ subject: "Milk order" }), url: "https://mail.example.test/1" }],
-    events: [googleEvent, macEvent],
+    events: [googleEvent, macEvent, plannedTask],
   };
   const prompt = buildRelatedContextPrompt({ ...input, googleData: false });
   for (const text of [...APPLE_TEXT, "Milk order", "https://mail.example.test/1"])
     assert.ok(prompt?.includes(text), text);
-  assert.ok(!prompt?.includes("Google board meeting"));
+  for (const text of GOOGLE_TEXT) assert.ok(!prompt?.includes(text), text);
 
-  const onlyGoogle = { todo: reminder, mail: [], events: [googleEvent] };
+  const onlyGoogle = { todo: reminder, mail: [], events: [googleEvent, plannedTask] };
   assert.equal(buildRelatedContextPrompt({ ...onlyGoogle, googleData: false }), null);
   assert.ok(buildRelatedContextPrompt({ ...onlyGoogle, googleData: true }));
   assert.equal(
@@ -417,4 +424,14 @@ test("OpenRouter requests always ask for providers that don't collect data", () 
   });
   assert.throws(() => withOpenRouterNoDataCollection("not json"), /blocked/);
   assert.throws(() => withOpenRouterNoDataCollection("[]"), /blocked/);
+});
+
+test("the Assistant is told where new events really go", () => {
+  const canCreate = { task: false, reminder: false, event: true };
+  const system = (newEventsIn?: "google" | "apple" | null) =>
+    buildAssistantSystem({ canCreate, newEventsIn });
+  assert.match(system("google"), /"event" \(Google Calendar; needs a date/);
+  for (const place of ["apple", null, undefined] as const)
+    assert.doesNotMatch(system(place), /Google Calendar/);
+  assert.match(system("apple"), /"event" \(a calendar in the Mac's Calendar app; needs a date/);
 });

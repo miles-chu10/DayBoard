@@ -76,6 +76,7 @@ import {
   type MentionItem,
 } from "../lib/assistant-mentions";
 import { drainAssistantOperations, trackAssistantOperation } from "../lib/assistant-operations";
+import { newEventPlace } from "../lib/new-events";
 import {
   useAccounts,
   useAccountScope,
@@ -560,6 +561,10 @@ function AssistantSession({
           (googleConnected || accounts.data?.calendar === "full-access") &&
           sourceOn(settings, "calendar"),
       },
+      newEventsIn:
+        settings && accounts.data
+          ? newEventPlace(settings.calendar.newEvents, accounts.data, undefined).kind
+          : null,
       meetingNotes: notesOn
         ? Object.fromEntries(
             Object.entries(meetingNotes.data ?? {}).map(([key, record]) => [key, record.text]),
