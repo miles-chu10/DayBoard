@@ -614,6 +614,21 @@ async function findPlannedEvent(
   }
 }
 
+/** Creates a Mac event. If Calendar never replies it may exist, so its title is marked instead. */
+async function addAppleEvent(
+  event: CreateEventInput,
+  calendarId: string | null,
+  googleData: boolean,
+): Promise<string> {
+  try {
+    return (await createAppleEvent(event, calendarId ?? undefined)).eventId;
+  } catch (error) {
+    if (googleData && error instanceof NoReplyError)
+      await addGoogleEvents([unconfirmedTitle(event.title)]);
+    throw error;
+  }
+}
+
 async function createAgendaBlock(
   scope: string,
   input: AgendaCreateBlockInput,
@@ -684,10 +699,19 @@ async function createAgendaBlock(
     timeZone: input.timeZone,
     notes: input.notes,
   };
-  const eventId =
-    destination.kind === "google"
-      ? (await createAgendaEvent(event, input.requestId)).id
-      : (await createAppleEvent(event, destination.calendarId ?? undefined)).eventId;
+  let eventId: string;
+  if (destination.kind === "google") {
+    eventId = (await createAgendaEvent(event, input.requestId)).id;
+  } else {
+    try {
+      eventId = await addAppleEvent(event, destination.calendarId, googleData);
+    } catch (error) {
+      // Calendar refused it, so there is nothing to find later. An earlier attempt may have worked.
+      if (!prepared.resumed && !(error instanceof NoReplyError))
+        await abandonAgendaBlock(scope, input.requestId);
+      throw error;
+    }
+  }
   const block = link(eventId);
   await persistAgendaBlock(scope, block, googleData);
   ipcMain.broadcast("data:changed", { source: "calendar" });
@@ -1001,15 +1025,8 @@ export function registerProductivityHandlers(): void {
     await trackProductivityWrite(async () => {
       if (destination.kind === "google") return googleMutation(channel, () => createEvent(event));
       const googleData = input.googleData === true;
-      try {
-        const { eventId } = await createAppleEvent(event, destination.calendarId ?? undefined);
-        if (googleData) await addGoogleEvents([eventId]);
-      } catch (error) {
-        // Without a reply, Calendar may have saved it.
-        if (googleData && error instanceof NoReplyError)
-          await addGoogleEvents([unconfirmedTitle(event.title)]);
-        throw error;
-      }
+      const eventId = await addAppleEvent(event, destination.calendarId, googleData);
+      if (googleData) await addGoogleEvents([eventId]);
     });
     ipcMain.broadcast("data:changed", { source: "calendar" });
   });

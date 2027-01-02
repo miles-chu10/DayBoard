@@ -413,17 +413,15 @@ export async function markGoogleTaskEvents(
       ...states.flatMap((state) => state.googleTaskEvents),
       ...unsavedGoogleEvents,
     ]);
-    const pending = states
-      .flatMap((state) => state.pendingBlocks)
-      .filter((block) => block.googleTaskTitle !== undefined);
+    // Blocks still being added, or cut short by a crash.
+    const pending = new Set(
+      states.flatMap((state) => state.pendingBlocks.map((block) => block.googleTaskTitle?.trim())),
+    );
     planned = (event) => {
       if (ids.has(providerEventId(event.id))) return true;
-      const sameTitle = pending.filter((block) => block.googleTaskTitle?.trim() === event.title);
       const unconfirmed = ids.has(unconfirmedTitle(event.title));
-      // A block may still be on its way, so only an event in its slot is recorded for good.
-      if (unconfirmed || sameTitle.some((block) => startsAt(event, block)))
-        unrecorded.push(event.id);
-      return unconfirmed || sameTitle.length > 0;
+      if (unconfirmed) unrecorded.push(event.id);
+      return unconfirmed || pending.has(event.title);
     };
   } catch (error) {
     logger.warn("agenda", "Could not read which events hold Google data", error);
@@ -433,14 +431,6 @@ export async function markGoogleTaskEvents(
   );
   if (unrecorded.length) await addGoogleEvents(unrecorded);
   return marked;
-}
-
-/** Whether an event starts when the block was planned to, in this Mac's time zone. */
-function startsAt(event: CalendarEventItem, block: PendingBlock): boolean {
-  if (event.allDay) return false;
-  // sv-SE writes "YYYY-MM-DD HH:mm".
-  const start = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short" });
-  return start.format(new Date(event.start)) === `${block.date} ${block.startTime}`;
 }
 
 /** A confirmed provider deletion must release its exact saved planning slot. */
