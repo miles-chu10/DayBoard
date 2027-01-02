@@ -66,7 +66,7 @@ const installWrites = createWriteDrain(writes);
 // The failed emails counted at the Install click. A later one reopens its draft behind the update,
 // so quitting and installing both report it until the dashboard has been in front.
 let unseenFrom: number | undefined;
-// Command-Q while an update prepares asks about unfinished work, so the update doesn't ask too.
+// A quit asks about unfinished work itself, so an update that is also closing DayBoard doesn't.
 let quitAsks = false;
 
 const preparingUpdate = () => updates?.status().phase === "preparing";
@@ -101,7 +101,6 @@ async function confirmUnfinished(error: unknown, action: "quit" | "install"): Pr
       defaultId: 0,
       cancelId: 0,
     });
-    unseenFrom = undefined;
     if (result.response === 1) return true;
     // The draft reopened in the main window, which may be closed.
     void focusMainWindow().catch(() => undefined);
@@ -157,7 +156,7 @@ const saveBeforeQuit = createSaveQuitGuard({
   confirmBeforeDrain: async () => {
     noteDashboardSeen();
     quitWrites.begin(unseenFrom);
-    quitAsks = preparingUpdate();
+    quitAsks = true;
     if (systemShuttingDown || !heldMailCount()) return true;
     const result = await dialog.showMessageBox({
       type: "warning",
@@ -188,6 +187,8 @@ const saveBeforeQuit = createSaveQuitGuard({
     await quitWrites.drain();
   },
   onCancelled: () => {
+    // Keeping DayBoard open answers for an update still preparing, which is then called off.
+    quitAsks = preparingUpdate();
     resumeAppOperations();
     restoreDashboardInput?.();
     restoreDashboardInput = undefined;
@@ -262,7 +263,11 @@ if (acquireSingleInstanceLock()) {
           confirmUnfinished: async (error) => !quitAsks && confirmUnfinished(error, "install"),
           resume: resumeAppOperations,
         }),
-        resumeAfterInstallFailure: resumeAppOperations,
+        resumeAfterInstallFailure: () => {
+          resumeAppOperations();
+          // Once the update's message is gone, a dashboard already in front shows the draft.
+          queueMicrotask(noteDashboardSeen);
+        },
       });
       const usageCheckIn = registerUsageCheckIn();
       registerFoundVia();

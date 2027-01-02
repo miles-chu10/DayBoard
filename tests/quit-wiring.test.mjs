@@ -207,6 +207,11 @@ async function launch(t, { answer = "Keep Open", flushNotes = async () => {} } =
     },
     finishDownload: () => finishDownload(),
     failDownload: () => failDownload(),
+    /** macOS refuses the update while it prepares. */
+    rejectUpdate: async () => {
+      updater.emit("error", new Error("bad signature"));
+      await settle();
+    },
     pressQuit: async () => {
       app.quit();
       // The guard asks, or quits again, a few turns later.
@@ -264,17 +269,84 @@ test("quitting asks once about an email that failed while an update waits to ins
   assert.deepEqual([item.asked, item.quits()], [[NOT_SENT], 1]);
 });
 
+test("after a cancelled quit, the next update asks its own question", async (t) => {
+  const item = await launch(t);
+  const { finishWork, installed } = await installWhileBusy(item);
+  item.queue("reply");
+  await item.fail("reply");
+  const pressed = item.pressQuit();
+  await finishWork();
+  await pressed;
+  await installed;
+  const again = item.call("updates:installNow");
+  item.queue("second reply");
+  await item.fail("second reply");
+  await again;
+  assert.deepEqual([item.asked, item.installs()], [[NOT_SENT, NOT_SENT], 0]);
+});
+
+test("quitting just before the update starts to prepare asks once", async (t) => {
+  // Saving notes keeps the quit busy until after the update has found the failed email.
+  let noteSaves = 0;
+  const flushNotes = async () => {
+    noteSaves += 1;
+    if (noteSaves === 1) await nextTimer(10);
+  };
+  const item = await launch(t, { flushNotes });
+  const finishWork = item.startWork();
+  const installed = item.call("updates:installNow");
+  await settle();
+  item.queue("reply");
+  await item.fail("reply");
+  const pressed = item.pressQuit();
+  await item.finishDownload();
+  assert.equal(item.phase(), "preparing");
+  await finishWork();
+  await pressed;
+  await installed;
+  assert.deepEqual([item.asked, item.quits(), item.installs()], [[NOT_SENT], 0, 0]);
+});
+
+test("a quit cancelled during the download leaves the update its own question", async (t) => {
+  let notesFail = true;
+  const flushNotes = async () => {
+    if (notesFail) throw new Error("not saved");
+  };
+  const item = await launch(t, { flushNotes });
+  const installed = item.call("updates:installNow");
+  await settle();
+  await item.pressQuit();
+  notesFail = false;
+  item.queue("reply");
+  await item.fail("reply");
+  await item.finishDownload();
+  await installed;
+  assert.deepEqual(item.asked, ["Changes are still saving", NOT_SENT]);
+  assert.deepEqual([item.quits(), item.installs()], [0, 0]);
+});
+
+test("a dashboard in front when the update is called off has shown the draft", async (t) => {
+  const item = await launch(t);
+  const { finishWork } = await installWhileBusy(item);
+  item.focus("main");
+  item.queue("reply");
+  await item.fail("reply");
+  await item.rejectUpdate();
+  await finishWork();
+  item.focus("settings");
+  await item.pressQuit();
+  assert.deepEqual([item.asked, item.quits()], [[], 1]);
+});
+
 test("keeping DayBoard open also calls off an update still waiting for work", async (t) => {
   const item = await launch(t);
-  const { installed } = await installWhileBusy(item);
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const pressed = item.pressQuit();
+  const { installed } = await installWhileBusy(item);
+  void item.pressQuit();
   await settle();
+  // The quit stops waiting before the update does.
   t.mock.timers.tick(3_500);
-  await settle();
-  t.mock.timers.reset();
   await installed;
-  void pressed;
   assert.deepEqual([item.asked, item.quits()], [["Changes are still saving"], 0]);
   assert.deepEqual([item.installs(), item.phase()], [0, "downloaded"]);
 });
@@ -334,6 +406,7 @@ test("once the dashboard has been in front, a quit no longer asks about its draf
   item.queue("reply");
   await item.fail("reply");
   item.focus("main");
+  item.focus("settings");
   await item.pressQuit();
   assert.deepEqual([item.asked, item.quits()], [[], 1]);
 });
