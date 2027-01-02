@@ -1,4 +1,4 @@
-import { createDemoState, demoMeetings, reduceDemo } from "./demo-state.js";
+import { createDemoState, demoMeetings, demoWeek, reduceDemo } from "./demo-state.js";
 
 // The homepage's hands-on sample of the Mac app. It follows the app's own layout (sidebar,
 // toolbar, Home with Agenda, Needs you and Suggested) and its demo data, on a fictional day frozen
@@ -18,15 +18,26 @@ function startDemo(root) {
   let assistantOpen = false;
   let calendarOpen = false;
   let peekOffset = 0;
+  let reviewWritten = false;
   let renderedView = null;
   const history = ["Home"];
   let historyIndex = 0;
 
   const svg = "http://www.w3.org/2000/svg";
+  // The sidebar's icons are the app's own: Lucide (ISC license, lucide.dev).
+  const calendarDays =
+    "M8 2v4M16 2v4M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01";
+  const panelLeft =
+    "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM9 3v18";
   const icons = {
-    Home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z",
-    Agenda: "M4 5h16v16H4V5Zm0 5h16M8 3v4m8-4v4M8 14h3m-3 3h6",
-    Notes: "M14 3H6v18h12V7l-4-4Zm0 0v4h4M9 13h6m-6 4h4",
+    Home: "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
+    Agenda: calendarDays,
+    Notes:
+      "M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4M2 6h4M2 10h4M2 14h4M2 18h4M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506Z",
+    "Weekly Review":
+      "M8 2v4M16 2v4M21 14V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8M3 10h18M16 20l2 2 4-4",
+    Settings:
+      "M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
     Assistant: "M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4",
     Back: "m15 18-6-6 6-6",
     Forward: "m9 18 6-6-6-6",
@@ -37,22 +48,27 @@ function startDemo(root) {
     Alert: "M12 8v5m0 3.5h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z",
     Close: "M18 6 6 18M6 6l12 12",
     Circle: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z",
-    Sidebar: "M4 4h16v16H4V4Zm5 0v16",
+    SidebarClose: `${panelLeft}M16 15l-3-3 3-3`,
+    SidebarOpen: `${panelLeft}M14 9l3 3-3 3`,
     Video: "m15 10 5-3v10l-5-3M3 7h12v10H3V7Z",
     Sparkles:
       "M11 3l1.7 4.3L17 9l-4.3 1.7L11 15l-1.7-4.3L5 9l4.3-1.7L11 3Zm7 11 .8 1.7 1.7.8-1.7.8L18 19l-.8-1.7-1.7-.8 1.7-.8L18 14Z",
     Archive: "M3 4h18v4H3V4Zm2 4v12h14V8M10 12h4",
     Snooze: "M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
     Lines: "M5 7h14M5 12h14M5 17h9",
-    CalendarDays:
-      "M8 2v4m8-4v4M4 5h16v16H4V5Zm0 5h16M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01",
+    CalendarDays: calendarDays,
     Expand: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
   };
-  const logos = {
-    Calendar: "assets/app-logos/google-calendar.svg",
-    Inbox: "assets/app-logos/gmail.svg",
-    Tasks: "assets/app-logos/google-tasks.svg",
-    Reminders: "assets/app-logos/apple-reminders.webp",
+  // One-color source marks, from the app's renderer/components/source-logos.tsx.
+  const marks = {
+    Calendar:
+      "M18.316 5.684H24v12.632h-5.684V5.684zM5.684 24h12.632v-5.684H5.684V24zM18.316 5.684V0H1.895A1.894 1.894 0 0 0 0 1.895v16.421h5.684V5.684h12.632zm-7.207 6.25v-.065c.272-.144.5-.349.687-.617s.279-.595.279-.982c0-.379-.099-.72-.3-1.025a2.05 2.05 0 0 0-.832-.714 2.703 2.703 0 0 0-1.197-.257c-.6 0-1.094.156-1.481.467-.386.311-.65.671-.793 1.078l1.085.452c.086-.249.224-.461.413-.633.189-.172.445-.257.767-.257.33 0 .602.088.816.264a.86.86 0 0 1 .322.703c0 .33-.12.589-.36.778-.24.19-.535.284-.886.284h-.567v1.085h.633c.407 0 .748.109 1.02.327.272.218.407.499.407.843 0 .336-.129.614-.387.832s-.565.327-.924.327c-.351 0-.651-.103-.897-.311-.248-.208-.422-.502-.521-.881l-1.096.452c.178.616.505 1.082.977 1.401.472.319.984.478 1.538.477a2.84 2.84 0 0 0 1.293-.291c.382-.193.684-.458.902-.794.218-.336.327-.72.327-1.149 0-.429-.115-.797-.344-1.105a2.067 2.067 0 0 0-.881-.689zm2.093-1.931l.602.913L15 10.045v5.744h1.187V8.446h-.827l-2.158 1.557zM22.105 0h-3.289v5.184H24V1.895A1.894 1.894 0 0 0 22.105 0zm-3.289 23.5l4.684-4.684h-4.684V23.5zM0 22.105C0 23.152.848 24 1.895 24h3.289v-5.184H0v3.289z",
+    Inbox:
+      "M3.5 5.25A1.75 1.75 0 0 0 1.75 7v10a1.75 1.75 0 0 0 1.75 1.75H7v-7.2l5 3.75 5-3.75v7.2h3.5A1.75 1.75 0 0 0 22.25 17V7a1.75 1.75 0 0 0-1.75-1.75h-1.58L12 10.43 5.08 5.25H3.5Z",
+    Tasks:
+      "M11.383.617C5.097.617 0 5.714 0 12c0 6.286 5.097 11.383 11.383 11.383 6.286 0 11.38-5.097 11.38-11.383a11.34 11.34 0 0 0-.878-4.389l-3.203 3.203c.062.387.1.782.1 1.186a7.398 7.398 0 1 1-7.4-7.398c1.499 0 2.889.448 4.054 1.214l2.857-2.857a11.325 11.325 0 0 0-6.91-2.342zm9.674.756c-.292 0-.583.112-.805.334-2.97 2.965-5.934 5.934-8.9 8.902L9.596 8.854a1.139 1.139 0 0 0-1.61 0l-1.775 1.773a1.139 1.139 0 0 0 0 1.61l4.166 4.163a1.421 1.421 0 0 0 2.012 0L23.666 5.121a1.136 1.136 0 0 0 0-1.61l-1.805-1.804a1.136 1.136 0 0 0-.804-.334z",
+    Reminders:
+      "M1.25 5a2.75 2.75 0 1 0 5.5 0 2.75 2.75 0 1 0-5.5 0ZM1.25 12a2.75 2.75 0 1 0 5.5 0 2.75 2.75 0 1 0-5.5 0ZM1.25 19a2.75 2.75 0 1 0 5.5 0 2.75 2.75 0 1 0-5.5 0ZM10.75 3.75h11.5a1.25 1.25 0 0 1 0 2.5h-11.5a1.25 1.25 0 0 1 0-2.5ZM10.75 10.75h11.5a1.25 1.25 0 0 1 0 2.5h-11.5a1.25 1.25 0 0 1 0-2.5ZM10.75 17.75h11.5a1.25 1.25 0 0 1 0 2.5h-11.5a1.25 1.25 0 0 1 0-2.5Z",
   };
   const listTone = {
     Work: "blue",
@@ -81,34 +97,32 @@ function startDemo(root) {
 
   function icon(name, className) {
     const node = document.createElementNS(svg, "svg");
+    const paint = marks[name]
+      ? { fill: "currentColor" }
+      : {
+          fill: "none",
+          stroke: "currentColor",
+          "stroke-width": "1.7",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        };
     for (const [key, value] of Object.entries({
       viewBox: "0 0 24 24",
-      fill: "none",
-      stroke: "currentColor",
-      "stroke-width": "1.7",
-      "stroke-linecap": "round",
-      "stroke-linejoin": "round",
+      ...paint,
       "aria-hidden": "true",
       focusable: "false",
     }))
       node.setAttribute(key, value);
     if (className) node.setAttribute("class", className);
     const path = document.createElementNS(svg, "path");
-    path.setAttribute("d", icons[name]);
+    path.setAttribute("d", marks[name] ?? icons[name]);
     node.append(path);
     return node;
   }
 
   function symbol(name) {
-    const holder = el("span", `demo-symbol demo-symbol-${name.toLowerCase()}`);
-    if (logos[name]) {
-      const image = el("img");
-      image.src = logos[name];
-      image.alt = "";
-      image.width = 18;
-      image.height = 18;
-      holder.append(image);
-    } else holder.append(icon(name));
+    const holder = el("span", `demo-symbol demo-symbol-${name.toLowerCase().replace(" ", "-")}`);
+    holder.append(icon(name));
     return holder;
   }
 
@@ -122,7 +136,10 @@ function startDemo(root) {
   }
 
   function focusKey(key) {
-    [...root.querySelectorAll("[data-key]")].find((node) => node.dataset.key === key)?.focus();
+    const node = [...root.querySelectorAll("[data-key]")].find((item) => item.dataset.key === key);
+    // A finished to-do can leave the list it was in; keep the keyboard inside the sample.
+    if (node) node.focus();
+    else content.focus({ preventScroll: true });
   }
 
   function minutes(time) {
@@ -156,7 +173,7 @@ function startDemo(root) {
   const lights = el("span", "demo-window-dots");
   lights.setAttribute("aria-hidden", "true");
   lights.append(el("i"), el("i"), el("i"));
-  const sidebarToggle = button("", () => setSidebar(false), "demo-icon-button", "Sidebar");
+  const sidebarToggle = button("", () => setSidebar(false), "demo-icon-button", "SidebarClose");
   sidebarToggle.setAttribute("aria-label", "Hide sidebar");
   sidebarToggle.setAttribute("aria-controls", "demo-navigation");
   const newItem = button("", () => newTask(), "demo-circle-button", "Plus");
@@ -178,7 +195,7 @@ function startDemo(root) {
   const leadDots = el("span", "demo-window-dots");
   leadDots.setAttribute("aria-hidden", "true");
   leadDots.append(el("i"), el("i"), el("i"));
-  const showSidebar = button("", () => setSidebar(true), "demo-icon-button", "Sidebar");
+  const showSidebar = button("", () => setSidebar(true), "demo-icon-button", "SidebarOpen");
   showSidebar.setAttribute("aria-label", "Show sidebar");
   showSidebar.setAttribute("aria-controls", "demo-navigation");
   toolbarLead.append(leadDots, showSidebar);
@@ -355,6 +372,7 @@ function startDemo(root) {
       folder = "inbox";
       span = "today";
       noteMode = "write";
+      reviewWritten = false;
       renderedView = null;
       history.splice(0, history.length, "Home");
       historyIndex = 0;
@@ -411,6 +429,10 @@ function startDemo(root) {
 
   function newTask() {
     go(view === "Reminders" ? "Reminders" : "Tasks", { key: "new-task" });
+  }
+
+  function joinSample() {
+    announce("This sample meeting has no call to join.");
   }
 
   // ── Shared pieces ─────────────────────────────────────
@@ -625,12 +647,7 @@ function startDemo(root) {
       "Sparkles",
     );
     nextText.append(prepare);
-    const join = button(
-      "Join",
-      () => announce("This sample meeting has no call to join."),
-      "demo-accent-button",
-      "Video",
-    );
+    const join = button("Join", joinSample, "demo-accent-button", "Video");
     next.append(nextText, join);
 
     const ended = el("section", "demo-meeting-card");
@@ -761,7 +778,11 @@ function startDemo(root) {
         return;
       }
       const key = `new${state.nextTask}`;
-      change({ type: "add-task", title: input.value }, "Task added to the sample day.", key);
+      change(
+        { type: "add-task", title: input.value, source },
+        `${source === "Tasks" ? "Task" : "Reminder"} added to the sample day.`,
+        key,
+      );
     });
     input.addEventListener("input", () => input.setCustomValidity(""));
     form.append(input, submit);
@@ -1011,6 +1032,94 @@ function startDemo(root) {
     content.append(area);
   }
 
+  // The past week, as on the app's Weekly Review page. To-dos ticked off in the sample join it.
+  function renderReview() {
+    const short = (offset) =>
+      dateAt(offset).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const completed = [
+      ...state.tasks.filter((item) => item.done).map((item) => ({ ...item, day: 0 })),
+      ...demoWeek.completed,
+    ].sort((a, b) => b.day - a.day);
+    const slipped = state.tasks
+      .filter((item) => !item.done && item.day !== null && item.day < 0)
+      .sort((a, b) => a.day - b.day);
+    const done = (source) => completed.filter((item) => item.source === source).length;
+    const meetings =
+      demoWeek.meetings + todayMeetings().filter((item) => minutes(item.time) <= NOW).length;
+
+    const tiles = el("div", "demo-tiles");
+    for (const [label, value, caption] of [
+      ["Tasks Done", done("Tasks"), "Past 7 days"],
+      ["Reminders Done", done("Reminders"), "Past 7 days"],
+      ["Meetings", meetings, "Timed events"],
+      ["Overdue", slipped.length, "Still open"],
+    ]) {
+      const tile = el("div", "demo-tile");
+      tile.append(
+        el("small", "", label),
+        el("strong", "", String(value)),
+        el("small", "", caption),
+      );
+      tiles.append(tile);
+    }
+
+    const text = el("div", "demo-review-text");
+    if (reviewWritten)
+      text.append(
+        el("span", "demo-answer-label", "Example response"),
+        el(
+          "p",
+          "",
+          "You closed several launch tasks and kept customer work moving. Pick one planning block for the Q4 budget next week.",
+        ),
+      );
+    else
+      text.append(
+        el(
+          "p",
+          "demo-muted",
+          "Get wins, what slipped, where your time went, and three things to focus on next week.",
+        ),
+      );
+    const write = button(
+      reviewWritten ? "Write New Review" : "Write Review",
+      () => {
+        reviewWritten = true;
+        render();
+        announce("Example review shown. The sample makes no live AI requests.");
+        focusKey("write-review");
+      },
+      "demo-accent-button",
+    );
+    write.dataset.key = "write-review";
+
+    const completedList = el("div", "demo-list");
+    for (const item of completed) {
+      const row = el("div", "demo-task demo-done-row");
+      const detail = el("span", "demo-done-text");
+      detail.append(el("span", "demo-task-title", item.title), el("small", "", item.list));
+      row.append(
+        el("i", item.source === "Tasks" ? "" : "is-orange"),
+        detail,
+        el("small", "", short(item.day)),
+      );
+      completedList.append(row);
+    }
+    const slippedList = el("div", "demo-list");
+    slippedList.append(...slipped.map(taskRow));
+    content.append(
+      viewHeading("Weekly Review", `${short(-7)} – ${short(0)}`),
+      tiles,
+      card("Your Week in Review", [text], undefined, write),
+      card("Completed", [completedList], completed.length),
+      card(
+        "Slipped",
+        [slipped.length ? slippedList : el("p", "demo-empty", "Nothing overdue. Nice work.")],
+        slipped.length,
+      ),
+    );
+  }
+
   // ── Assistant ─────────────────────────────────────────
   const answer = el("div", "demo-answer");
   answer.setAttribute("role", "status");
@@ -1222,76 +1331,96 @@ function startDemo(root) {
   }
 
   // ── Sidebar ───────────────────────────────────────────
+  // One line per row, as in the app: a count says what the row holds, and Calendar, Tasks and
+  // Reminders sit under the Agenda that combines them.
   function renderSidebar() {
     navList.replaceChildren();
-    const tasks = open("Tasks");
-    const reminders = open("Reminders");
-    const due = (items) => items.filter((item) => item.day === 0).length;
-    const overdue = state.tasks.filter((item) => !item.done && item.day !== null && item.day < 0);
-    // The app's own wording: short enough to read at the sidebar's width.
-    const dueSummary = (today, late) =>
-      today && late
-        ? `${today} due · ${late} overdue`
-        : today
-          ? `${today} due today`
-          : late
-            ? `${late} overdue`
-            : "Nothing due";
+    const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+    const tasks = open("Tasks").length;
+    const reminders = open("Reminders").length;
+    const todos = state.tasks.filter((item) => !item.done && item.day !== null);
+    const overdue = todos.filter((item) => item.day < 0).length;
+    const due = todos.filter((item) => item.day === 0).length;
     const unread = state.mail.filter((mail) => mail.status === "inbox" && mail.unread).length;
-    const latest = state.mail.find((mail) => mail.status === "inbox");
-    const upcoming = todayMeetings().filter((item) => minutes(item.time) > NOW);
-    const items = [
-      ["Home", `${waiting().length} waiting on you`, waiting().length],
-      [
-        "Agenda",
-        dueSummary(due(tasks) + due(reminders), overdue.length),
-        overdue.length,
-        overdue.length ? "alert" : "",
-      ],
-      ["Calendar", "Next 3:00 PM · Q4 roadmap sync", upcoming.length],
-      ["Inbox", latest ? `Latest: ${latest.from}` : "Inbox clear", unread],
-      ["Tasks", dueSummary(due(tasks), overdue.length), tasks.length],
-      ["Reminders", `${due(reminders)} due today`, reminders.length],
-      ["Notes", "1 note", undefined],
-    ];
-    for (const [name, detail, count, tone] of items) {
-      const node = button("", () => go(name), "demo-nav-button");
+    const events = demoMeetings.filter(
+      (item) => item.day === 0 && (item.allDay || minutes(item.end) > NOW),
+    ).length;
+
+    function row(name, onClick, { count = 0, detail = "", nested = false, alert = false } = {}) {
+      const node = button("", onClick, `demo-nav-button${nested ? " is-nested" : ""}`);
       node.dataset.key = `nav-${name}`;
       // The label text is hidden at tablet width, so the name can't come from it alone.
-      node.setAttribute("aria-label", `${name}, ${detail}`);
+      node.setAttribute("aria-label", count ? `${name}, ${detail}` : name);
       const text = el("span", "demo-nav-text");
-      text.append(el("strong", "", name), el("small", "", detail));
+      // Phones show the last word only, so every view fits in two rows.
+      const words = name.split(" ");
+      const last = words.pop();
+      if (words.length) text.append(el("span", "demo-nav-extra", `${words.join(" ")} `));
+      text.append(el("span", "", last));
       node.replaceChildren(symbol(name), text);
-      if (count !== undefined && count > 0) {
-        const badge = el("span", `demo-nav-count${tone ? ` is-${tone}` : ""}`);
-        if (tone === "alert") badge.append(icon("Alert"));
+      if (count) {
+        const badge = el("span", `demo-nav-count${alert ? " is-alert" : ""}`);
+        if (alert) badge.append(icon("Alert"));
         badge.append(el("span", "", String(count)));
         node.append(badge);
       }
-      if (name === view && !assistantOpen) node.setAttribute("aria-current", "page");
       navList.append(node);
+      return node;
     }
+    function viewRow(name, options) {
+      const node = row(name, () => go(name), options);
+      if (name === view && !assistantOpen) node.setAttribute("aria-current", "page");
+    }
+
+    viewRow("Home", { count: waiting().length, detail: `${waiting().length} waiting on you` });
+    viewRow(
+      "Agenda",
+      overdue
+        ? { count: overdue, detail: plural(overdue, "overdue item"), alert: true }
+        : { count: due, detail: `${plural(due, "item")} due today` },
+    );
+    viewRow("Calendar", {
+      count: events,
+      detail: `${plural(events, "event")} left today`,
+      nested: true,
+    });
+    viewRow("Tasks", { count: tasks, detail: plural(tasks, "open task"), nested: true });
+    viewRow("Reminders", {
+      count: reminders,
+      detail: plural(reminders, "open reminder"),
+      nested: true,
+    });
+    viewRow("Inbox", { count: unread, detail: plural(unread, "unread message") });
+    viewRow("Notes", { count: 1, detail: "1 note" });
     navList.append(el("span", "demo-nav-group", "AI"));
-    const ai = button("", () => setAssistant(!assistantOpen), "demo-nav-button");
-    ai.dataset.key = "nav-Assistant";
+    const ai = row("Assistant", () => setAssistant(!assistantOpen));
     ai.setAttribute("aria-label", "Assistant, sample answers with no live AI");
-    const aiText = el("span", "demo-nav-text");
-    aiText.append(el("strong", "", "Assistant"), el("small", "", "Sample answers · no live AI"));
-    ai.replaceChildren(symbol("Assistant"), aiText);
     ai.setAttribute("aria-pressed", String(assistantOpen));
-    navList.append(ai);
+    viewRow("Weekly Review");
 
     navFoot.replaceChildren();
-    const upNext = button("", () => go("Calendar", { event: "e4", key: "e4" }), "demo-up-next");
-    upNext.setAttribute("aria-label", "Up next at 3:00 PM: Q4 roadmap sync");
+    const upNext = el("div", "demo-up-next");
+    const openNext = button(
+      "",
+      () => go("Calendar", { event: "e4", key: "e4" }),
+      "demo-up-next-open",
+    );
+    openNext.setAttribute("aria-label", "Up next at 3:00 PM: Q4 roadmap sync");
     const upText = el("span");
     upText.append(el("small", "", "Up next · 3:00 PM"), el("strong", "", "Q4 roadmap sync"));
-    upNext.replaceChildren(upText);
+    openNext.replaceChildren(upText);
+    const join = button("", joinSample, "demo-circle-button", "Video");
+    join.setAttribute("aria-label", "Join Q4 roadmap sync");
+    upNext.append(openNext, join);
     const profile = el("div", "demo-profile");
-    const avatar = el("span", "demo-avatar", "AR");
-    const who = el("span");
-    who.append(el("strong", "", "Alex Rivera"), el("small", "", "Connected"));
-    profile.append(avatar, who);
+    const settings = button(
+      "",
+      () => announce("Settings are in the Mac app, not in this sample."),
+      "demo-icon-button",
+      "Settings",
+    );
+    settings.setAttribute("aria-label", "Settings");
+    profile.append(el("span", "demo-avatar", "AR"), el("strong", "", "Alex Rivera"), settings);
     navFoot.append(upNext, profile);
   }
 
@@ -1311,6 +1440,7 @@ function startDemo(root) {
       Tasks: () => renderTodos("Tasks"),
       Reminders: () => renderTodos("Reminders"),
       Notes: renderNotes,
+      "Weekly Review": renderReview,
     })[view]();
     syncPane();
     renderPeek();
