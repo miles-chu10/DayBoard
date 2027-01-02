@@ -7,7 +7,8 @@ also fixes two problems that could make DayBoard look broken.
 
 - **One click installs an update.** **Install and Relaunch** now downloads the update, installs it
   and reopens DayBoard. If something is unfinished, such as an unsaved note or an email still
-  sending, DayBoard asks before it installs. If an install doesn’t start, the window says why (#350).
+  sending, DayBoard asks before it installs. An email you’re still writing isn’t saved, so send it
+  first. If an install doesn’t start, the window says why (#350).
 - **More room for email.** An opened email takes up almost half the view, and you can drag it wider.
   If you’ve already set a width, DayBoard keeps it (#352).
 - **Today starts higher in Agenda.** Your next meeting takes one row, and the meeting that just
@@ -23,7 +24,8 @@ also fixes two problems that could make DayBoard look broken.
 ## Updating
 
 From 1.3.28 or earlier, you may need to click **Install and Relaunch** once more when the download
-finishes. After this update, one click is enough.
+finishes. After this update, one click is enough. If you go back to DayBoard while an update
+downloads, it waits for you to click again.
 
 Your data, sign-ins, trial and license stay where they are.
 

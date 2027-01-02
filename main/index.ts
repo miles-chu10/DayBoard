@@ -16,7 +16,12 @@ import { startMcpHttpServer } from "./services/mcp-http-server.js";
 import { mcpProjectIdForProfile } from "./services/mcp-port.js";
 import { drainAgendaStore } from "./services/agenda-store.js";
 import { drainProductivityWrites } from "./handlers/productivity.js";
-import { drainMailOutbox, hasUnsentMail, heldMailCount } from "./handlers/mail.js";
+import {
+  drainMailOutbox,
+  hasUnsentMail,
+  heldMailCount,
+  mailFailureCount,
+} from "./handlers/mail.js";
 import { flushRendererNoteDrafts } from "./handlers/note-drafts.js";
 import { MailNotSentError } from "./services/mail-outbox.js";
 import { createSaveQuitGuard } from "./services/quit-guard.js";
@@ -41,11 +46,11 @@ import {
 let updates: ReturnType<typeof registerUpdateHandlers> | undefined;
 /** The email failure from the latest drain, known before its other saves finish. */
 let mailError: unknown;
-async function drainAppWrites(): Promise<void> {
+async function drainAppWrites(mailFailuresSince?: number): Promise<void> {
   // Held emails go out now (their sends are pending writes the next step waits for). One that
   // fails is reported after the other saves finish, so quitting anyway still loses nothing else.
   mailError = undefined;
-  await drainMailOutbox().catch((error: unknown) => {
+  await drainMailOutbox(mailFailuresSince).catch((error: unknown) => {
     mailError = error;
   });
   await drainProductivityWrites();
@@ -212,9 +217,15 @@ if (acquireSingleInstanceLock()) {
       });
       await loadNativeTheme();
       registerHandlers();
+      // The windows are frozen while an install waits, so a draft that fails and reopens then
+      // would be lost without a question.
+      let mailFailuresAtInstall = 0;
       updates = registerUpdateHandlers({
         prepareForInstall: createInstallPreparation({
-          flushNotes: flushRendererNoteDrafts,
+          flushNotes: () => {
+            mailFailuresAtInstall = mailFailureCount();
+            return flushRendererNoteDrafts();
+          },
           drainOperations: async () => {
             // An unanswered macOS permission prompt is not a change to save.
             reminders.abandonAccessRequests();
@@ -224,7 +235,7 @@ if (acquireSingleInstanceLock()) {
             await drained;
           },
           closeGate: pauseAppOperations,
-          drainWrites: drainAppWrites,
+          drainWrites: () => drainAppWrites(mailFailuresAtInstall),
           mailProblem: () =>
             mailError ?? (hasUnsentMail() ? new MailStillSendingError() : undefined),
           confirmUnfinished: (error) => confirmUnfinished(error, "install"),

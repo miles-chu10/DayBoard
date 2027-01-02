@@ -174,8 +174,13 @@ export function hasUnsentMail(): boolean {
   return outbox.unsent() > 0;
 }
 
-export async function drainMailOutbox(): Promise<void> {
-  await outbox.drain();
+/** Emails that have failed to send so far; `drainMailOutbox` takes it as its starting point. */
+export function mailFailureCount(): number {
+  return outbox.failureCount();
+}
+
+export async function drainMailOutbox(failuresSince?: number): Promise<void> {
+  await outbox.drain(failuresSince);
   await mailSchedule.drain();
 }
 

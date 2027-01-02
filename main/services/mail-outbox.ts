@@ -39,6 +39,7 @@ export function createOutbox<T>(options: {
   const timers = options.timers ?? systemTimers;
   const held = new Map<string, { payload: T; handle: unknown }>();
   const inFlight = new Set<Promise<SendResult>>();
+  const failed: string[] = [];
 
   function dispatch(id: string): Promise<SendResult> | undefined {
     const entry = held.get(id);
@@ -55,6 +56,7 @@ export function createOutbox<T>(options: {
     inFlight.add(sending);
     void sending.then((result) => {
       inFlight.delete(sending);
+      if (!result.ok) failed.push(result.error);
       options.onResult(id, result);
     });
     return sending;
@@ -78,12 +80,14 @@ export function createOutbox<T>(options: {
       held.delete(id);
       return true;
     },
-    async drain(): Promise<void> {
+    /** Pass an earlier `failureCount` to also report emails that failed since then. */
+    async drain(since = failed.length): Promise<void> {
       for (const id of [...held.keys()]) dispatch(id);
-      const results = await Promise.all([...inFlight]);
-      const failures = results.flatMap((result) => (result.ok ? [] : [result.error]));
+      await Promise.all([...inFlight]);
+      const failures = failed.slice(since);
       if (failures.length) throw new MailNotSentError(failures);
     },
+    failureCount: () => failed.length,
     held: () => held.size,
     unsent: () => held.size + inFlight.size,
   };
