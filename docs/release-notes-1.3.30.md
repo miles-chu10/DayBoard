@@ -14,10 +14,13 @@ also uses the calendar you chose, and quitting during an update no longer loses 
   work the same in DayBoard (#364).
 - **Items you add from an Assistant answer may be held back too.** A reminder or iCloud event added
   from an answer by one of those five providers counts as Google data, even if the answer used
-  nothing from Google. You can’t change that for a single item (#364).
+  nothing from Google. You can’t change that for a single item. An iCloud event you plan from a
+  Google task counts too, even if you rename it (#364, #366).
 - **Plan uses your chosen calendar.** Planning a task now adds the event to the calendar in
   **Settings → Sources → New events go to**, which can be an iCloud calendar, so you no longer need
-  Google to plan. The preview names the calendar before you create the event (#360).
+  Google to plan. The preview names the calendar before you create the event. If Google Calendar
+  access is lost partway and DayBoard can’t tell whether the event was added, it asks you to
+  reconnect or choose another time instead of adding it twice (#360, #366).
 
 ## Fixed
 
