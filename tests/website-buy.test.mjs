@@ -153,7 +153,7 @@ test("every page's header offers Pro at its price, before the main Download butt
   const pages = (await readdir(new URL("../website/", import.meta.url))).filter((name) =>
     name.endsWith(".html"),
   );
-  assert.equal(pages.length, 14);
+  assert.equal(pages.length, 15);
   for (const name of pages) {
     const page = flatten(await readFile(new URL(`../website/${name}`, import.meta.url), "utf8"));
     const nav = page.slice(page.indexOf('<nav class="nav wrap"'), page.indexOf("</nav>"));
@@ -225,6 +225,7 @@ const pricedPages = [
   "license.html",
   "support.html",
   "google-tasks-mac.html",
+  "apple-reminders-google-tasks.html",
 ];
 
 test("every public price is $9, with no launch wording left", async () => {
