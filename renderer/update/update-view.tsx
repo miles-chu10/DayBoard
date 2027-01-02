@@ -184,8 +184,10 @@ function ProgressView({ update }: { update: AppUpdateState }) {
       percent = update.progressPercent ?? 0;
       break;
     case "downloaded":
-      title = "Ready to Install";
-      percent = 100;
+      // Say why an installation didn't start; the same button alone looks like a missed click.
+      title = update.error ? "The update isn’t installed yet" : "Ready to Install";
+      detail = update.error;
+      percent = update.error ? null : 100;
       button = {
         label: "Install and Relaunch",
         accent: true,
@@ -223,7 +225,7 @@ function ProgressView({ update }: { update: AppUpdateState }) {
         <h1 role="status" className="text-regular font-semibold text-primary">
           {title}
         </h1>
-        {detail ? <p className="text-small text-secondary">{detail}</p> : null}
+        {detail ? <p className="line-clamp-3 text-small text-secondary">{detail}</p> : null}
         {percent !== null || indeterminate ? (
           <div
             className="h-1.5 w-full overflow-hidden rounded-full bg-control"

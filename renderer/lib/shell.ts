@@ -1,16 +1,28 @@
 /** Reconciled from the private DayBoard design-system v21 handoff. */
-export const INSPECTOR_SIZE = { default: 280, min: 240, max: 380 } as const;
+export const INSPECTOR_SIZE = { default: 280, min: 240, max: 960 } as const;
+/** An email is read, not glanced at: it opens at this share of the view, up to a comfortable line. */
+const READING_SIZE = { share: 0.45, max: 680 } as const;
 export const CONTENT_MIN = 440;
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+/** The details pane's width until the user resizes it. */
+export function defaultInspectorWidth(available: number, reading: boolean): number {
+  return reading
+    ? clamp(Math.round(available * READING_SIZE.share), INSPECTOR_SIZE.default, READING_SIZE.max)
+    : INSPECTOR_SIZE.default;
+}
+
+/** The widest the pane can be while the content beside it keeps its minimum. */
+export function inspectorMax(available: number): number {
+  return Math.min(INSPECTOR_SIZE.max, available - CONTENT_MIN - 1);
+}
+
 export function inspectorWidth(available: number, remembered: number): number | null {
-  const room = available - CONTENT_MIN - 1;
-  return room < INSPECTOR_SIZE.min
-    ? null
-    : Math.min(clamp(remembered, INSPECTOR_SIZE.min, INSPECTOR_SIZE.max), room);
+  const max = inspectorMax(available);
+  return max < INSPECTOR_SIZE.min ? null : clamp(remembered, INSPECTOR_SIZE.min, max);
 }
 
 export function separatorKey(

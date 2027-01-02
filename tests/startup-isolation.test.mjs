@@ -97,7 +97,7 @@ for (const mode of ["compiled test", "compiled QA", "runtime demo"]) {
       ],
       [
         "./services/runtime-activity.js",
-        `export const pauseAndDrainAppOperations = async () => {}; export const resumeAppOperations = () => {};`,
+        `export const pauseAndDrainAppOperations = async () => {}; export const pauseAppOperations = () => {}; export const resumeAppOperations = () => {};`,
       ],
     ]);
     const result = await build({

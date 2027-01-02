@@ -11,7 +11,13 @@ import { createPortal } from "react-dom";
 import { PanelRightClose, PanelRightOpen } from "lucide-react";
 import { Button } from "@renderer/ui";
 import { ResizeHandle } from "@renderer/ui/split-view";
-import { clamp, INSPECTOR_SIZE, inspectorWidth } from "../lib/shell";
+import {
+  clamp,
+  defaultInspectorWidth,
+  INSPECTOR_SIZE,
+  inspectorMax,
+  inspectorWidth,
+} from "../lib/shell";
 
 /** One portal container survives responsive placement; React never remounts a detail editor. */
 export function DetailsLayout({
@@ -21,6 +27,7 @@ export function DetailsLayout({
   storageKey,
   label,
   inlineMode = "row",
+  reading = false,
 }: {
   children: ReactNode;
   details: ReactNode;
@@ -28,6 +35,8 @@ export function DetailsLayout({
   storageKey: string;
   label: string;
   inlineMode?: "row" | "stack";
+  /** The details are an email, which starts wider than a task or event until it is resized. */
+  reading?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const primary = useRef<HTMLDivElement>(null);
@@ -39,13 +48,10 @@ export function DetailsLayout({
   const id = useId();
   const key = `dayboard:split-view:${storageKey}:inspector`;
   const collapsedKey = `dayboard:split-view:${storageKey}:inspector-collapsed`;
-  const [width, setWidth] = useState(() => {
+  // Null until the user resizes the pane, so the starting width can follow the window.
+  const [chosen, setChosen] = useState(() => {
     const stored = Number(localStorage.getItem(key));
-    return clamp(
-      stored > 0 ? stored : INSPECTOR_SIZE.default,
-      INSPECTOR_SIZE.min,
-      INSPECTOR_SIZE.max,
-    );
+    return stored > 0 ? clamp(stored, INSPECTOR_SIZE.min, INSPECTOR_SIZE.max) : null;
   });
   const [hiddenSelection, setHiddenSelection] = useState(() => ({
     hidden: localStorage.getItem(collapsedKey) === "1",
@@ -53,6 +59,7 @@ export function DetailsLayout({
   }));
   const collapsed = hiddenSelection.hidden && hiddenSelection.key === selectedKey;
   const [available, setAvailable] = useState(0);
+  const width = chosen ?? defaultInspectorWidth(available, reading);
   const fitted = inspectorWidth(available, width);
   const active = Boolean(details);
   const isSide = fitted !== null;
@@ -166,15 +173,17 @@ export function DetailsLayout({
           controls={id}
           value={fitted}
           min={INSPECTOR_SIZE.min}
-          max={Math.min(INSPECTOR_SIZE.max, available - 441)}
+          max={inspectorMax(available)}
           direction={-1}
           onResize={(dx) =>
-            setWidth((current) => {
-              const max = Math.min(INSPECTOR_SIZE.max, available - 441);
-              return clamp(Math.min(current, max) - dx, INSPECTOR_SIZE.min, max);
+            setChosen((current) => {
+              const max = inspectorMax(available);
+              return clamp(Math.min(current ?? width, max) - dx, INSPECTOR_SIZE.min, max);
             })
           }
-          onCommit={() => localStorage.setItem(key, String(width))}
+          onCommit={() => {
+            if (chosen !== null) localStorage.setItem(key, String(chosen));
+          }}
         />
       ) : null}
       <div

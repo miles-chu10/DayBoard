@@ -15,6 +15,11 @@ export interface UpdateClient {
   quitAndInstall(): void;
 }
 
+export interface NativeUpdater {
+  once(event: "update-downloaded" | "error", listener: () => void): unknown;
+  removeListener(event: "update-downloaded" | "error", listener: () => void): unknown;
+}
+
 export interface AppUpdatesOptions {
   isOfficialRelease: boolean;
   isPackaged: boolean;
@@ -23,8 +28,12 @@ export interface AppUpdatesOptions {
   /** Shown while updates are unavailable; the App Store edition names the App Store. */
   unavailableMessage?: string;
   loadUpdater: () => Promise<UpdateClient>;
-  prepareForInstall: () => Promise<void>;
+  /** macOS's own updater, which unpacks and verifies a download after electron-updater is done. */
+  nativeUpdater?: () => Promise<NativeUpdater | null>;
+  /** `signal` aborts when the update fails meanwhile, so nothing more should be asked or sent. */
+  prepareForInstall: (signal: AbortSignal) => Promise<void>;
   resumeAfterInstallFailure: () => void;
+  onInstallFailed?: (error: unknown) => void;
   onChange?: (state: AppUpdateState) => void;
   /**
    * Decides whether a background check downloads the update it found. Returning false leaves the
@@ -49,6 +58,28 @@ function boundedPercent(value: unknown): number | null {
 }
 
 /**
+ * electron-updater finishes a macOS download once Squirrel.Mac has the file, before Squirrel has
+ * unpacked and verified it. Waiting for that shows a rejected update as a failed download, and
+ * means a restart never has to wait for it.
+ */
+function watchStaging(native: NativeUpdater | null) {
+  let settle = () => {};
+  const settled = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  native?.once("update-downloaded", settle);
+  native?.once("error", settle);
+  return {
+    /** The download's own timeout covers this too; an unconfirmed update can't be installed. */
+    finished: native ? settled : Promise.resolve(),
+    stop: () => {
+      native?.removeListener("update-downloaded", settle);
+      native?.removeListener("error", settle);
+    },
+  };
+}
+
+/**
  * Official releases check and download in the background. A verified update installs when the
  * person restarts from DayBoard or quits it; installation never interrupts open work.
  */
@@ -65,6 +96,7 @@ export function createAppUpdates(options: AppUpdatesOptions) {
   let clientPromise: Promise<UpdateClient> | null = null;
   let inFlight: Promise<AppUpdateState> | null = null;
   let installPromise: Promise<AppUpdateState> | null = null;
+  let installAbort: AbortController | null = null;
   let operation = 0;
   let timedOut = 0;
   let downloadedEvent = false;
@@ -93,13 +125,19 @@ export function createAppUpdates(options: AppUpdatesOptions) {
     return { ...state };
   }
 
-  function failInstall(error: unknown): void {
+  /** `rejected`: macOS refused the update itself, so it must be checked and downloaded again. */
+  function failInstall(error: unknown, rejected = false): void {
     if (state.phase !== "preparing" && state.phase !== "installing") return;
+    options.onInstallFailed?.(error);
+    installAbort?.abort(error);
     try {
       options.resumeAfterInstallFailure();
+      if (rejected) downloadedEvent = false;
       publish({
-        phase: "downloaded",
-        message: "Update ready; installation could not start.",
+        phase: rejected ? "error" : "downloaded",
+        message: rejected
+          ? "The update could not be installed. Check again later."
+          : "Update ready; installation could not start.",
         error: errorMessage(error),
       });
     } catch (resumeError) {
@@ -149,7 +187,7 @@ export function createAppUpdates(options: AppUpdatesOptions) {
           });
           updater.on("error", (error: Error) => {
             if (state.phase === "preparing" || state.phase === "installing") {
-              failInstall(error);
+              failInstall(error, true);
               return;
             }
             // Squirrel.Mac rejected the staged update, so neither restart nor quit can install it.
@@ -163,6 +201,7 @@ export function createAppUpdates(options: AppUpdatesOptions) {
               return;
             }
             if (!inFlight && state.phase !== "checking" && state.phase !== "downloading") return;
+            downloadedEvent = false;
             publish({
               phase: "error",
               message: "Update failed. Try again later.",
@@ -262,10 +301,15 @@ export function createAppUpdates(options: AppUpdatesOptions) {
     downloadedEvent = false;
     return run("downloading", options.downloadTimeoutMs ?? 10 * 60_000, async () => {
       const updater = await client();
-      await updater.downloadUpdate();
+      const staging = watchStaging((await options.nativeUpdater?.()) ?? null);
+      try {
+        await updater.downloadUpdate();
+        await staging.finished;
+      } finally {
+        staging.stop();
+      }
       if (!downloadPending()) return;
       if (!downloadedEvent) throw new Error("The updater did not verify a completed download.");
-      // On macOS the download settles only once Squirrel.Mac holds the update, so restart can work.
       publish({
         phase: "downloaded",
         message: `DayBoard ${state.availableVersion} is ready. It installs when you restart or quit DayBoard.`,
@@ -285,12 +329,18 @@ export function createAppUpdates(options: AppUpdatesOptions) {
       message: "Finishing DayBoard work before installation…",
       error: null,
     });
+    const abort = new AbortController();
+    installAbort = abort;
     installPromise = (async () => {
       try {
         const updater = await client();
-        if (state.phase !== "preparing") return status();
-        await options.prepareForInstall();
-        if (state.phase !== "preparing") return status();
+        if (abort.signal.aborted) return status();
+        await options.prepareForInstall(abort.signal);
+        if (abort.signal.aborted) {
+          // The app resumed when the update failed, but the preparation may have paused it since.
+          options.resumeAfterInstallFailure();
+          return status();
+        }
         publish({
           phase: "installing",
           message: "Installing update and restarting DayBoard…",

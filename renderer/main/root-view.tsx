@@ -19,6 +19,7 @@ import { useSettingsEditor } from "../lib/settings";
 import { OnboardingDialog } from "../components/onboarding-dialog";
 import { invoke } from "../lib/ipc";
 import { TabStrip, TabsProvider } from "../components/tab-strip";
+import { SettingsRecoveryNotice } from "../components/settings-recovery-notice";
 import { SavedCopyNotice } from "../components/saved-copy-notice";
 import { WhatsNewDialog } from "../components/whats-new-dialog";
 import { useWhatsNewState, type WhatsNewState } from "../lib/whats-new";
@@ -162,6 +163,7 @@ function Shell() {
       <CommandMenu />
       <div data-window-content className="flex h-full min-h-0 flex-col bg-background">
         <TabStrip />
+        <SettingsRecoveryNotice />
         <SavedCopyNotice />
         <div className="min-h-0 flex-1">
           <Outlet />

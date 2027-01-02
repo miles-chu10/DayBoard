@@ -1,8 +1,8 @@
-import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 import type { CalendarEventItem } from "../main/shared-types";
 import { addDays, formatTimeOfDay, toISODate } from "../renderer/lib/dates";
 import type { DayboardBridge } from "../shared/bridge-protocol";
-import { launchDemo } from "./fixtures";
+import { launchDemo, waitForWindowReady, waitUntilClearOfMidnight } from "./fixtures";
 
 type AppGlobal = typeof globalThis & { dayboard: DayboardBridge };
 type HitTest = typeof globalThis & {
@@ -445,6 +445,117 @@ test("Calendar Schedule shows past-day events inline without an empty state whil
     await expect(
       page.getByText("Nothing scheduled or due in the selected sources.", { exact: true }),
     ).toBeVisible();
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
+/** Answers every source and the account status as an install where nothing was connected. */
+async function disconnectSources(demo: Awaited<ReturnType<typeof launchDemo>>, google = false) {
+  await demo.app.evaluate(({ ipcMain }, connected) => {
+    const answers: Record<string, unknown> = {
+      "accounts:getStatus": {
+        google: { connected, email: null },
+        gmail: { connected: false, email: null, rejected: false },
+      },
+      "tasks:list": { state: "not-connected" },
+      "reminders:list": { state: "no-access", access: "not-determined" },
+      "calendar:list": { state: "not-connected" },
+      "calendar:listRange": { state: "not-connected" },
+      "mail:list": { state: "mail-not-connected" },
+    };
+    for (const [channel, answer] of Object.entries(answers)) {
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, () => answer);
+    }
+  }, google);
+  await demo.page.reload();
+  await waitForWindowReady(demo.page);
+  await navigate(demo.page, "Agenda");
+}
+
+test("Agenda doesn't report sources nobody connected as problems", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  const demo = await launchDemo();
+  try {
+    const { page } = demo;
+    await disconnectSources(demo);
+    const status = page.getByRole("button", { name: "Source sync status" });
+    await expect(status).toHaveText("4 sources not connected");
+    await expect(page.getByText(/unavailable or incomplete/)).toHaveCount(0);
+    await expect(page.getByText("Inbox is unavailable.")).toHaveCount(0);
+    await expect(page.getByText(/unread in 0 loaded messages/)).toHaveCount(0);
+    // Each one still says how to connect it.
+    await status.click();
+    const details = page.locator(`[id="${await status.getAttribute("aria-controls")}"]`);
+    await expect(details.getByText("Connect Gmail", { exact: true })).toBeVisible();
+    await expect(details.getByRole("button", { name: "Settings", exact: true })).toHaveCount(4);
+    await page.screenshot({ path: testInfo.outputPath("agenda-nothing-connected.png") });
+
+    // The same answer while the account is connected means its sign-in stopped working.
+    await disconnectSources(demo, true);
+    await expect(status).toHaveText("2 sources need attention");
+    await expect(page.getByText(/unavailable or incomplete/)).toBeVisible();
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
+test("Agenda starts the day's list in the upper part of the window", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  await waitUntilClearOfMidnight();
+  const demo = await launchDemo();
+  try {
+    const { page } = demo;
+    // One meeting about to start and one just over, whatever time the test runs.
+    await demo.app.evaluate(({ ipcMain }) => {
+      const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+      const meeting = (title: string, start: number, end: number) => ({
+        id: title,
+        title,
+        start: at(start),
+        end: at(end),
+        allDay: false,
+        location: null,
+        description: null,
+        htmlLink: null,
+        meetLink: "https://meet.google.com/abc-defg-hij",
+        calendarId: "primary",
+        calendarName: "Work",
+        calendarColor: "#4879d0",
+        attendees: ["sam@example.com", "priya@example.com"],
+      });
+      ipcMain.removeHandler("calendar:listRange");
+      ipcMain.handle("calendar:listRange", () => ({
+        state: "ok",
+        items: [meeting("Planning", 10, 40), meeting("Design review", -40, -10)],
+      }));
+    });
+    await page.reload();
+    await waitForWindowReady(page);
+    await navigate(page, "Agenda");
+    const day = page.getByRole("heading", { name: /^Today\b/ }).last();
+    const next = page.getByRole("region", { name: "Up next meeting" });
+    const ended = page.getByRole("region", { name: "Meeting that just ended" });
+    await expect(next.getByRole("button", { name: "Join" })).toBeVisible();
+    await expect(ended).toBeVisible();
+    for (const [width, height, share] of [
+      [1280, 820, 0.42],
+      [800, 700, 0.55],
+    ]) {
+      await resize(demo.app, width, height);
+      await expect
+        .poll(async () => (await day.boundingBox())!.y / height, { message: `${width}x${height}` })
+        .toBeLessThan(share);
+      const top = async (target: Locator) => (await target.boundingBox())!.y;
+      expect(await top(next)).toBeLessThan(await top(day));
+      expect(await top(ended)).toBeGreaterThan(await top(day));
+      await page.screenshot({ path: testInfo.outputPath(`agenda-top-${width}.png`) });
+    }
     expect(demo.errors).toEqual([]);
   } finally {
     await demo.close();

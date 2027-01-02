@@ -31,6 +31,8 @@ export function createUpdatePrompt(options: UpdatePromptOptions) {
   const offered = new Set<string>();
   let current: UpdateWindowState | null = null;
   let manualCheck = false;
+  /** Install and Relaunch was clicked and nothing has called it off since. */
+  let relaunchRequested = false;
 
   async function show(mode: UpdateWindowState["mode"], version: string | null) {
     current = { mode, version, preferences: await options.preferences.read() };
@@ -86,12 +88,19 @@ export function createUpdatePrompt(options: UpdatePromptOptions) {
     if (options.updates.status().phase === "available") await options.updates.download();
   }
 
+  /**
+   * One click downloads, installs and relaunches. Closing the window or going back to work in
+   * DayBoard during the download calls off the relaunch, which could discard unsaved text.
+   */
   async function installNow(): Promise<AppUpdateState> {
-    const state = options.updates.status();
+    relaunchRequested = true;
+    let state = options.updates.status();
     await show("progress", state.availableVersion);
-    if (state.phase === "available") return options.updates.download();
-    if (state.phase === "downloaded") return options.updates.install();
-    return state;
+    if (state.phase === "available" || state.phase === "downloading")
+      state = await options.updates.download();
+    if (state.phase !== "downloaded" || !relaunchRequested) return state;
+    relaunchRequested = false;
+    return options.updates.install();
   }
 
   async function skip(version: unknown): Promise<void> {
@@ -122,10 +131,14 @@ export function createUpdatePrompt(options: UpdatePromptOptions) {
     installNow,
     skip,
     setAutomaticDownload,
+    cancelRelaunch: () => {
+      relaunchRequested = false;
+    },
     windowState: () => current,
     closed: () => {
       current = null;
       manualCheck = false;
+      relaunchRequested = false;
     },
   };
 }

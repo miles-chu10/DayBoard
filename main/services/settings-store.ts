@@ -35,7 +35,12 @@ import { AI_LANGUAGE_IDS } from "../../shared/ai-language.js";
 import { API_PROVIDERS } from "./ai/api-keys.js";
 import { CALENDAR_RANGES } from "./calendar-range.js";
 import { assertNotDemo, isDemoMode } from "./demo-data.js";
-import { createSerialQueue, readFileIfExists, writeFileAtomic } from "./file-store.js";
+import {
+  createSerialQueue,
+  readFileIfExists,
+  readJsonFile,
+  writeFileAtomic,
+} from "./file-store.js";
 
 const SOURCE_IDS: SourceId[] = ["tasks", "reminders", "mail", "calendar"];
 const COLORS: SourceColor[] = ["blue", "green", "orange", "red", "purple", "magenta", "yellow"];
@@ -466,21 +471,48 @@ function safeDemoSettings(value: unknown): AppSettings {
   };
 }
 
+let recoveredFrom: string | null = null;
+
+/** The copy kept of a damaged settings file, until the notice about it is dismissed. */
+export function settingsRecovery(): string | null {
+  return recoveredFrom;
+}
+
+export function dismissSettingsRecovery(): void {
+  recoveredFrom = null;
+}
+
+/**
+ * Settings for someone whose file can't be read: an existing install's defaults. Whether they had
+ * turned the usage check-in off is lost with the file, so it stays off until they turn it on.
+ */
+async function recoverSettings(copy: string): Promise<AppSettings> {
+  const value = { privacy: { usageCheckIn: false } };
+  const settings = isDemoMode() ? safeDemoSettings(value) : normalizeSettings(value);
+  recoveredFrom = copy;
+  // The parse error quotes the file, so only the copy's name is logged.
+  logger.warn("settings", `The settings file was damaged; kept a copy as ${path.basename(copy)}`);
+  try {
+    await writeSettings(settings);
+  } catch (error) {
+    logger.warn("settings", "Couldn't replace the damaged settings file", error);
+  }
+  return settings;
+}
+
+function writeSettings(settings: AppSettings): Promise<void> {
+  return writeFileAtomic(settingsPath(), `${JSON.stringify(settings, null, 2)}\n`);
+}
+
 /** Runs inside settingsQueue only. Queued saves call this; awaiting getSettings would deadlock. */
 async function loadSettings(): Promise<AppSettings> {
   if (cachedSettings) return cachedSettings;
-  const raw = await readFileIfExists(settingsPath());
-  if (!raw) {
+  const damaged: string[] = [];
+  const saved = await readJsonFile(settingsPath(), (copy) => damaged.push(copy));
+  if (damaged.length) cachedSettings = await recoverSettings(damaged[0]);
+  else if (saved === null)
     cachedSettings = isDemoMode() ? safeDemoSettings(DEFAULT_SETTINGS) : DEFAULT_SETTINGS;
-    return cachedSettings;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw.toString("utf8"));
-  } catch {
-    throw new Error(`Settings file at ${settingsPath()} is not valid JSON.`);
-  }
-  cachedSettings = isDemoMode() ? safeDemoSettings(parsed) : normalizeSettings(parsed);
+  else cachedSettings = isDemoMode() ? safeDemoSettings(saved) : normalizeSettings(saved);
   return cachedSettings;
 }
 
@@ -495,7 +527,7 @@ export async function saveSettings(
   const result = await settingsQueue(async () => {
     const previous = await loadSettings();
     const settings = isDemoMode() ? safeDemoSettings(next) : normalizeSettings(next);
-    await writeFileAtomic(settingsPath(), `${JSON.stringify(settings, null, 2)}\n`);
+    await writeSettings(settings);
     cachedSettings = settings;
     return { previous, settings };
   });

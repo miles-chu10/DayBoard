@@ -97,3 +97,19 @@ test("synchronous operation failure releases its slot and explicit resume reject
   waiting.resolve();
   await old;
 });
+
+test("a paused gate stays closed until it is resumed, even with work still running", async () => {
+  const gate = await loadGate();
+  const waiting = deferred();
+  const old = gate.runAppOperation(() => waiting.promise);
+  await assert.rejects(gate.pauseAndDrainAppOperations(5), /still in progress/);
+  gate.pauseAppOperations();
+  await assert.rejects(
+    gate.runAppOperation(() => "unexpected"),
+    /preparing to install/,
+  );
+  waiting.resolve("done");
+  assert.equal(await old, "done");
+  gate.resumeAppOperations();
+  assert.equal(await gate.runAppOperation(() => "usable"), "usable");
+});

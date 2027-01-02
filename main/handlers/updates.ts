@@ -1,9 +1,10 @@
 import * as path from "node:path";
 
-import { app, ipcMain } from "../platform/index.js";
+import { app, ipcMain, logger } from "../platform/index.js";
 import { isAppStoreBuild } from "../../shared/app-store-build.js";
 import { isDemoMode } from "../services/demo-data.js";
 import { createAppUpdates, type UpdateClient } from "../services/app-updates.js";
+import { MailNotSentError } from "../services/mail-outbox.js";
 import { createReleaseNotesReader } from "../services/release-notes.js";
 import { updatePreferences } from "../services/update-preferences.js";
 import { createUpdatePrompt } from "../services/update-prompt.js";
@@ -14,7 +15,7 @@ import { parseWhatsNew, whatsNewDecision } from "../services/whats-new.js";
 import { focusMainWindow, isMainRoute } from "../window.js";
 
 export interface UpdateHandlerOptions {
-  prepareForInstall: () => Promise<void>;
+  prepareForInstall: (signal: AbortSignal) => Promise<void>;
   resumeAfterInstallFailure: () => void;
 }
 
@@ -36,8 +37,17 @@ export function registerUpdateHandlers(options: UpdateHandlerOptions) {
       if (!updater) throw new Error("The update service is unavailable.");
       return updater as unknown as UpdateClient;
     },
+    nativeUpdater: async () =>
+      process.platform === "darwin" ? (await import("electron")).autoUpdater : null,
     prepareForInstall: options.prepareForInstall,
     resumeAfterInstallFailure: options.resumeAfterInstallFailure,
+    onInstallFailed: (error) =>
+      // A failed email's error quotes its subject, which stays out of the log.
+      logger.warn(
+        "updates",
+        "Update installation did not start",
+        error instanceof MailNotSentError ? error.name : error,
+      ),
     shouldDownloadAutomatically: (version) => ref.prompt!.shouldDownloadAutomatically(version),
     onChange: (state) => {
       ipcMain.broadcast("updates:changed", state);
@@ -47,6 +57,9 @@ export function registerUpdateHandlers(options: UpdateHandlerOptions) {
   const host = createUpdateWindowHost({ onClosed: () => ref.prompt?.closed() });
   const prompt = createUpdatePrompt({ updates, preferences: updatePreferences, window: host });
   ref.prompt = prompt;
+  app.on("browser-window-focus", (_event, focused) => {
+    if (!host.owns(focused)) prompt.cancelRelaunch();
+  });
   const readReleaseNotes = createReleaseNotesReader();
 
   ipcMain.handle("updates:status", () => updates.status());

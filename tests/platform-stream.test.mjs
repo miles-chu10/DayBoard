@@ -286,3 +286,41 @@ test(
     await assert.rejects(failed, /could not be cloned/);
   },
 );
+
+test("a stream stopped by abortChannel rejects, so a cut-off answer is never saved as finished", async () => {
+  const { StreamRegistry } = await loadStreamRegistry();
+  const registry = new StreamRegistry();
+  registry.registerHandler(
+    "ai:run",
+    (_args, _send, { signal }) =>
+      new Promise((resolve) => signal.addEventListener("abort", () => resolve("Today you have"))),
+  );
+  const run = registry.start({ id: "a", channel: "ai:run", args: null }, 1, () => {});
+  registry.abortChannel("ai:run");
+  await assert.rejects(run, /preparing to install/);
+});
+
+test("abortChannel stops every stream on one channel and leaves the others running", async () => {
+  const { StreamRegistry } = await loadStreamRegistry();
+  const registry = new StreamRegistry();
+  const aborted = [];
+  for (const channel of ["ai:run", "ai:assistant"])
+    registry.registerHandler(
+      channel,
+      (id, _send, { signal }) =>
+        new Promise((resolve) => {
+          signal.addEventListener("abort", () => {
+            aborted.push(id);
+            resolve();
+          });
+        }),
+    );
+  const start = (channel, id, sender) =>
+    registry.start({ id, channel, args: id }, sender, () => {});
+  const runs = [start("ai:run", "a", 1), start("ai:run", "b", 2)];
+  void start("ai:assistant", "c", 1);
+  registry.abortChannel("ai:run");
+  await Promise.allSettled(runs);
+  assert.deepEqual(aborted, ["a", "b"]);
+  assert.equal(registry.runningCount, 1);
+});
