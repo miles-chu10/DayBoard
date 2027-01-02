@@ -8,14 +8,15 @@ also uses the calendar you chose, and quitting during an update no longer loses 
 
 - **Claude Code and Codex no longer see reminders synced from Google Tasks.** If you sync a
   Reminders list with Google Tasks, reminders that came from Google Tasks now count as Google data,
-  and so does every reminder that was already synced before this update. They go only to an
+  and so does every reminder that was already synced before this update. A reminder you wrote
+  yourself counts once sync matches it with a Google task or updates it from one. All of these go only to an
   **OpenAI**, **Anthropic**, **xAI**, **Groq** or **OpenRouter** API key. Other AI providers, and AI
   tools connected through DayBoard’s MCP server, are told they were left out. Your reminders look and
   work the same in DayBoard (#364).
 - **Items you add from an Assistant answer may be held back too.** A reminder or iCloud event added
-  from an answer by one of those five providers counts as Google data, even if the answer used
-  nothing from Google. You can’t change that for a single item. An iCloud event you plan from a
-  Google task counts too, even if you rename it (#364, #366).
+  from an answer by one of those five providers, or from any answer you got before this update, counts
+  as Google data, even if the answer used nothing from Google. You can’t change that for a single
+  item. An iCloud event you plan from a Google task counts too, even if you rename it (#364, #366).
 - **Plan uses your chosen calendar.** Planning a task now adds the event to the calendar in
   **Settings → Sources → New events go to**, which can be an iCloud calendar, so you no longer need
   Google to plan. The preview names the calendar before you create the event. If Google Calendar
@@ -32,9 +33,9 @@ also uses the calendar you chose, and quitting during an update no longer loses 
 - **Copies of Google items.** Those providers could also get copies, such as synced reminders. AI
   tools connected through MCP could read those and notes saved from chats. DayBoard now keeps track
   of these copies and holds them back (#364).
-- **A failed email lost when quitting.** If an email failed to send while an update was downloading
-  or waiting to install, pressing Command-Q could quit without asking. DayBoard now asks about that
-  email first (#359).
+- **A failed email lost when quitting.** If an email failed to send after you clicked **Install and
+  Relaunch**, pressing Command-Q before the update installed could quit without asking. DayBoard now
+  asks about that email first (#359).
 
 ## Good to know
 
