@@ -395,6 +395,13 @@ test("Mail side panel stacks the summary action below the reason instead of sque
     const markDone = summary.getByRole("button", { name: /Mark done/ });
     await expect(reason).toBeVisible();
     await expect(markDone).toBeVisible();
+    expect((await reason.boundingBox())!.width).toBeGreaterThanOrEqual(150);
+
+    // The pane opens wide enough for both side by side, so narrow it to 280 px.
+    const separator = page.getByRole("separator", { name: "Resize details" });
+    await separator.focus();
+    for (const key of ["Home", "Shift+ArrowLeft", "ArrowLeft"]) await page.keyboard.press(key);
+    await expect(separator).toHaveAttribute("aria-valuenow", "280");
 
     const reasonBox = (await reason.boundingBox())!;
     const buttonBox = (await markDone.boundingBox())!;

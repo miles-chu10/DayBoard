@@ -53,12 +53,14 @@ import { getMcpAccessKey, regenerateMcpAccessKey } from "../services/mcp-access-
 import { resolveAssistantMcpServers } from "../services/ai/assistant-mcp.js";
 import {
   deleteMcpServer,
+  dismissSettingsRecovery,
   getMcpServers,
   getSettings,
   normalizeMcpServer,
   saveMcpServer,
   saveSettings,
   settingsAffectData,
+  settingsRecovery,
 } from "../services/settings-store.js";
 
 type McpClientKind = "claude" | "codex" | "json";
@@ -153,6 +155,19 @@ export function registerAIHandlers(): void {
     ipcMain.broadcast("settings:changed", event);
     return settings;
   });
+
+  // Whether the settings file was damaged and a copy kept. Reading settings is what finds out.
+  ipcMain.handle("settings:recovery", async () => {
+    await getSettings();
+    return settingsRecovery() !== null;
+  });
+
+  ipcMain.handle("settings:showRecovery", () => {
+    const copy = settingsRecovery();
+    if (copy) shell.showItemInFolder(copy);
+  });
+
+  ipcMain.handle("settings:dismissRecovery", () => dismissSettingsRecovery());
 
   // MCP servers
   ipcMain.handle("mcp:list", () => getMcpServers());

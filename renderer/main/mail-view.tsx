@@ -139,6 +139,7 @@ export function MailView() {
         details={sidePanel}
         selectedKey={selectedId ? `mail:${selectedId}` : undefined}
         storageKey="mail"
+        reading
         label="Email details"
       >
         <ScrollArea

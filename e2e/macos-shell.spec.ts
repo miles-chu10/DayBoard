@@ -271,3 +271,44 @@ test("native accessibility updates reach the opaque shell without changing syste
     await demo.close();
   }
 });
+
+test("an opened email gets a readable pane that can be dragged wider", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  const profile = await createTestProfile();
+  await writeFile(
+    path.join(profile, "demo-settings.json"),
+    JSON.stringify({ general: { detailView: "sidebar" } }),
+  );
+  const demo = await launchDemo(profile);
+  try {
+    const { page } = demo;
+    await demo.app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(1500, 900),
+    );
+    await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("button")
+      .filter({ has: page.getByText("Inbox", { exact: true }) })
+      .click();
+    await page
+      .getByRole("button", { name: /^Open / })
+      .first()
+      .click();
+    const separator = page.getByRole("separator", { name: "Resize details" });
+    const width = async () => Number(await separator.getAttribute("aria-valuenow"));
+    await expect.poll(width).toBeGreaterThan(520);
+    await page.screenshot({ path: testInfo.outputPath("email-pane.png") });
+    await separator.focus();
+    await page.keyboard.press("End");
+    await expect.poll(width).toBeGreaterThan(760);
+    const widest = await width();
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("dayboard:split-view:mail:inspector")))
+      .toBe(String(widest));
+    await page.screenshot({ path: testInfo.outputPath("email-pane-widest.png") });
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});

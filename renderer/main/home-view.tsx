@@ -312,7 +312,7 @@ export function HomeView() {
               title: "Up next meeting",
               content: (
                 <MeetingCard
-                  surface="agenda"
+                  surface="home"
                   labelled={false}
                   emptyState={
                     <Text data-home-empty="" color="tertiary" className="px-2 py-2">
