@@ -25,12 +25,12 @@ what needs your attention, suggested tasks, meetings and your to-dos for today o
 the optional Assistant beside any page, keep your work in tabs, and save useful conversations as
 Markdown notes.
 
-> **DayBoard 1.3.29** ([release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.29))
+> **DayBoard 1.3.30** ([release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.30))
 > is free for **macOS 14+ on Apple Silicon**. AI features need DayBoard Pro, $9 once,
 > after a 14-day free trial ([pricing](https://getdayboard.com/pricing)). The app and its
 > disk image are signed with an Apple Developer ID, notarized by Apple and stapled. DayBoard
 > updates itself from GitHub releases in the background and installs on restart or quit. See
-> [what changed in 1.3.29](docs/release-notes-1.3.29.md).
+> [what changed in 1.3.30](docs/release-notes-1.3.30.md).
 > Google verified DayBoard's access to Google Calendar and Google Tasks on December 1, 2026.
 
 ## What you can do
@@ -54,11 +54,11 @@ Markdown notes.
 
 The current packaged app requires **an Apple Silicon Mac running macOS 14 or later**.
 
-1. **Download DayBoard 1.3.29** from its
-   [GitHub release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.29) or
+1. **Download DayBoard 1.3.30** from its
+   [GitHub release](https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.30) or
    [getdayboard.com](https://getdayboard.com) and follow the
    [install guide](https://getdayboard.com/beta), or [build from source](#development).
-   [SHA256SUMS.txt](https://github.com/miles-chu10/DayBoard/releases/download/v1.3.29/SHA256SUMS.txt)
+   [SHA256SUMS.txt](https://github.com/miles-chu10/DayBoard/releases/download/v1.3.30/SHA256SUMS.txt)
    lists the download checksums. If you have beta 11 or earlier, install the current version over
    it once; your DayBoard data stays in place.
 2. **Connect your sources.** On first launch, a short welcome starts with Apple Reminders and
@@ -147,7 +147,9 @@ focus).
 Google Calendar and Google Tasks data is sent only to providers whose terms say they don't train on
 API data: an OpenAI, Anthropic, xAI, Groq, or OpenRouter API key (OpenRouter requests are limited to
 providers that don't collect data). With any other provider, AI features see your iCloud Calendars
-and Apple Reminders but leave Google Calendar and Google Tasks out.
+and Apple Reminders but leave Google Calendar and Google Tasks out. From 1.3.30 they also leave out
+DayBoard's copies of Google items, such as reminders synced from Google Tasks, and so does the MCP
+server below.
 
 **Settings → AI → Language → Reply language** is Automatic by default. Choose one of 17 languages
 and briefings, summaries, suggested tasks, reply drafts, Quick Capture's AI parsing and the

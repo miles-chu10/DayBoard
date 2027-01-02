@@ -529,6 +529,44 @@
       </header>
 
       <div class="wrap changelog">
+      <article class="release" id="v1.3.30" aria-labelledby="v1.3.30-title">
+        <div class="release-meta">
+          <p class="release-date">
+            <span class="release-dot is-stable" aria-hidden="true"></span>
+            <time datetime="2027-01-02">January 2, 2027</time>
+            <span class="release-badge is-stable">Release</span>
+          </p>
+          <h2 id="v1.3.30-title"><a href="#v1.3.30">DayBoard 1.3.30</a></h2>
+        </div>
+        <div class="release-body">
+          <div class="release-card" aria-hidden="true">
+            <img src="assets/icon-180.png" alt="" width="72" height="72" />
+            <span class="release-card-name">DayBoard 1.3.30</span>
+            <span class="release-card-sub">Google data kept from more AI tools</span>
+          </div>
+          <div class="release-notes">
+            <p>DayBoard sends your Google Calendar and Google Tasks only to AI providers whose terms say they don’t train on API data. Some paths didn’t follow that rule, and this update fixes them. Planning a task also uses the calendar you chose, and quitting during an update no longer loses a failed email.</p>
+            <section class="release-section release-other">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>Changed</h3>
+              <ul><li><strong>Claude Code and Codex no longer see reminders synced from Google Tasks.</strong> If you sync a Reminders list with Google Tasks, reminders that came from Google Tasks now count as Google data, and so does every reminder that was already synced before this update. A reminder you wrote yourself counts once sync matches it with a Google task or updates it from one. All of these go only to an <strong>OpenAI</strong>, <strong>Anthropic</strong>, <strong>xAI</strong>, <strong>Groq</strong> or <strong>OpenRouter</strong> API key. Other AI providers, and AI tools connected through DayBoard’s MCP server, are told they were left out. Your reminders look and work the same in DayBoard (#364).</li><li><strong>Items you add from an Assistant answer may be held back too.</strong> A reminder or iCloud event added from an answer by one of those five providers, or from any answer you got before this update, counts as Google data, even if the answer used nothing from Google. You can’t change that for a single item. An iCloud event you plan from a Google task counts too, even if you rename it (#364, #366).</li><li><strong>Plan uses your chosen calendar.</strong> Planning a task now adds the event to the calendar in <strong>Settings → Sources → New events go to</strong>, which can be an iCloud calendar, so you no longer need Google to plan. The preview names the calendar before you create the event. If Google Calendar access is lost partway and DayBoard can’t tell whether the event was added, it asks you to reconnect or choose another time instead of adding it twice (#360, #366).</li></ul>
+            </section>
+            <section class="release-section release-fixed">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4 2.5-2.5Z" /></svg>Bug fixes</h3>
+              <ul><li><strong>Google items sent to AI providers that shouldn’t get them.</strong> From 1.3.17 to 1.3.29, three parts of DayBoard could send Google Calendar events and Google Tasks to Claude Code, Codex and other command-line AI tools, or to a Gemini, Mistral or DeepSeek API key: <strong>Ask Assistant</strong> in a task’s details, a chat you moved from one provider to another, and follow-up questions in the menu bar (#361).</li><li><strong>Copies of Google items.</strong> Those providers could also get copies, such as synced reminders. AI tools connected through MCP could read those and notes saved from chats. DayBoard now keeps track of these copies and holds them back (#364).</li><li><strong>A failed email lost when quitting.</strong> If an email failed to send after you clicked <strong>Install and Relaunch</strong>, pressing Command-Q before the update installed could quit without asking. DayBoard now asks about that email first (#359).</li></ul>
+            </section>
+            <section class="release-section release-other">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>Good to know</h3>
+              <ul><li>If you continue an older chat with a provider that doesn’t get Google data, it won’t see the earlier messages. You still will.</li><li>DayBoard can’t recognize reminders and events that you added from an Assistant answer before this update, or copies left in a list you stopped syncing. Claude Code, Codex and the others can still see those.</li></ul>
+            </section>
+            <section class="release-section release-other">
+              <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>Updating</h3>
+              <p>From 1.3.29, one click on <strong>Install and Relaunch</strong> is enough. From 1.3.28 or earlier, you may need to click it once more when the download finishes.</p><p>Your data, sign-ins, trial and license stay where they are.</p><p>Apple Silicon, macOS 14+. AI and MCP remain optional.</p><p>Questions? Email support@getdayboard.com.</p>
+            </section>
+            <p class="release-links"><a href="https://github.com/miles-chu10/DayBoard/releases/tag/v1.3.30">GitHub release and checksums</a></p>
+          </div>
+        </div>
+      </article>
+
       <article class="release" id="v1.3.29" aria-labelledby="v1.3.29-title">
         <div class="release-meta">
           <p class="release-date">

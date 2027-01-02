@@ -6,7 +6,7 @@
     <title>Guide — DayBoard</title>
     <meta
       name="description"
-      content="Get started with DayBoard 1.3.29: Home, mail, Ask Assistant, Notes, keyboard shortcuts, source connections and optional MCP."
+      content="Get started with DayBoard 1.3.30: Home, mail, Ask Assistant, Notes, keyboard shortcuts, source connections and optional MCP."
     />
     <meta name="theme-color" content="#f6f2ea" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#151412" media="(prefers-color-scheme: dark)" />
@@ -612,6 +612,13 @@
               <strong>Unlink</strong> to stop syncing a pair without deleting either item. Turning
               sync off leaves existing copies and links in place.
             </li>
+            <li>
+              From 1.3.30, reminders that came from Google Tasks count as Google data in AI
+              features, and so do reminders that were already synced before you updated, and your
+              own once sync matches them with a Google task or updates them from one. Claude Code,
+              Codex and the other tools that don't get Google Tasks don't see them. They look and
+              work the same in DayBoard.
+            </li>
           </ul>
           <p>
             Pair records are kept on your Mac. See the
@@ -688,7 +695,10 @@
             To include Google Calendar and Google Tasks in AI features, use an OpenAI, Anthropic,
             xAI, Groq or OpenRouter API key. With Claude Code, Codex and other providers, those
             Google items stay out of AI; your Mac calendars, Apple Reminders and mail remain
-            available. <strong>Settings → AI</strong> shows what's shared.
+            available. From 1.3.30, that also covers copies of Google items, such as
+            <a href="#list-sync">reminders synced from Google Tasks</a>, and reminders and iCloud
+            events you add from an answer by one of those five API-key providers or from any answer
+            you got before updating. <strong>Settings → AI</strong> shows what's shared.
           </p>
           <ul>
             <li>
@@ -813,7 +823,8 @@
           <p>
             DayBoard can run a local MCP server while it's open, so tools like Claude Code and Codex
             can read your Mac calendars, Apple Reminders and mail. Google Calendar and Google Tasks
-            are not exposed through MCP. It's off by default. Turn it on in
+            are not exposed through MCP, and from 1.3.30 neither are DayBoard's copies of them, such
+            as reminders synced from Google Tasks. It's off by default. Turn it on in
             <strong>Settings → MCP Servers</strong>. Clients need the access key shown there, and
             the server stays read-only unless you also allow changes.
           </p>
