@@ -215,6 +215,25 @@ test("pages with a download button say DayBoard is for a Mac, hidden until the s
     );
 });
 
+test("every download button has a Mac note and a spoken status in its section", async () => {
+  for (const name of ["index.html", "download.html"]) {
+    const buttons = (await read(name))
+      .split(/<section\b/)
+      .filter((part) => /\sdata-download\s/.test(part));
+    assert.ok(buttons.length, name);
+    for (const section of buttons) {
+      assert.match(section, /data-mac-only hidden/, name);
+      assert.match(section, /<span data-mac-status role="status"><\/span>/, name);
+    }
+  }
+  const card = (await read("index.html")).split('id="price-free-title"')[1].split("</article>")[0];
+  assert.match(card, /data-mac-only hidden[\s\S]*data-mac-status role="status"/);
+  assert.match(
+    await read("thanks.html"),
+    /data-mac-only hidden>[\s\S]*?nothing was downloaded here/,
+  );
+});
+
 test("the thanks page is not indexed, names no version and works without scripts", async () => {
   const html = await read("thanks.html");
   assert.match(html, /<meta name="robots" content="noindex" \/>/);

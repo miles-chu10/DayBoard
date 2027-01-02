@@ -554,17 +554,19 @@
               subject and a short preview. Preferences you save in
               <strong>Settings → AI → Memory</strong> are sent with Assistant messages and reply
               drafts and, from version 1.3.28, with the daily briefing and meeting prep, unless you
-              turn memory off. If you turn on the automatic briefing, it runs the first time you
-              open DayBoard each day, without a click. That provider handles the data under its own
-              terms. Dictation sends your recording to OpenAI for transcription, only when you use
-              it. From version 1.3.17, Google Calendar and Google Tasks are included only with an
-              OpenAI, Anthropic, xAI, Groq or OpenRouter API key, whose API terms say they don't
-              train on your data by default. OpenRouter requests require providers that don't
-              collect data. With other providers, including Claude Code and Codex, AI works without
-              those Google items. Starting in version 1.3.25, DayBoard verifies ChatGPT sign-in
-              locally through the installed Codex CLI without sending a prompt and stops if Codex
-              reports an API key or cannot verify the login. <strong>Settings → AI</strong> shows
-              what's shared.
+              turn memory off. While memory is on, sending a reply you edited from an AI draft also
+              sends the provider the draft and the reply you sent, up to 4,000 characters of each,
+              to suggest a preference. It is saved only if you choose <strong>Remember</strong>. If
+              you turn on the automatic briefing, it runs the first time you open DayBoard each day,
+              without a click. That provider handles the data under its own terms. Dictation sends
+              your recording to OpenAI for transcription, only when you use it. From version 1.3.17,
+              Google Calendar and Google Tasks are included only with an OpenAI, Anthropic, xAI,
+              Groq or OpenRouter API key, whose API terms say they don't train on your data by
+              default. OpenRouter requests require providers that don't collect data. With other
+              providers, including Claude Code and Codex, AI works without those Google items.
+              Starting in version 1.3.25, DayBoard verifies ChatGPT sign-in locally through the
+              installed Codex CLI without sending a prompt and stops if Codex reports an API key or
+              cannot verify the login. <strong>Settings → AI</strong> shows what's shared.
             </li>
             <li>
               <strong>MCP server (optional):</strong> off by default. When you turn it on, it runs
@@ -574,14 +576,17 @@
               1.3.17, Google Calendar and Google Tasks are not exposed through MCP.
             </li>
             <li>
-              <strong>Your custom MCP servers (optional):</strong> starting in version 1.3.20,
-              turning on <strong>Use MCP tools in briefings and meeting prep</strong> in
-              <strong>Settings → MCP Servers</strong> lets those features call tools your enabled
-              custom servers mark read-only. The switch starts off and stays off in demo mode. Tool
-              calls send their inputs to the server, and results such as file contents can go to
-              your chosen AI provider under its own terms. If automatic briefing is on, this can
-              happen without a click. Connecting a Google Drive server does not grant DayBoard any
-              new Google permissions or change how it shares Google Calendar and Google Tasks.
+              <strong>Your custom MCP servers (optional):</strong> the Assistant can use the tools
+              of custom servers you add and enable, unless you turn off
+              <strong>Use MCP tools in Assistant</strong> in
+              <strong>Settings → MCP Servers</strong>. Starting in version 1.3.20, turning on
+              <strong>Use MCP tools in briefings and meeting prep</strong> there lets those features
+              call tools your enabled custom servers mark read-only. That second switch starts off
+              and stays off in demo mode. Tool calls send their inputs to the server, and results
+              such as file contents can go to your chosen AI provider under its own terms. If
+              automatic briefing is on, this can happen without a click. Connecting a Google Drive
+              server does not grant DayBoard any new Google permissions or change how it shares
+              Google Calendar and Google Tasks.
             </li>
             <li>
               <strong>Updates:</strong> beta 11 and earlier never check for updates. Starting with
@@ -656,13 +661,16 @@
               for advertising, or use it to develop, improve or train AI models.
             </li>
             <li>
-              <strong>Who it's shared with:</strong> Google and, when you use an optional AI feature
-              in version 1.3.17 or later, only an OpenAI, Anthropic, xAI, Groq or OpenRouter API-key
-              provider. Those API terms say they don't train on your data by default; OpenRouter
-              requests require providers that don't collect data. Google Calendar and Google Tasks
-              are withheld from other AI providers, including Claude Code and Codex, and are not
-              exposed through DayBoard's MCP server. DayBoard has no server that receives your
-              Google data, and its makers can't see it.
+              <strong>Who it's shared with:</strong> Google and, when you use an optional AI
+              feature, the AI provider you chose. From version 1.3.17, your calendars, events and
+              tasks go only to an OpenAI, Anthropic, xAI, Groq or OpenRouter API-key provider. Those
+              API terms say they don't train on your data by default; OpenRouter requests require
+              providers that don't collect data. Google Calendar and Google Tasks are withheld from
+              other AI providers, including Claude Code and Codex, and are not exposed through
+              DayBoard's MCP server. Your Google email address goes to whichever provider you chose,
+              with Assistant messages, reply drafts and questions in the menu bar panel, so the AI
+              knows which address is yours. DayBoard has no server that receives your Google data,
+              and its makers can't see it.
             </li>
             <li>
               <strong>How it's protected:</strong> DayBoard talks to Google over encrypted HTTPS
