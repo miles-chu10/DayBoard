@@ -143,6 +143,7 @@ function normalizeMessage(value: unknown): AssistantMessage {
       ? { modelLabel: value.modelLabel.slice(0, 160) }
       : {}),
     ...(mentions.length ? { mentions } : {}),
+    ...(value.googleFree === true ? { googleFree: true as const } : {}),
   };
 }
 

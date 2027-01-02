@@ -87,8 +87,10 @@ const assistantRoute = createRoute({
   path: "/assistant",
   component: AssistantView,
   // `prompt` hands a question over from Today's composer; the Assistant sends it once and clears it.
-  validateSearch: (search: Record<string, unknown>): { prompt?: string } => ({
+  // `google` says the question quotes Google Calendar or Google Tasks items.
+  validateSearch: (search: Record<string, unknown>): { prompt?: string; google?: true } => ({
     prompt: typeof search.prompt === "string" && search.prompt.trim() ? search.prompt : undefined,
+    google: search.google === true ? true : undefined,
   }),
   staticData: { title: "Assistant" },
 });

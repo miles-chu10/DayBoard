@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
@@ -26,7 +26,7 @@ import type {
   Note,
 } from "@main/shared-types";
 import { isGoogleCalendarEvent } from "@shared/ai-google-data";
-import type { AssistantHistory, AssistantMention } from "../../shared/assistant-history";
+import type { AssistantHistory } from "../../shared/assistant-history";
 
 import { AssistantComposer, type ContextUsage } from "../components/assistant-composer";
 import { LicenseGate } from "../components/license-gate";
@@ -91,6 +91,7 @@ import { PROVIDER_LABEL, featureOn, providerUsesMcp, sourceOn, useSettings } fro
 import { buildTodos } from "../lib/todos";
 import { readTriageMap } from "../lib/triage";
 import { mayShareGoogleData } from "../lib/google-data";
+import { EARLIER_TURNS_WITHHELD, sendableTurns, turnMark } from "../lib/google-free";
 
 function shareableDraftMentions(mentions: MentionItem[], googleData: boolean): MentionItem[] {
   if (googleData) return mentions;
@@ -98,23 +99,6 @@ function shareableDraftMentions(mentions: MentionItem[], googleData: boolean): M
     (mention) =>
       mention.kind !== "task" &&
       (mention.kind !== "event" || (mention.event && !isGoogleCalendarEvent(mention.event))),
-  );
-}
-
-/**
- * Earlier chips name Google events and tasks by title; drop them for a provider that may not
- * receive Google data. Event chips don't record their calendar, so every event chip goes.
- */
-function withoutGoogleMentions<T extends { mentions?: AssistantMention[] }>(messages: T[]): T[] {
-  return messages.map((message) =>
-    message.mentions
-      ? {
-          ...message,
-          mentions: message.mentions.filter(
-            (mention) => mention.kind !== "task" && mention.kind !== "event",
-          ),
-        }
-      : message,
   );
 }
 
@@ -419,7 +403,7 @@ function AssistantSession({
   const addingRef = useRef(false);
   const cancelRef = useRef<string | null>(null);
   const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as { prompt?: string };
+  const search = useSearch({ strict: false }) as { prompt?: string; google?: true };
   const handoffPrompt = panel ? undefined : search.prompt;
   const handledPromptRef = useRef<string | null>(null);
 
@@ -490,11 +474,19 @@ function AssistantSession({
     }
     if (!settings || handledPromptRef.current === handoffPrompt) return;
     handledPromptRef.current = handoffPrompt;
+    const google = search.google === true;
     void navigate({ to: "/assistant", search: {}, replace: true });
     if (!enabled) return;
-    if (runningId) setInput(handoffPrompt);
+    // Quoted Google items never wait in the message box: the provider could change before they go.
+    if (google && (runningId || !googleData))
+      toast.error(
+        runningId
+          ? "The question wasn't sent. Ask again when the current reply finishes."
+          : `The question wasn't sent. It quotes Google Calendar or Google Tasks items, which aren't shared with ${PROVIDER_LABEL[provider]}.`,
+      );
+    else if (runningId) setInput(handoffPrompt);
     else void sendHandoffPrompt(handoffPrompt);
-  }, [enabled, handoffPrompt, navigate, runningId, settings]);
+  }, [enabled, googleData, handoffPrompt, navigate, provider, runningId, search.google, settings]);
 
   function patchMessage(id: string, update: (message: AssistantMessage) => AssistantMessage) {
     setMessages((previous) =>
@@ -519,12 +511,13 @@ function AssistantSession({
       error: null,
       blocked: null,
       ...(resolved.length ? { mentions: savedMentions(resolved) } : {}),
+      ...turnMark(googleData),
     };
     const assistantId = crypto.randomUUID();
-    const sent = [...messages, userMessage].filter((message) => message.content.trim()).slice(-20);
-    const earlierMentions = earlierMentionSection(
-      googleData ? sent.slice(0, -1) : withoutGoogleMentions(sent.slice(0, -1)),
-    );
+    const earlier = messages.filter((message) => message.content.trim());
+    const sendable = sendableTurns(earlier, googleData);
+    const sent = [...sendable, userMessage].slice(-20);
+    const earlierMentions = earlierMentionSection(sent.slice(0, -1));
     const requestMessages = sent.map((message) => ({
       role: message.role,
       content: message.role === "assistant" ? splitActions(message.content).body : message.content,
@@ -542,6 +535,7 @@ function AssistantSession({
         error: null,
         blocked: null,
         provider,
+        ...turnMark(googleData),
       },
     ]);
     setInput("");
@@ -580,8 +574,11 @@ function AssistantSession({
     };
     const system = buildAssistantSystem(promptInput);
     const currentSnapshot = withMentions(
-      buildAssistantSnapshot(promptInput),
-      panel ? viewContextLine(viewContext?.title) : "",
+      withMentions(
+        buildAssistantSnapshot(promptInput),
+        panel ? viewContextLine(viewContext?.title) : "",
+      ),
+      sendable.length < earlier.length ? EARLIER_TURNS_WITHHELD : "",
     );
 
     const cancellationId = crypto.randomUUID();
@@ -865,6 +862,10 @@ function AssistantSession({
       </Button>
     </>
   );
+  const shared = new Set(sendableTurns(messages, googleData));
+  const lastHeldBackId = messages
+    .filter((message) => message.content.trim() && !shared.has(message))
+    .at(-1)?.id;
   const gutter = panel ? "px-3" : "max-w-5xl mx-auto px-6";
 
   return (
@@ -1023,16 +1024,23 @@ function AssistantSession({
           />
         ) : (
           messages.map((message) => (
-            <AssistantMessageView
-              key={message.id}
-              message={message}
-              provider={provider}
-              streaming={message.id === runningId}
-              onAddAction={(index) => void addAction(message.id, index)}
-              onOpenSettings={() => void openSettings()}
-              demo={demo}
-              adding={adding}
-            />
+            <Fragment key={message.id}>
+              <AssistantMessageView
+                message={message}
+                provider={provider}
+                streaming={message.id === runningId}
+                onAddAction={(index) => void addAction(message.id, index)}
+                onOpenSettings={() => void openSettings()}
+                demo={demo}
+                adding={adding}
+              />
+              {message.id === lastHeldBackId ? (
+                <Text as="p" variant="small" color="secondary" className="py-2 text-center">
+                  Messages above aren't sent to {PROVIDER_LABEL[provider]} if they may include
+                  Google Calendar or Google Tasks items.
+                </Text>
+              ) : null}
+            </Fragment>
           ))
         )}
         <AIChat.Conversation.Anchor />

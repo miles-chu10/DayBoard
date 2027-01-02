@@ -2,6 +2,7 @@ import type { AIProvider } from "@main/shared-types";
 import { useState } from "react";
 import { Button, Callout, Markdown, Status, Text } from "@renderer/ui";
 
+import { earlierExchange, turnMark, type MarkedTurn } from "../lib/google-free";
 import { useAITask } from "../lib/ai";
 import {
   buildAssistantSnapshot,
@@ -9,7 +10,7 @@ import {
   type AssistantPromptInput,
 } from "../lib/ai-prompts";
 
-interface Exchange {
+interface Exchange extends MarkedTurn {
   question: string;
   answer: string;
 }
@@ -25,26 +26,28 @@ export type AskSnapshot = Omit<AssistantPromptInput, "canCreate" | "permission">
 
 /**
  * Ask from the menu bar: one streamed, read-only answer about the day, shown in the panel. A
- * follow-up carries the previous question and answer so "and tomorrow?" makes sense.
+ * follow-up carries the previous question and answer so "and tomorrow?" makes sense, unless they
+ * may hold Google data the provider can't have.
  */
 export function usePanelAsk(snapshot: () => AskSnapshot, expectedProvider: AIProvider | undefined) {
   const ai = useAITask();
   const [thread, setThread] = useState<Exchange[]>([]);
   const [question, setQuestion] = useState<string | null>(null);
+  const [mark, setMark] = useState<MarkedTurn>({});
 
   function ask(text: string) {
     const next = text.trim();
     if (!next) return;
-    const previous = question ? { question, answer: ai.output } : null;
+    const previous = question ? { question, answer: ai.output, ...mark } : null;
     if (previous?.answer) setThread((current) => [...current, previous]);
     setQuestion(next);
-    const earlier = previous?.answer
-      ? `Earlier in this panel the user asked: ${previous.question}\nYou answered: ${previous.answer.slice(0, CARRIED)}\n\n`
-      : "";
+    const day = snapshot();
+    setMark(turnMark(day.googleData));
+    const earlier = earlierExchange(previous, day.googleData, CARRIED);
     void ai.run({
       system: SYSTEM,
       expectedProvider,
-      prompt: `${buildAssistantSnapshot({ ...snapshot(), canCreate: READ_ONLY, permission: "read-only" })}\n\n${earlier}Question: ${next}`,
+      prompt: `${buildAssistantSnapshot({ ...day, canCreate: READ_ONLY, permission: "read-only" })}\n\n${earlier}Question: ${next}`,
       maxOutputTokens: 700,
     });
   }
