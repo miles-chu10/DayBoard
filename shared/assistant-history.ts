@@ -60,6 +60,8 @@ export interface AssistantMessage {
   usage?: RequestUsage;
   /** Items the user mentioned with @; omitted when there were none. */
   mentions?: AssistantMention[];
+  /** Asked and answered without Google Calendar or Google Tasks data; missing when unknown. */
+  googleFree?: true;
 }
 
 export interface AssistantChat {

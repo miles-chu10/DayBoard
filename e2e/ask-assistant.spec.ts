@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { AIProvider, AppSettings } from "../main/shared-types";
-import type { DayboardBridge } from "../shared/bridge-protocol";
+import {
+  BridgeChannel,
+  type DayboardBridge,
+  type StreamStartRequest,
+} from "../shared/bridge-protocol";
 import { launchDemo, waitForWindowReady, type DemoApp } from "./fixtures";
 
 const taskTitle = "Prep slides for roadmap sync";
@@ -66,6 +70,188 @@ test("Ask Assistant sends a Google task to a provider that may get Google data",
     await expect(dialog.getByText(withheld)).toHaveCount(0);
     await dialog.getByRole("button", { name: "Ask Assistant" }).click();
     await expect(demo.page.getByText(`Task: ${taskTitle}`).first()).toBeVisible();
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
+type AppGlobal = typeof globalThis & { dayboard: DayboardBridge };
+
+/** Changes the providers in place, as the model picker and Settings do. */
+async function switchProvider(page: Page, provider: AIProvider) {
+  await page.evaluate(async (provider) => {
+    const { ipc } = (globalThis as AppGlobal).dayboard;
+    const settings = await ipc.invoke<AppSettings>("settings:get");
+    await ipc.invoke("settings:update", {
+      ...settings,
+      ai: { ...settings.ai, provider, assistantProvider: provider },
+    });
+  }, provider);
+}
+
+async function openAssistant(page: Page) {
+  await page
+    .getByRole("button")
+    .filter({ has: page.getByText("Assistant", { exact: true }) })
+    .first()
+    .click();
+}
+
+/** Withholds as it would for a real account; demo mode never does. */
+async function leaveRendererDemo(demo: DemoApp) {
+  await demo.app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler("app:isDemo");
+    ipcMain.handle("app:isDemo", () => false);
+  });
+}
+
+/** Answers the next AI request of the window at `url` with `reply` and returns what it was sent. */
+async function answerNext(demo: DemoApp, url: string, reply: string) {
+  await demo.app.evaluate(
+    ({ BrowserWindow }, { channels, url, reply }) => {
+      const window = BrowserWindow.getAllWindows().find(({ webContents }) =>
+        webContents.getURL().includes(url),
+      );
+      if (!window) throw new Error(`No window at ${url}`);
+      window.webContents.ipc.handleOnce(
+        channels.streamStart,
+        (event, request: StreamStartRequest) => {
+          Object.assign(globalThis, { aiRequest: request });
+          event.sender.send(channels.streamChunk, {
+            id: request.id,
+            chunk: { type: "delta", text: reply },
+          });
+          event.sender.send(channels.streamChunk, { id: request.id, end: true });
+          return { text: reply };
+        },
+      );
+    },
+    { channels: BridgeChannel, url, reply },
+  );
+  return () =>
+    demo.app.evaluate(
+      () => (globalThis as typeof globalThis & { aiRequest: StreamStartRequest }).aiRequest,
+    );
+}
+
+test("a chat switched to a provider that can't get Google data leaves its earlier messages out", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  const demo = await launchDemo();
+  try {
+    await leaveRendererDemo(demo);
+    await switchProvider(demo.page, "openai");
+    await demo.page.reload();
+    await waitForWindowReady(demo.page);
+    await openAssistant(demo.page);
+    const input = demo.page.getByRole("textbox", { name: "Message" });
+    const ask = async (question: string, reply: string) => {
+      const request = await answerNext(demo, "main-window.html", reply);
+      await input.fill(question);
+      await demo.page.getByRole("button", { name: "Send", exact: true }).click();
+      await expect(demo.page.locator('[data-from="assistant"]').last()).toContainText(reply);
+      return JSON.stringify((await request()).args);
+    };
+    const notice = demo.page.getByText(/^Messages above aren't sent to/);
+
+    await ask("What is my first meeting?", "Falcon board review at 3 PM.");
+    const allowed = await ask("Who is coming?", "Five people from Falcon.");
+    expect(allowed).toContain("Falcon board review");
+    await expect(notice).toHaveCount(0);
+
+    await switchProvider(demo.page, "claude");
+    await expect(notice).toBeVisible();
+    const switched = await ask("What should I do next?", "Call the bank.");
+    expect(switched).toContain('"expectedProvider":"claude"');
+    expect(switched).toContain("What should I do next?");
+    expect(switched).toContain("Earlier messages in this chat were left out");
+    expect(switched).not.toMatch(/Falcon|What is my first meeting|Who is coming/);
+    await demo.page.screenshot({
+      path: testInfo.outputPath("switched-chat.png"),
+      animations: "disabled",
+    });
+
+    // What was asked since the switch still carries on, also after a restart of the window.
+    await demo.page.reload();
+    await waitForWindowReady(demo.page);
+    await openAssistant(demo.page);
+    const followUp = await ask("And after that?", "Water the plants.");
+    expect(followUp).toContain("Call the bank.");
+    expect(followUp).not.toContain("Falcon");
+
+    // Nothing was lost: a provider that may get Google data is sent the whole chat again.
+    await switchProvider(demo.page, "openai");
+    await expect(notice).toHaveCount(0);
+    expect(await ask("Sum it all up", "Done.")).toContain("Falcon board review");
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
+test("a menu-bar follow-up leaves out an answer given with Google data after a switch", async () => {
+  const demo = await launchDemo();
+  try {
+    await leaveRendererDemo(demo);
+    await switchProvider(demo.page, "openai");
+    const opened = demo.app.waitForEvent("window", (page) => page.url().endsWith("#menubar"));
+    await demo.app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()?.getMenuItemById("menubar-agenda")?.click(),
+    );
+    const panel = await opened;
+    const input = panel.getByRole("textbox", { name: "Add, ask or search" });
+    const ask = async (question: string, reply: string) => {
+      const request = await answerNext(demo, "#menubar", reply);
+      await input.fill(question);
+      await input.press("Meta+Enter");
+      await expect(panel.getByRole("region", { name: "Ask" })).toContainText(reply);
+      return JSON.stringify((await request()).args);
+    };
+
+    await ask("What is my first meeting?", "Falcon board review at 3 PM.");
+    expect(await ask("Who is coming?", "Five people from Falcon.")).toContain("Falcon board");
+    await switchProvider(demo.page, "claude");
+    const switched = await ask("What should I do next?", "Call the bank.");
+    expect(switched).toContain('"expectedProvider":"claude"');
+    expect(switched).toContain("Earlier messages in this chat were left out");
+    expect(switched).not.toMatch(/Falcon|Who is coming/);
+    expect(await ask("And after that?", "Water the plants.")).toContain("Call the bank.");
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
+test("an Ask Assistant question stays unsent when its provider changes first", async () => {
+  const demo = await launchDemo();
+  try {
+    await leaveRendererDemo(demo);
+    await switchProvider(demo.page, "openai");
+    await demo.page.reload();
+    await waitForWindowReady(demo.page);
+    const dialog = await openTask(demo.page);
+    // Hold the chats back so the provider changes after the click and before the question is sent.
+    await demo.app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler("assistant:getHistory");
+      ipcMain.handle(
+        "assistant:getHistory",
+        () => new Promise((resolve) => Object.assign(globalThis, { releaseChats: resolve })),
+      );
+    });
+    await dialog.getByRole("button", { name: "Ask Assistant" }).click();
+    await expect(demo.page.getByText("Loading chats…")).toBeVisible();
+    await switchProvider(demo.page, "claude");
+    await demo.app.evaluate(() =>
+      (globalThis as typeof globalThis & { releaseChats: (history: unknown) => void }).releaseChats(
+        { scope: "demo", activeChatId: null, chats: [], legacyImported: true },
+      ),
+    );
+
+    const input = demo.page.getByRole("textbox", { name: "Message" });
+    await expect(demo.page.getByText(/^The question wasn't sent\. It quotes Google/)).toBeVisible();
+    await expect(input).toHaveValue("");
+    await expect(demo.page.locator('[data-from="user"]')).toHaveCount(0);
     expect(demo.errors).toEqual([]);
   } finally {
     await demo.close();

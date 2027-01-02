@@ -387,7 +387,9 @@ export function AgendaDetailDialog({
             variant="transparent"
             disabled={prompt === null}
             onClick={() => {
-              if (prompt !== null) void navigate({ to: "/assistant", search: { prompt } });
+              if (prompt === null) return;
+              const google = prompt !== assistantPrompt(false) ? true : undefined;
+              void navigate({ to: "/assistant", search: { prompt, google } });
             }}
           >
             <Sparkles />

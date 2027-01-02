@@ -440,6 +440,24 @@ test("request usage survives durable history with unknown and zero cache counter
   });
 });
 
+test("the mark for turns asked without Google data is saved, and only when it is exactly true", async () => {
+  await withStore(async () => {
+    const store = await load();
+    const scope = "google:fixture-google-free";
+    const messages = [
+      { ...message("marked", "No Google data"), googleFree: true },
+      { ...message("unmarked", "May repeat a meeting") },
+      { ...message("odd", "Not a real mark"), googleFree: "yes" },
+    ];
+    await store.saveAssistantChat(scope, chat("marks", "2026-12-30T10:00:00.000Z", messages));
+    const [saved] = (await store.getAssistantHistory(scope)).chats;
+    assert.deepEqual(
+      saved.messages.map((entry) => entry.googleFree),
+      [true, undefined, undefined],
+    );
+  });
+});
+
 test("user messages keep mention chips, drop empty lists and read files saved before mentions", async () => {
   await withStore(async (userData) => {
     const scope = "google:fixture-mentions";
