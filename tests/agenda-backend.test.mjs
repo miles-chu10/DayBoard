@@ -728,6 +728,28 @@ test("an unconfirmed planned event stays marked after it is moved and renamed", 
   });
 });
 
+test("a planned event whose link couldn't be saved stays marked after it is renamed", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    useMacOnly(state);
+    state.googleReminders = new Set([reminderTask.ref]);
+    state.failNextWrite = "after-event";
+    await assert.rejects(
+      invoke("agenda:createBlock", blockInput({ task: reminderTask })),
+      /source link could not be saved/,
+    );
+    state.macEvents[0].title = "Renamed";
+    const marks = async (call) =>
+      (await call("calendar:listRange", { startDate: "2027-03-14", days: 1 })).items.map(
+        (item) => item.fromGoogleTask ?? false,
+      );
+    assert.deepEqual(await marks(invoke), [true]);
+    // The next save includes it, so it holds after a restart.
+    await invoke("agenda:setFocus", { scope: await invoke("agenda:getScope"), focusKeys: [] });
+    assert.deepEqual(await marks(await loadHarness(state)), [true]);
+  });
+});
+
 test("a planned event is marked when DayBoard crashed before hearing that it was added", async () => {
   await withFixture(async (state) => {
     const invoke = await loadHarness(state);

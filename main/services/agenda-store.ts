@@ -353,9 +353,9 @@ export function completeAgendaBlock(
   block: AgendaScheduledBlock,
   googleData = false,
 ): Promise<AgendaState> {
+  // Every save includes these, and the mark counts even if this one fails.
+  if (googleData) unsavedGoogleEvents.add(providerEventId(block.eventId));
   return update(scope, (state) => {
-    if (googleData)
-      state.googleTaskEvents = strings([...state.googleTaskEvents, providerEventId(block.eventId)]);
     if (!state.scheduledBlocks.some((entry) => entry.requestId === block.requestId)) {
       state.scheduledBlocks = [...state.scheduledBlocks, block];
     }
