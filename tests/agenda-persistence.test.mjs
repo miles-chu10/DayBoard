@@ -370,7 +370,7 @@ test("deleting an iCloud event releases its planning link even after the event w
   });
 });
 
-test("events planned from Google tasks stay marked until they are deleted, and unreadable records mark every Mac event", async () => {
+test("events planned from Google tasks stay marked, and unreadable records mark every Mac event", async () => {
   await withStore(async (userData) => {
     const store = await load("main/services/agenda-store.ts");
     const { encodeAppleEventId } = await load("shared/apple-calendar.ts");
@@ -401,8 +401,9 @@ test("events planned from Google tasks stay marked until they are deleted, and u
       false,
     ]);
 
+    // Deleting one occurrence of an event since made recurring leaves the others, with its ID.
     await store.removeDeletedAgendaEvent("a", moved.id);
-    assert.deepEqual(await marks(store), [false, false, false]);
+    assert.deepEqual(await marks(store), [true, false, false]);
 
     await writeFile(path.join(userData, "agenda-state.json"), "{broken", "utf8");
     assert.deepEqual(await marks(await load("main/services/agenda-store.ts")), [true, true, false]);

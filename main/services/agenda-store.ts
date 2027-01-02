@@ -20,11 +20,13 @@ interface PendingBlock {
   endTime: string;
   /** Where the block was sent (see `destinationKey`). Missing on older records: Google. */
   destination?: string;
+  /** Set for Google tasks: its event may exist without an ID to recognize it by. */
+  googleTaskTitle?: string;
 }
 
 interface StoredAgendaState extends AgendaState {
   pendingBlocks: PendingBlock[];
-  /** Events planned from Google tasks. Kept when the link is removed: the event keeps its text. */
+  /** Events planned from Google tasks. Never removed: an unlinked event keeps the task's text. */
   googleTaskEvents: string[];
 }
 
@@ -129,14 +131,15 @@ function normalizePendingBlocks(value: unknown): PendingBlock[] {
   const blocks: PendingBlock[] = [];
   for (const entry of value) {
     if (!isRecord(entry)) throw new Error("Agenda state contains an invalid pending operation.");
-    const { requestId, taskKey, date, startTime, endTime, destination } = entry;
+    const { requestId, taskKey, date, startTime, endTime, destination, googleTaskTitle } = entry;
     if (
       typeof requestId !== "string" ||
       typeof taskKey !== "string" ||
       typeof date !== "string" ||
       typeof startTime !== "string" ||
       typeof endTime !== "string" ||
-      (destination !== undefined && typeof destination !== "string")
+      (destination !== undefined && typeof destination !== "string") ||
+      (googleTaskTitle !== undefined && typeof googleTaskTitle !== "string")
     ) {
       throw new Error("Agenda state contains an invalid pending operation.");
     }
@@ -149,6 +152,7 @@ function normalizePendingBlocks(value: unknown): PendingBlock[] {
       startTime,
       endTime,
       ...(destination ? { destination } : {}),
+      ...(googleTaskTitle ? { googleTaskTitle } : {}),
     });
   }
   return blocks;
@@ -377,17 +381,19 @@ export async function markGoogleTaskEvents(
   events: CalendarEventItem[],
 ): Promise<CalendarEventItem[]> {
   if (!events.some((event) => event.provider === "apple")) return events;
-  let planned: Set<string> | null = null;
+  let planned = (_event: CalendarEventItem) => true;
   try {
-    const { accounts } = await load();
-    planned = new Set(Object.values(accounts).flatMap((state) => state.googleTaskEvents));
+    const states = Object.values((await load()).accounts);
+    const ids = new Set(states.flatMap((state) => state.googleTaskEvents));
+    const unconfirmed = new Set(
+      states.flatMap((state) => state.pendingBlocks.map((block) => block.googleTaskTitle?.trim())),
+    );
+    planned = (event) => ids.has(providerEventId(event.id)) || unconfirmed.has(event.title);
   } catch (error) {
     logger.warn("agenda", "Could not read which events were planned from Google tasks", error);
   }
   return events.map((event) =>
-    event.provider === "apple" && (!planned || planned.has(providerEventId(event.id)))
-      ? { ...event, fromGoogleTask: true }
-      : event,
+    event.provider === "apple" && planned(event) ? { ...event, fromGoogleTask: true } : event,
   );
 }
 
@@ -407,7 +413,6 @@ export function removeDeletedAgendaEvent(scope: string, eventId: string): Promis
       (block) => providerEventId(block.eventId) !== deletedId,
     );
     state.pendingBlocks = state.pendingBlocks.filter((block) => !requestIds.has(block.requestId));
-    state.googleTaskEvents = state.googleTaskEvents.filter((id) => id !== deletedId);
     return publicState(state);
   }).then((state) => {
     pending.delete(eventId);

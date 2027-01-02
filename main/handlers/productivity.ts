@@ -624,6 +624,7 @@ async function createAgendaBlock(
     startTime: input.startTime,
     endTime: input.endTime,
     destination: target,
+    ...(input.task.source === "tasks" ? { googleTaskTitle: input.title } : {}),
   });
   if (prepared.block) {
     if (

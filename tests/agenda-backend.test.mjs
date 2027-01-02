@@ -625,6 +625,32 @@ test("a Google task planned on an iCloud calendar stays marked as Google data", 
   });
 });
 
+test("a planned Google task is marked even when its iCloud event was never confirmed", async () => {
+  await withFixture(async (state) => {
+    const invoke = await loadHarness(state);
+    state.macAccess = "full-access";
+    state.settings.calendar.newEvents = "apple:home";
+    state.macEvents.push({
+      id: "other",
+      provider: "apple",
+      title: "Dentist",
+      start: "2027-03-14T14:00:00-07:00",
+      end: "2027-03-14T15:00:00-07:00",
+    });
+    state.failMacCreateOnce = "after";
+    await assert.rejects(invoke("agenda:createBlock", blockInput()), /EventKit timeout/);
+    const reopened = await loadHarness(state);
+    const { items } = await reopened("calendar:listRange", { startDate: "2027-03-14", days: 1 });
+    assert.deepEqual(
+      items.map((item) => [item.title, item.fromGoogleTask ?? false]),
+      [
+        ["Dentist", false],
+        ["Invented planning block", true],
+      ],
+    );
+  });
+});
+
 test("changing where new events go between attempts neither duplicates nor misplaces the block", async () => {
   await withFixture(async (state) => {
     state.macAccess = "full-access";
