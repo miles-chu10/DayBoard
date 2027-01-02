@@ -21,13 +21,18 @@ function fixture({ saves = [] } = {}) {
     drainMail: outbox.drain,
     mailFailureCount: outbox.failureCount,
     mailFailureSince: outbox.failureSince,
+    hasUnsentMail: () => outbox.unsent() > 0,
     saves,
   });
   const fail = async (name) => {
     sending.get(name).reject();
     await settle();
   };
-  return { outbox, writes, fail };
+  const succeed = async (name) => {
+    sending.get(name).resolve();
+    await settle();
+  };
+  return { outbox, writes, fail, succeed };
 }
 
 test("an email that fails between the request and the drain is reported", async () => {
@@ -52,9 +57,24 @@ test("a failed email is known while another is still sending", async () => {
   outbox.queue("stuck", 60_000);
   outbox.queue("failing", 60_000);
   void writes.drain();
-  assert.equal(writes.mailFailure(), undefined);
+  assert.equal(writes.mailProblem().name, "MailStillSendingError");
   await fail("failing");
-  assert.deepEqual(writes.mailFailure().failures, ["failing rejected"]);
+  assert.deepEqual(writes.mailProblem().failures, ["failing rejected"]);
+});
+
+test("an old drain that finishes late doesn't bring back a failure already asked about", async () => {
+  const { outbox, writes, fail, succeed } = fixture();
+  outbox.queue("first", 0);
+  outbox.queue("second", 0);
+  writes.begin();
+  const old = assert.rejects(writes.drain(), /first rejected/);
+  await fail("first");
+  writes.begin();
+  const again = writes.drain();
+  await succeed("second");
+  await old;
+  await again;
+  assert.equal(writes.mailProblem(), undefined);
 });
 
 test("a save that fails doesn't hide a failed email", async () => {

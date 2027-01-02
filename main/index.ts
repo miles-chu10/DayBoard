@@ -51,6 +51,7 @@ const writes = {
   drainMail: drainMailOutbox,
   mailFailureCount,
   mailFailureSince,
+  hasUnsentMail,
   saves: [
     drainProductivityWrites,
     drainPendingWrites,
@@ -101,9 +102,9 @@ async function confirmUnfinished(error: unknown, action: "quit" | "install"): Pr
     const result = await dialog.showMessageBox({
       type: "warning",
       title: "An email is still sending",
-      message: "An email hasn't finished sending. Install the update anyway?",
-      detail: "Keep DayBoard open to let it finish. Installing now may stop it and lose its text.",
-      buttons: ["Keep Open", "Install Anyway"],
+      message: `An email hasn't finished sending. ${quitting ? "Quit" : "Install the update"} anyway?`,
+      detail: `Keep DayBoard open to let it finish. ${quitting ? "Quitting" : "Installing"} now may stop it and lose its text.`,
+      buttons: ["Keep Open", quitting ? "Quit Anyway" : "Install Anyway"],
       defaultId: 0,
       cancelId: 0,
     });
@@ -169,7 +170,7 @@ const saveBeforeQuit = createSaveQuitGuard({
     restoreDashboardInput = undefined;
   },
   isUpdateInstallReady: () => updates?.status().phase === "installing",
-  confirmUnfinished: (error) => confirmUnfinished(quitWrites.mailFailure() ?? error, "quit"),
+  confirmUnfinished: (error) => confirmUnfinished(quitWrites.mailProblem() ?? error, "quit"),
   resumeQuit: () => {
     clearAttachmentPicks();
     clearReminderIdentities();
@@ -233,9 +234,7 @@ if (acquireSingleInstanceLock()) {
           },
           closeGate: pauseAppOperations,
           drainWrites: installWrites.drain,
-          mailProblem: () =>
-            installWrites.mailFailure() ??
-            (hasUnsentMail() ? new MailStillSendingError() : undefined),
+          mailProblem: installWrites.mailProblem,
           confirmUnfinished: (error) => confirmUnfinished(error, "install"),
           resume: resumeAppOperations,
         }),

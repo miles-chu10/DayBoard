@@ -1,9 +1,13 @@
+import { MailStillSendingError } from "./install-preparation.js";
+
 interface WriteDrainOptions {
   /** Sends held emails, and throws if one failed after `since`. */
   drainMail: (since: number) => Promise<void>;
   /** Emails that have failed to send so far. */
   mailFailureCount: () => number;
   mailFailureSince: (since: number) => Error | undefined;
+  /** True while an email is held for Undo or being sent. */
+  hasUnsentMail: () => boolean;
   /** Run one after another once the emails are done. */
   saves: Array<() => Promise<void>>;
 }
@@ -16,34 +20,36 @@ export function createWriteDrain({
   drainMail,
   mailFailureCount,
   mailFailureSince,
+  hasUnsentMail,
   saves,
 }: WriteDrainOptions) {
   let since = 0;
-  let mailError: unknown;
-  const mailFailure = () => mailFailureSince(since) ?? mailError;
 
   return {
     /** Call when the person asks to close the app, before anything else is waited for. */
     begin(): void {
       since = mailFailureCount();
-      mailError = undefined;
     },
-    /** What went wrong with the emails so far, known before the other saves finish. */
-    mailFailure,
+    /** Why an email hasn't gone out, if one hasn't. Check it when `drain` takes too long. */
+    mailProblem: (): Error | undefined =>
+      mailFailureSince(since) ?? (hasUnsentMail() ? new MailStillSendingError() : undefined),
     async drain(): Promise<void> {
-      mailError = undefined;
       // Held emails go out now (their sends are pending writes the saves wait for). A failure is
       // thrown after the saves finish, so closing anyway still loses nothing else.
-      await drainMail(since).catch((error: unknown) => {
-        mailError = error;
-      });
+      let problem: { error: unknown } | undefined;
+      try {
+        await drainMail(since);
+      } catch (error) {
+        problem = { error };
+      }
       try {
         for (const save of saves) await save();
       } catch (error) {
-        throw mailFailure() ?? error;
+        problem ??= { error };
       }
-      const failure = mailFailure();
+      const failure = mailFailureSince(since);
       if (failure) throw failure;
+      if (problem) throw problem.error;
     },
   };
 }
