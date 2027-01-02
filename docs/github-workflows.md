@@ -4,7 +4,7 @@
 | ---------------------- | ------------------- | ----------------------------------------------------------------------- |
 | `CI`                   | `ci.yml`            | Pushes to `main`, pull requests, manual dispatch                        |
 | `Packaging`            | `packaging.yml`     | Pushes to `main` and pull requests, with path filters; manual dispatch  |
-| `macOS E2E`            | `macos-e2e.yml`     | Pull requests that touch app, test or build files; manual dispatch      |
+| `macOS E2E`            | `macos-e2e.yml`     | Pull requests and merges that touch app or test files; manual dispatch  |
 | `Signed macOS release` | `macos-release.yml` | Pushed `v*` tags (each tag needs Miles's approval)                      |
 | `Signed macOS beta`    | `macos-beta.yml`    | Manual dispatch only                                                    |
 | `Codex review`         | `codex-review.yml`  | Non-draft, same-repository pull requests by trusted collaborators       |
@@ -24,11 +24,19 @@ when a GitHub download answers 5xx. It is skipped when a change touches only `we
 `website-worker/`, `billing/`, `support-mail-worker/`, `.claude/`, `.devin/`, root Markdown files or
 `docs/` (except `docs/release-notes-*.md`, which the app bundles).
 
-`macOS E2E` runs the full Playwright Electron suite (`npm run test:e2e`) on the same macOS 15 image
-as the release workflow's test step, without its environment or secrets, so macOS-only timing
-failures show up before a tag. It runs when a pull request changes `main/`, `renderer/`, `shared/`,
-`electron/`, `native/`, `e2e/`, the HTML entry points, `package.json`, the lockfile or the Vite and
-Playwright configs.
+`macOS E2E` runs the Playwright Electron suite. A pull request that changes `main/`, `renderer/`,
+`shared/`, `electron/`, `native/`, `e2e/`, the HTML entry points, `package.json`, the lockfile or the
+Vite and Playwright configs runs:
+
+- every spec on Linux, split across four Ubuntu runners, except the few tests with `@mac` in their
+  title, which need a Mac;
+- `system-panels`, `macos-shell` and `smoke` on macOS 15, for the menu bar, focus, native windows and
+  startup;
+- **Packaged app first run** on macOS 15.
+
+A merge to `main` that changes the same paths runs the full suite, split across two Macs, on the same
+macOS 15 image as the release workflow's test step, without its environment or secrets, so macOS-only
+timing failures show up before a tag. Start the workflow by hand to run the full Mac suite on a branch first.
 
 `Signed macOS release` and `Signed macOS beta` build, sign, notarize and verify the app; see
 [`AUTOMATED_RELEASES.md`](AUTOMATED_RELEASES.md) and [`RELEASE.md`](RELEASE.md). The beta workflow
