@@ -52,7 +52,7 @@ On a phone, a tablet or a Windows PC, `assets/site.js` turns every `a[data-downl
 
 ## Header menus
 
-Every page shares one header: a Product menu (three columns of feature links), a Resources menu (guide, install help, support, FAQ, GitHub), a plain Pricing link, a quiet **Get Pro, $9** buy button and a Download button. Below 1024px the header shows the `details.mobile-menu` list instead, grouped the same way, and keeps the buy button, shortened to **Pro $9**. `assets/navigation.js` opens a menu on click, on hover with a mouse, and closes it on Escape (focus returns to the button), an outside click or when focus leaves; without JavaScript the panels open on hover and focus. The markup is repeated in each page, so change all of them together; `tests/website-nav.test.mjs` checks they match.
+Every page shares one header: a Product menu (three columns of feature links), a Resources menu (guide, install help, support, FAQ, GitHub), a plain Pricing link, a filled **Get Pro, $9** buy button and a quiet Download button. Below 1024px the header shows the `details.mobile-menu` list instead, grouped the same way, and keeps the buy button, shortened to **Pro $9**. `assets/navigation.js` opens a menu on click, on hover with a mouse, and closes it on Escape (focus returns to the button), an outside click or when focus leaves; without JavaScript the panels open on hover and focus. The markup is repeated in each page, so change all of them together; `tests/website-nav.test.mjs` checks they match.
 
 ## Cloudflare files
 
