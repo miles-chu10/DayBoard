@@ -503,7 +503,10 @@ export interface CalendarEventItem {
   provider?: "google" | "apple";
   /** True for events on a Mac calendar that can't be changed, such as a subscribed one. */
   readOnly?: boolean;
-  /** Planned from a Google task, so its text is Google data even on a Mac calendar. */
+  /**
+   * On a Mac calendar, but its text may be Google data: planned from a Google task or from a
+   * reminder that holds its data, or added from an AI answer given with Google data.
+   */
   fromGoogleTask?: boolean;
 }
 

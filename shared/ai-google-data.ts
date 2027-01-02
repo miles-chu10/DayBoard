@@ -21,8 +21,8 @@ export function aiMayReceiveGoogleData(provider: AIProvider | "" | undefined | n
 }
 
 /**
- * Events without a provider come from Google Calendar. A Mac event planned from a Google task
- * carries that task's title and notes, so it counts too.
+ * Events without a provider come from Google Calendar. A Mac event that may hold Google data, such
+ * as one planned from a Google task, counts too (see `CalendarEventItem`).
  */
 export function isGoogleCalendarEvent(event: {
   provider?: "google" | "apple";

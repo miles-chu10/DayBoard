@@ -20,13 +20,16 @@ interface PendingBlock {
   endTime: string;
   /** Where the block was sent (see `destinationKey`). Missing on older records: Google. */
   destination?: string;
-  /** Set for Google tasks: its event may exist without an ID to recognize it by. */
+  /** Set when the task holds Google data: its event may exist without an ID to recognize it by. */
   googleTaskTitle?: string;
 }
 
 interface StoredAgendaState extends AgendaState {
   pendingBlocks: PendingBlock[];
-  /** Events planned from Google tasks. Never removed: an unlinked event keeps the task's text. */
+  /**
+   * Events that may hold Google data: planned from a Google task or from a reminder that holds its
+   * data, or added from an AI answer. Never removed: an unlinked event keeps its text.
+   */
   googleTaskEvents: string[];
 }
 
@@ -40,6 +43,8 @@ let cached: AgendaFile | null = null;
 type KeyReplacement = { previousKey: string; currentKey: string };
 const pendingReconciliations = new Map<string, KeyReplacement[]>();
 const pendingDeletedEvents = new Map<string, Set<string>>();
+/** Google data events that couldn't be saved yet. They count at once and go out with the next save. */
+const unsavedGoogleEvents = new Set<string>();
 
 function statePath(): string {
   return path.join(app.getPath("userData"), "agenda-state.json");
@@ -228,12 +233,16 @@ async function update<T>(scope: string, operation: (state: StoredAgendaState) =>
       (file) => {
         const state = file.accounts[scope] ?? emptyState();
         const result = operation(state);
+        if (unsavedGoogleEvents.size)
+          state.googleTaskEvents = strings([...state.googleTaskEvents, ...unsavedGoogleEvents]);
         file.accounts[scope] = state;
         return result;
       },
       (file) => writeFileAtomic(statePath(), `${JSON.stringify(file, null, 2)}\n`),
     );
     cached = committed.state;
+    for (const id of committed.state.accounts[scope].googleTaskEvents)
+      unsavedGoogleEvents.delete(id);
     const result = committed.result;
     return result;
   });
@@ -340,10 +349,10 @@ export function abandonAgendaBlock(scope: string, requestId: string): Promise<vo
 export function completeAgendaBlock(
   scope: string,
   block: AgendaScheduledBlock,
-  fromGoogleTask = false,
+  googleData = false,
 ): Promise<AgendaState> {
   return update(scope, (state) => {
-    if (fromGoogleTask)
+    if (googleData)
       state.googleTaskEvents = strings([...state.googleTaskEvents, providerEventId(block.eventId)]);
     if (!state.scheduledBlocks.some((entry) => entry.requestId === block.requestId)) {
       state.scheduledBlocks = [...state.scheduledBlocks, block];
@@ -374,7 +383,18 @@ function providerEventId(eventId: string): string {
 }
 
 /**
- * Marks Mac events planned from a Google task, under any account, so AI features treat them as
+ * Marks a Mac event as holding Google data, whichever account is signed in. The event already
+ * exists, so a failed save isn't an error: the mark counts until DayBoard quits or saves it later.
+ */
+export async function addGoogleEvent(eventId: string): Promise<void> {
+  unsavedGoogleEvents.add(providerEventId(eventId));
+  await update("local", () => {}).catch((error) =>
+    logger.warn("agenda", "Could not record an event that holds Google data", error),
+  );
+}
+
+/**
+ * Marks Mac events that may hold Google data, under any account, so AI features treat them as
  * Google data. If the records can't be read, every Mac event is marked rather than risk sharing one.
  */
 export async function markGoogleTaskEvents(
@@ -384,13 +404,16 @@ export async function markGoogleTaskEvents(
   let planned = (_event: CalendarEventItem) => true;
   try {
     const states = Object.values((await load()).accounts);
-    const ids = new Set(states.flatMap((state) => state.googleTaskEvents));
+    const ids = new Set([
+      ...states.flatMap((state) => state.googleTaskEvents),
+      ...unsavedGoogleEvents,
+    ]);
     const unconfirmed = new Set(
       states.flatMap((state) => state.pendingBlocks.map((block) => block.googleTaskTitle?.trim())),
     );
     planned = (event) => ids.has(providerEventId(event.id)) || unconfirmed.has(event.title);
   } catch (error) {
-    logger.warn("agenda", "Could not read which events were planned from Google tasks", error);
+    logger.warn("agenda", "Could not read which events hold Google data", error);
   }
   return events.map((event) =>
     event.provider === "apple" && planned(event) ? { ...event, fromGoogleTask: true } : event,

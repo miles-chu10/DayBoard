@@ -191,7 +191,7 @@ test("a chat switched to a provider that can't get Google data leaves its earlie
   }
 });
 
-test("a reminder added from an answer given with Google data is marked with it", async () => {
+test("reminders and events added from an answer given with Google data are marked with it", async () => {
   const demo = await launchDemo();
   try {
     await leaveRendererDemo(demo);
@@ -200,19 +200,26 @@ test("a reminder added from an answer given with Google data is marked with it",
       Object.assign(globalThis, { added });
       ipcMain.removeHandler("reminders:create");
       ipcMain.handle("reminders:create", (_event, input) => void added.push(input));
+      ipcMain.removeHandler("calendar:create");
+      ipcMain.handle("calendar:create", (_event, input) => void added.push(input));
     });
     const addFrom = async (provider: AppSettings["ai"]["provider"], title: string) => {
       await switchProvider(demo.page, provider);
       await demo.page.reload();
       await waitForWindowReady(demo.page);
       await openAssistant(demo.page);
-      const actions = JSON.stringify([{ type: "reminder", title }]);
+      const actions = JSON.stringify([
+        { type: "reminder", title },
+        { type: "event", title: `${title} call`, date: "2027-03-14", time: "10:00" },
+      ]);
       await answerNext(demo, "main-window.html", `Here it is.<actions>${actions}</actions>`);
-      await demo.page.getByRole("textbox", { name: "Message" }).fill("Suggest a reminder");
+      await demo.page.getByRole("textbox", { name: "Message" }).fill("Suggest two items");
       await demo.page.getByRole("button", { name: "Send", exact: true }).click();
       const answer = demo.page.locator('[data-from="assistant"]').last();
-      await answer.getByRole("button", { name: "Add", exact: true }).click();
-      await expect(answer.getByRole("button", { name: "Added", exact: true })).toBeVisible();
+      for (const count of [1, 2]) {
+        await answer.getByRole("button", { name: "Add", exact: true }).first().click();
+        await expect(answer.getByRole("button", { name: "Added", exact: true })).toHaveCount(count);
+      }
     };
     await addFrom("openai", "Prepare for the Falcon board review");
     await addFrom("claude", "Water the plants");
@@ -221,6 +228,12 @@ test("a reminder added from an answer given with Google data is marked with it",
     );
     expect(added).toEqual([
       expect.objectContaining({ title: "Prepare for the Falcon board review", googleData: true }),
+      expect.objectContaining({
+        title: "Prepare for the Falcon board review call",
+        date: "2027-03-14",
+        googleData: true,
+      }),
+      expect.not.objectContaining({ googleData: expect.anything() }),
       expect.not.objectContaining({ googleData: expect.anything() }),
     ]);
     expect(demo.errors).toEqual([]);

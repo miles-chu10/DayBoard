@@ -41,6 +41,7 @@ export async function createItem(
       date: draft.date,
       startTime: draft.time || undefined,
       endTime: draft.time && draft.endTime ? draft.endTime : undefined,
+      ...(googleData ? { googleData } : {}),
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
     void queryClient.invalidateQueries({ queryKey: queryKeys.calendar });

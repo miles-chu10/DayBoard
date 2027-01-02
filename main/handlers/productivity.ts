@@ -76,6 +76,7 @@ import {
   getAgendaState,
   prepareAgendaBlock,
   redirectAgendaBlock,
+  addGoogleEvent,
   markGoogleTaskEvents,
   removeAgendaDuplicateLink,
   removeAgendaScheduledBlock,
@@ -494,19 +495,20 @@ function duplicateLinkInput(payload: unknown, channel: string): AgendaDuplicateL
   return { leftKey, rightKey, status };
 }
 
-async function verifyAgendaTodo(input: AgendaCreateBlockInput): Promise<void> {
+/** Checks that the task can still be planned. Returns whether its text is Google data. */
+async function verifyAgendaTodo(input: AgendaCreateBlockInput): Promise<boolean> {
   const settings = await getSettings();
   if (!settings.sources.calendar.enabled) throw new Error("Calendar is turned off in Settings.");
   if (input.task.source === "tasks") {
     if (!settings.sources.tasks.enabled) throw new Error("Google Tasks is turned off in Settings.");
     await getTaskInList(input.task.listId, input.task.taskId);
-    return;
+    return true;
   }
   if (!settings.sources.reminders.enabled)
     throw new Error("Apple Reminders is turned off in Settings.");
   if ((await getRemindersAccess()) !== "full-access")
     throw new Error("Apple Reminders access is required.");
-  await getReminder(input.task.ref);
+  return (await getReminder(input.task.ref)).googleData;
 }
 
 async function verifyAgendaAvailability(input: AgendaCreateBlockInput): Promise<void> {
@@ -567,10 +569,10 @@ async function verifyAgendaAvailability(input: AgendaCreateBlockInput): Promise<
 async function persistAgendaBlock(
   scope: string,
   block: AgendaScheduledBlock,
-  fromGoogleTask: boolean,
+  googleData: boolean,
 ): Promise<void> {
   try {
-    const state = await completeAgendaBlock(scope, block, fromGoogleTask);
+    const state = await completeAgendaBlock(scope, block, googleData);
     if (
       !state.scheduledBlocks.some(
         (entry) => entry.taskKey === block.taskKey && entry.eventId === block.eventId,
@@ -614,7 +616,7 @@ async function createAgendaBlock(
   scope: string,
   input: AgendaCreateBlockInput,
 ): Promise<AgendaScheduledBlock> {
-  await verifyAgendaTodo(input);
+  const googleData = await verifyAgendaTodo(input);
   const destination = await newEventTarget();
   const target = destinationKey(destination);
   const prepared = await prepareAgendaBlock(scope, {
@@ -624,7 +626,7 @@ async function createAgendaBlock(
     startTime: input.startTime,
     endTime: input.endTime,
     destination: target,
-    ...(input.task.source === "tasks" ? { googleTaskTitle: input.title } : {}),
+    ...(googleData ? { googleTaskTitle: input.title } : {}),
   });
   if (prepared.block) {
     if (
@@ -660,7 +662,7 @@ async function createAgendaBlock(
     const existing = await findPlannedEvent(input, sentTo, target);
     if (existing) {
       const block = link(existing);
-      await persistAgendaBlock(scope, block, input.task.source === "tasks");
+      await persistAgendaBlock(scope, block, googleData);
       return block;
     }
     if (sentTo !== target) await redirectAgendaBlock(scope, input.requestId, target);
@@ -685,7 +687,7 @@ async function createAgendaBlock(
       ? (await createAgendaEvent(event, input.requestId)).id
       : (await createAppleEvent(event, destination.calendarId ?? undefined)).eventId;
   const block = link(eventId);
-  await persistAgendaBlock(scope, block, input.task.source === "tasks");
+  await persistAgendaBlock(scope, block, googleData);
   ipcMain.broadcast("data:changed", { source: "calendar" });
   return block;
 }
@@ -994,11 +996,11 @@ export function registerProductivityHandlers(): void {
     };
     if (!event.date) throw new Error("Events need a date.");
     const destination = await newEventTarget();
-    await trackProductivityWrite(() =>
-      destination.kind === "google"
-        ? googleMutation(channel, () => createEvent(event))
-        : createAppleEvent(event, destination.calendarId ?? undefined),
-    );
+    await trackProductivityWrite(async () => {
+      if (destination.kind === "google") return googleMutation(channel, () => createEvent(event));
+      const { eventId } = await createAppleEvent(event, destination.calendarId ?? undefined);
+      if (input.googleData === true) await addGoogleEvent(eventId);
+    });
     ipcMain.broadcast("data:changed", { source: "calendar" });
   });
 

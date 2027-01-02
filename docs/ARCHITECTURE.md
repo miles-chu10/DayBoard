@@ -61,6 +61,10 @@ MCP servers, such as Google Drive.
   these reminders (`googleData`), and AI features and MCP tools treat them like Google Tasks (see
   `shared/ai-google-data.ts`). IDs stay listed after a pair ends. If the file can't be read, every
   reminder is marked. If it was damaged, every reminder created before DayBoard noticed is.
+- `main/services/agenda-store.ts` does the same for events on iCloud calendars: ones planned from a
+  Google task or from a marked reminder, and ones added from such an Assistant answer. Their IDs
+  stay in `userData/agenda-state.json` (`googleTaskEvents`), and the events are marked
+  (`fromGoogleTask`) under every account. If the file can't be read, every iCloud event is.
 
 ## Web services and releases
 

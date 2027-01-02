@@ -284,8 +284,10 @@ export async function deleteReminder(ref: string): Promise<void> {
 }
 
 /** Confirms a reminder reference still resolves before linking it to a calendar block. */
-export async function getReminder(ref: string): Promise<void> {
-  await reminders.getReminder({ value: ref });
+/** Checks that a reminder still exists. Returns whether it holds Google data. */
+export async function getReminder(ref: string): Promise<{ googleData: boolean }> {
+  const reminder = await reminders.getReminder({ value: ref });
+  return { googleData: (await googleReminders([reminder], ref)).has(reminder) };
 }
 
 /** Resolves a previously observed sync ref without matching by title or searching other lists. */

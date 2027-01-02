@@ -1546,6 +1546,11 @@ test("Google data: the Reminders adapter marks recorded reminders by either ID a
       Object.fromEntries((await service.listReminders()).map((i) => [i.title, i.googleData]));
     assert.deepEqual(await marks(), { "ref-1": true, "ref-2": true, own: undefined });
 
+    // Plan asks about one reminder before it puts it on a calendar.
+    world.native.getReminder = async ({ value }) => open.find((item) => item.ref.value === value);
+    assert.deepEqual(await service.getReminder("ref-1"), { googleData: true });
+    assert.deepEqual(await service.getReminder("own"), { googleData: false });
+
     assert.equal((await service.setReminderCompleted("ref-1", true)).googleData, true);
     assert.equal((await service.setReminderCompleted("own", true)).googleData, undefined);
     const reopened = await loadTs("main/services/list-sync-store.ts", [fakePlatform]);
