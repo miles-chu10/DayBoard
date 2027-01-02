@@ -63,6 +63,32 @@ function sidebarMarkers(page) {
   ];
 }
 
+// The gallery is Retina-sized. A Mac without a Retina display, such as a GitHub runner, draws the
+// page again at 2x for the picture; page.screenshot would keep the display's own scale.
+async function screenshot(page, file) {
+  const { width, height, scale } = await page.evaluate(() => ({
+    width: globalThis.innerWidth,
+    height: globalThis.innerHeight,
+    scale: globalThis.devicePixelRatio,
+  }));
+  if (scale === 2) {
+    await page.screenshot({ path: file });
+    return;
+  }
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    deviceScaleFactor: 2,
+    mobile: false,
+  });
+  await page.evaluate(settled);
+  const { data } = await session.send("Page.captureScreenshot", { format: "png" });
+  await session.send("Emulation.clearDeviceMetricsOverride");
+  await session.detach();
+  await writeFile(file, data, "base64");
+}
+
 // `markers` are fictional items that only this view shows once its data has loaded.
 async function capture(page, name, markers) {
   for (const marker of markers) await marker.waitFor();
@@ -73,7 +99,7 @@ async function capture(page, name, markers) {
     globalThis.document.documentElement.classList.contains("dark"),
   );
   if (scheme !== name.startsWith("dark-")) throw Error(`${name} rendered in the wrong theme`);
-  await page.screenshot({ path: path.join(output, `${name}.png`) });
+  await screenshot(page, path.join(output, `${name}.png`));
   console.log(`captured ${name}.png`);
 }
 
