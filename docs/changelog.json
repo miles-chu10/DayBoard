@@ -30,7 +30,7 @@
       "image": {
         "light": "assets/screens/light-home.png",
         "dark": "assets/screens/dark-home.png",
-        "alt": "DayBoard Home with Needs you, suggested tasks, your tasks and meetings (fictional demo data)"
+        "alt": "DayBoard Home with the next meeting, today's agenda, suggested tasks and Needs you (fictional demo data)"
       }
     },
     { "version": "1.3.0-beta.22", "date": "2026-11-11" },

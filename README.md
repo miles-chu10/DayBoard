@@ -18,7 +18,7 @@
   <a href="LICENSE">GPL-3.0-only</a>
 </p>
 
-[![DayBoard 1.3.14 Home: Needs you, Suggested, Meetings and Your tasks, using fictional demo data](docs/screenshots/light-home.png)](https://getdayboard.com)
+[![DayBoard 1.3.29 Home: Up next meeting, Agenda, Suggested and Needs you, using fictional demo data](docs/screenshots/light-home.png)](https://getdayboard.com)
 
 DayBoard brings your tasks, reminders, calendar, and inbox into a standalone macOS app. Home shows
 what needs your attention, suggested tasks, meetings and your to-dos for today or this week. Open
@@ -189,7 +189,7 @@ Every screenshot uses built-in **fictional demo data**. Expand either gallery to
 <summary>Light theme — Home, Ask, Agenda, Calendar, Tasks, Reminders, Inbox, Assistant, and Settings</summary>
 
 <table>
-<tr><td width="50%"><img src="docs/screenshots/light-home.png" alt="Home with Needs you, Suggested, Meetings and Your tasks (light theme)"><br><sub>Home</sub></td><td width="50%"><img src="docs/screenshots/light-ask.png" alt="Home with the docked Assistant (light theme)"><br><sub>Ask beside any page</sub></td></tr>
+<tr><td width="50%"><img src="docs/screenshots/light-home.png" alt="Home with Up next meeting, Agenda, Suggested and Needs you (light theme)"><br><sub>Home</sub></td><td width="50%"><img src="docs/screenshots/light-ask.png" alt="Home with the docked Assistant (light theme)"><br><sub>Ask beside any page</sub></td></tr>
 <tr><td width="50%"><img src="docs/screenshots/light-agenda.png" alt="Agenda (light theme)"><br><sub>Agenda</sub></td><td width="50%"><img src="docs/screenshots/light-calendar-week.png" alt="Calendar — week (light theme)"><br><sub>Calendar — week</sub></td></tr>
 <tr><td width="50%"><img src="docs/screenshots/light-calendar-month.png" alt="Calendar — month (light theme)"><br><sub>Calendar — month</sub></td><td width="50%"><img src="docs/screenshots/light-tasks.png" alt="Tasks (light theme)"><br><sub>Tasks</sub></td></tr>
 <tr><td width="50%"><img src="docs/screenshots/light-reminders.png" alt="Reminders (light theme)"><br><sub>Reminders</sub></td><td width="50%"><img src="docs/screenshots/light-mail.png" alt="Inbox with email details (light theme)"><br><sub>Inbox with email details</sub></td></tr>
@@ -202,7 +202,7 @@ Every screenshot uses built-in **fictional demo data**. Expand either gallery to
 <summary>Dark theme — Home, Ask, Agenda, Calendar, Tasks, Reminders, Inbox, Assistant, and Settings</summary>
 
 <table>
-<tr><td width="50%"><img src="docs/screenshots/dark-home.png" alt="Home with Needs you, Suggested, Meetings and Your tasks (dark theme)"><br><sub>Home</sub></td><td width="50%"><img src="docs/screenshots/dark-ask.png" alt="Home with the docked Assistant (dark theme)"><br><sub>Ask beside any page</sub></td></tr>
+<tr><td width="50%"><img src="docs/screenshots/dark-home.png" alt="Home with Up next meeting, Agenda, Suggested and Needs you (dark theme)"><br><sub>Home</sub></td><td width="50%"><img src="docs/screenshots/dark-ask.png" alt="Home with the docked Assistant (dark theme)"><br><sub>Ask beside any page</sub></td></tr>
 <tr><td width="50%"><img src="docs/screenshots/dark-agenda.png" alt="Agenda (dark theme)"><br><sub>Agenda</sub></td><td width="50%"><img src="docs/screenshots/dark-calendar-week.png" alt="Calendar — week (dark theme)"><br><sub>Calendar — week</sub></td></tr>
 <tr><td width="50%"><img src="docs/screenshots/dark-calendar-month.png" alt="Calendar — month (dark theme)"><br><sub>Calendar — month</sub></td><td width="50%"><img src="docs/screenshots/dark-tasks.png" alt="Tasks (dark theme)"><br><sub>Tasks</sub></td></tr>
 <tr><td width="50%"><img src="docs/screenshots/dark-reminders.png" alt="Reminders (dark theme)"><br><sub>Reminders</sub></td><td width="50%"><img src="docs/screenshots/dark-mail.png" alt="Inbox with email details (dark theme)"><br><sub>Inbox with email details</sub></td></tr>
