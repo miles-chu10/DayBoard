@@ -26,7 +26,7 @@ import type {
   Note,
 } from "@main/shared-types";
 import { isGoogleCalendarEvent } from "@shared/ai-google-data";
-import type { AssistantHistory, AssistantMention } from "../../shared/assistant-history";
+import type { AssistantHistory } from "../../shared/assistant-history";
 
 import { AssistantComposer, type ContextUsage } from "../components/assistant-composer";
 import { LicenseGate } from "../components/license-gate";
@@ -98,23 +98,6 @@ function shareableDraftMentions(mentions: MentionItem[], googleData: boolean): M
     (mention) =>
       mention.kind !== "task" &&
       (mention.kind !== "event" || (mention.event && !isGoogleCalendarEvent(mention.event))),
-  );
-}
-
-/**
- * Earlier chips name Google events and tasks by title; drop them for a provider that may not
- * receive Google data. Event chips don't record their calendar, so every event chip goes.
- */
-function withoutGoogleMentions<T extends { mentions?: AssistantMention[] }>(messages: T[]): T[] {
-  return messages.map((message) =>
-    message.mentions
-      ? {
-          ...message,
-          mentions: message.mentions.filter(
-            (mention) => mention.kind !== "task" && mention.kind !== "event",
-          ),
-        }
-      : message,
   );
 }
 
@@ -533,9 +516,7 @@ function AssistantSession({
     const earlier = messages.filter((message) => message.content.trim());
     const sendable = sendableTurns(earlier, googleData);
     const sent = [...sendable, userMessage].slice(-20);
-    const earlierMentions = earlierMentionSection(
-      googleData ? sent.slice(0, -1) : withoutGoogleMentions(sent.slice(0, -1)),
-    );
+    const earlierMentions = earlierMentionSection(sent.slice(0, -1));
     const requestMessages = sent.map((message) => ({
       role: message.role,
       content: message.role === "assistant" ? splitActions(message.content).body : message.content,

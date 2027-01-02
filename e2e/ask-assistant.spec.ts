@@ -167,6 +167,7 @@ test("a chat switched to a provider that can't get Google data leaves its earlie
     expect(switched).toContain("What should I do next?");
     expect(switched).toContain("Earlier messages in this chat were left out");
     expect(switched).not.toMatch(/Falcon|What is my first meeting|Who is coming/);
+    expect(switched).not.toContain(taskTitle);
     await demo.page.screenshot({
       path: testInfo.outputPath("switched-chat.png"),
       animations: "disabled",
@@ -184,6 +185,59 @@ test("a chat switched to a provider that can't get Google data leaves its earlie
     await switchProvider(demo.page, "openai");
     await expect(notice).toHaveCount(0);
     expect(await ask("Sum it all up", "Done.")).toContain("Falcon board review");
+    expect(demo.errors).toEqual([]);
+  } finally {
+    await demo.close();
+  }
+});
+
+test("an iCloud event mentioned earlier still reaches a provider that can't get Google data", async () => {
+  const demo = await launchDemo();
+  try {
+    await leaveRendererDemo(demo);
+    // Lunch is on an iCloud calendar here; every other sample event stays on Google Calendar.
+    await demo.app.evaluate(({ ipcMain }) => {
+      const handlers = (
+        ipcMain as unknown as {
+          _invokeHandlers: Map<string, (...args: unknown[]) => Promise<{ items: object[] }>>;
+        }
+      )._invokeHandlers;
+      const list = handlers.get("calendar:listRange");
+      if (!list) throw new Error("No calendar:listRange handler");
+      ipcMain.removeHandler("calendar:listRange");
+      ipcMain.handle("calendar:listRange", async (...args) => {
+        const result = await list(...args);
+        return {
+          ...result,
+          items: result.items.map((item) =>
+            "title" in item && item.title === "Lunch with Sam"
+              ? { ...item, provider: "apple" }
+              : item,
+          ),
+        };
+      });
+    });
+    await switchProvider(demo.page, "claude");
+    await demo.page.reload();
+    await waitForWindowReady(demo.page);
+    await openAssistant(demo.page);
+    const input = demo.page.getByRole("textbox", { name: "Message" });
+    const send = async (question: string, reply: string) => {
+      const request = await answerNext(demo, "main-window.html", reply);
+      await input.fill(question);
+      await demo.page.getByRole("button", { name: "Send", exact: true }).click();
+      await expect(demo.page.locator('[data-from="assistant"]').last()).toContainText(reply);
+      return JSON.stringify((await request()).args);
+    };
+    await input.fill("@lun");
+    await demo.page
+      .getByRole("listbox", { name: "Mentions" })
+      .getByRole("option", { name: /^Lunch with Sam/ })
+      .click();
+    await send("Where is this?", "It doesn't say.");
+    expect(await send("Move it to tomorrow", "Done.")).toMatch(
+      /User message 1: [^"]*event \\+"Lunch with Sam/i,
+    );
     expect(demo.errors).toEqual([]);
   } finally {
     await demo.close();
