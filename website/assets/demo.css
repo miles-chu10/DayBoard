@@ -243,12 +243,18 @@
 .demo-nav-button {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex: none;
+  gap: 8px;
   width: 100%;
-  min-height: 44px;
-  padding: 5px 8px;
+  min-height: 36px;
+  padding: 3px 8px;
   border-radius: 8px;
   text-align: left;
+}
+/* Calendar, Tasks and Reminders sit under the Agenda as smaller, indented rows. */
+.demo-nav-button.is-nested {
+  min-height: 34px;
+  padding-left: 28px;
 }
 .demo-nav-button:hover {
   background: var(--db-list-hover);
@@ -267,31 +273,50 @@
   background: var(--db-control-subtle);
   color: var(--db-secondary);
 }
-.demo-symbol img {
+.demo-symbol svg {
   width: 18px;
   height: 18px;
-  border-radius: 4px;
+}
+.is-nested .demo-symbol {
+  width: 22px;
+  height: 22px;
+}
+.is-nested .demo-symbol svg {
+  width: 14px;
+  height: 14px;
+}
+.demo-symbol-calendar {
+  background: color-mix(in srgb, var(--db-green) 12%, transparent);
+  color: var(--db-green-ink);
+}
+.demo-symbol-tasks {
+  background: color-mix(in srgb, var(--db-blue) 12%, transparent);
+  color: var(--db-blue-ink);
+}
+.demo-symbol-reminders {
+  background: color-mix(in srgb, var(--db-orange) 12%, transparent);
+  color: var(--db-orange-ink);
+}
+.demo-symbol-inbox {
+  background: color-mix(in srgb, var(--db-red) 12%, transparent);
+  color: var(--db-red-ink);
 }
 .demo-symbol-assistant {
   color: #d97757;
 }
 .demo-nav-text {
-  display: grid;
   flex: 1;
-  min-width: 0;
-}
-.demo-nav-text strong {
-  font-weight: 500;
-}
-.demo-nav-button[aria-current="page"] .demo-nav-text strong {
-  font-weight: 600;
-}
-.demo-nav-text small {
   overflow: hidden;
-  margin-top: 1px;
-  color: var(--db-secondary);
+  min-width: 0;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.is-nested .demo-nav-text {
+  font-weight: 400;
+}
+.demo-nav-button[aria-current="page"] .demo-nav-text {
+  font-weight: 600;
 }
 .demo-nav-count {
   display: inline-flex;
@@ -317,7 +342,7 @@
   height: 13px;
 }
 .demo-nav-group {
-  padding: 14px 8px 4px;
+  padding: 16px 8px 4px;
   color: var(--db-secondary);
   font-size: 11px;
 }
@@ -328,16 +353,42 @@
   border-top: 1px solid var(--db-separator);
 }
 .demo-up-next {
-  display: block;
-  padding: 7px 10px 7px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
   border-radius: 8px;
   background: var(--db-control-subtle);
-  box-shadow: inset 3px 0 0 var(--db-blue);
+}
+.demo-up-next:hover {
+  background: var(--db-control);
+}
+.demo-up-next-open {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 0 6px 8px !important;
   text-align: left;
+}
+.demo-up-next-open::before {
+  flex: none;
+  width: 3px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--db-blue);
+  content: "";
+}
+.demo-up-next-open > span {
+  min-width: 0;
 }
 .demo-up-next small,
 .demo-up-next strong {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .demo-up-next small {
   color: var(--db-secondary);
@@ -346,21 +397,22 @@
   font-size: 12px;
   font-weight: 600;
 }
+.demo-up-next .demo-circle-button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
 .demo-profile {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 2px 4px 4px;
-}
-.demo-profile > span:last-child {
-  display: grid;
+  padding: 0 0 0 4px;
 }
 .demo-profile strong {
+  flex: 1;
+  min-width: 0;
   font-size: 12px;
-  font-weight: 500;
-}
-.demo-profile small {
-  color: var(--db-green-ink);
+  font-weight: 600;
 }
 .demo-avatar {
   position: relative;
@@ -893,6 +945,58 @@
   font-weight: 400;
 }
 
+/* ── Weekly Review ─────────────────────────────────── */
+.demo-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+.demo-tile {
+  display: grid;
+  gap: 2px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--db-well);
+}
+.demo-tile small,
+.demo-done-row small {
+  color: var(--db-secondary);
+}
+.demo-tile strong {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.demo-card-heading > .demo-accent-button {
+  margin-left: auto;
+}
+.demo-review-text {
+  display: grid;
+  gap: 4px;
+  padding: 4px 8px 8px;
+}
+.demo-done-row {
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 8px;
+}
+.demo-done-row > i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--db-blue);
+}
+.demo-done-row > i.is-orange {
+  background: var(--db-orange);
+}
+.demo-done-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
 /* ── Mail ───────────────────────────────────────────── */
 .demo-mail-columns {
   display: grid;
@@ -1279,6 +1383,13 @@
     display: grid;
   }
 }
+/* Fingers need taller rows than the app's own, which are sized for a pointer. */
+@media (pointer: coarse) {
+  .demo-nav-button,
+  .demo-nav-button.is-nested {
+    min-height: 44px;
+  }
+}
 @media (max-width: 860px) {
   .demo-navigation {
     width: 64px;
@@ -1305,13 +1416,20 @@
     width: 10px;
     height: 10px;
   }
-  .demo-nav-button {
+  .demo-nav-button,
+  .demo-nav-button.is-nested {
     justify-content: center;
+    min-height: 44px;
     padding: 6px;
   }
-  .demo-symbol {
+  .demo-symbol,
+  .is-nested .demo-symbol {
     width: 32px;
     height: 32px;
+  }
+  .is-nested .demo-symbol svg {
+    width: 18px;
+    height: 18px;
   }
   .demo-task-meta .demo-chip,
   .demo-notes-glyph,
@@ -1349,25 +1467,29 @@
   }
   .demo-nav-list {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     padding: 6px;
     overflow: visible;
-    gap: 4px;
+    gap: 4px 2px;
   }
-  .demo-nav-button {
+  .demo-nav-button,
+  .demo-nav-button.is-nested {
     flex-direction: column;
     width: auto;
     min-width: 0;
     min-height: 54px;
     gap: 2px;
-    padding: 4px;
+    padding: 4px 0;
   }
   .demo-nav-text {
     display: block;
     flex: none;
     font-size: 11px;
   }
-  .demo-nav-text small {
+  .is-nested .demo-nav-text {
+    font-weight: 500;
+  }
+  .demo-nav-extra {
     display: none;
   }
   .demo-toolbar {

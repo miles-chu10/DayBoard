@@ -221,6 +221,18 @@ export const demoMeetings = Object.freeze([
   },
 ]);
 
+// The week before the sample day, for Weekly Review. `day` is the day each was finished.
+export const demoWeek = Object.freeze({
+  meetings: 3,
+  completed: [
+    { title: "Ship onboarding beta", day: -1, list: "Work", source: "Tasks" },
+    { title: "Pay electricity bill", day: -2, list: "Reminders", source: "Reminders" },
+    { title: "Write hiring rubric", day: -3, list: "Work", source: "Tasks" },
+    { title: "Schedule car service", day: -4, list: "Reminders", source: "Reminders" },
+    { title: "Customer interview synthesis", day: -5, list: "Work", source: "Tasks" },
+  ],
+});
+
 export function reduceDemo(state, action) {
   if (action.type === "reset") return createDemoState();
   const next = structuredClone(state);
