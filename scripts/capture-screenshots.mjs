@@ -88,6 +88,8 @@ async function capture(page, name, markers, size = mainSize) {
     globalThis.document.documentElement.classList.contains("dark"),
   );
   if (scheme !== name.startsWith("dark-")) throw Error(`${name} rendered in the wrong theme`);
+  // Scrollbars flash when a view opens or changes size, then fade.
+  await delay(1_500);
   // page.screenshot would go back to the display's own scale.
   const { data } = await session.send("Page.captureScreenshot", { format: "png" });
   await session.detach();
