@@ -22,7 +22,7 @@ import {
 } from "./apple-reminders.js";
 import { createAppleEvent, getCalendarAccess, listCalendarEvents } from "./apple-calendar.js";
 import { calendarRangeDays } from "./calendar-range.js";
-import { reconcileAgendaKeys } from "./agenda-store.js";
+import { markGoogleTaskEvents, reconcileAgendaKeys } from "./agenda-store.js";
 import { isDemoMode } from "./demo-data.js";
 import { isValidMcpBearer } from "./mcp-access-key.js";
 import { stableMcpPort } from "./mcp-port.js";
@@ -47,7 +47,7 @@ import type {
   Note,
   SourceId,
 } from "../shared-types.js";
-import { aiMayReceiveGoogleData } from "../../shared/ai-google-data.js";
+import { aiMayReceiveGoogleData, isGoogleCalendarEvent } from "../../shared/ai-google-data.js";
 import { newEventDestination } from "../../shared/apple-calendar.js";
 import { replacementAgendaKey } from "../../shared/agenda-identities.js";
 
@@ -143,7 +143,8 @@ async function ensureSource(source: SourceId): Promise<void> {
 
 /**
  * Google Calendar and Mac calendar events between two instants, as the app's calendar shows them.
- * Without `includeGoogle`, Google Calendar isn't read at all and only Mac calendar events return.
+ * Without `includeGoogle`, Google Calendar isn't read at all and only Mac calendar events return,
+ * leaving out any planned from a Google task.
  */
 async function calendarEventsBetween(
   start: Date,
@@ -164,10 +165,10 @@ async function calendarEventsBetween(
         : Promise.resolve({ items: [], coverage: { complete: true, loaded: 0 } }),
     authReason: (error) => (error instanceof GoogleAuthError ? error.reason : null),
   });
-  if (result.state === "ok")
-    return includeGoogle
-      ? result.items
-      : result.items.filter((event) => event.provider === "apple");
+  if (result.state === "ok") {
+    const events = await markGoogleTaskEvents(result.items);
+    return includeGoogle ? events : events.filter((event) => !isGoogleCalendarEvent(event));
+  }
   const reason =
     result.state === "needs-setup" || result.state === "not-granted"
       ? result.state

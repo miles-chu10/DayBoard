@@ -672,7 +672,7 @@ test("demo MCP endpoints reject before any source service can run", async () => 
         ],
         [
           "./agenda-store.js",
-          `export const reconcileAgendaKeys = async () => ({ changed: false, state: {} });`,
+          `export const reconcileAgendaKeys = async () => ({ changed: false, state: {} }); export const markGoogleTaskEvents = async (events) => events;`,
         ],
         ["../../shared/agenda-identities.js", `export const replacementAgendaKey = () => null;`],
       ]);

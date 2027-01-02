@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { AppSettings, CalendarEventItem, SourceResult } from "../main/shared-types";
+import type {
+  AccountsStatus,
+  AppSettings,
+  CalendarEventItem,
+  SourceResult,
+} from "../main/shared-types";
 import type { DayboardBridge } from "../shared/bridge-protocol";
 import { launchDemo, waitForWindowReady } from "./fixtures";
 
@@ -145,6 +150,94 @@ test("Plan is unavailable when Calendar is disabled", async () => {
     await expect(dialog.getByRole("button", { name: "Plan", exact: true })).toBeDisabled();
     await expect(dialog.getByText("Calendar is turned off in Settings.")).toBeVisible();
     await expect(dialog.getByLabel("Calendar block date")).toHaveCount(0);
+  } finally {
+    await demo.close();
+  }
+});
+
+test("Plan previews the calendar chosen for new events", async ({
+  playwright: _playwright,
+}, testInfo) => {
+  const demo = await launchDemo();
+  try {
+    const [settings, accounts] = await demo.page.evaluate(() => {
+      const { ipc } = (globalThis as typeof globalThis & { dayboard: DayboardBridge }).dayboard;
+      return Promise.all([
+        ipc.invoke<AppSettings>("settings:get"),
+        ipc.invoke<AccountsStatus>("accounts:getStatus"),
+      ]);
+    });
+    const preview = async (name: string, newEvents: string) => {
+      await demo.app.evaluate(
+        ({ ipcMain }, state) => {
+          const replace = (channel: string, value: unknown) => {
+            ipcMain.removeHandler(channel);
+            ipcMain.handle(channel, () => value);
+          };
+          replace("settings:get", state.settings);
+          replace("accounts:getStatus", state.accounts);
+          replace("calendar:listRange", {
+            state: "ok",
+            items: [],
+            coverage: { complete: true, loaded: 0 },
+          });
+          replace("calendar:listMacCalendars", {
+            access: "full-access",
+            calendars: [
+              {
+                id: "apple:home",
+                name: "Home",
+                color: null,
+                account: "iCloud",
+                writable: true,
+                defaultVisible: true,
+                google: false,
+              },
+            ],
+          });
+        },
+        {
+          settings: { ...settings, calendar: { ...settings.calendar, newEvents } },
+          accounts: {
+            ...accounts,
+            calendar: "full-access",
+          },
+        },
+      );
+      await demo.page.reload();
+      await waitForWindowReady(demo.page);
+      const dialog = await openTask(demo.page);
+      await dialog.getByRole("button", { name: "Plan", exact: true }).click();
+      await dialog.getByLabel("Calendar block date").fill("2099-01-01");
+      await dialog.getByRole("button", { name: "10:30 AM", exact: true }).click();
+      const create = dialog.getByRole("button", { name: "Create calendar block", exact: true });
+      await create.scrollIntoViewIfNeeded();
+      return {
+        dialog,
+        create,
+        shot: () => demo.page.screenshot({ path: testInfo.outputPath(name) }),
+      };
+    };
+
+    const google = await preview("plan-google.png", "");
+    await expect(
+      google.dialog.getByText(/creates a new block on your primary Google Calendar for/),
+    ).toBeVisible();
+    await google.shot();
+
+    const home = await preview("plan-home.png", "apple:home");
+    const homeText = home.dialog.getByText(/creates a new block on your “Home” calendar for/);
+    await expect(homeText).toBeVisible();
+    await expect(home.create).toBeEnabled();
+    await homeText.scrollIntoViewIfNeeded();
+    await home.shot();
+
+    const gone = await preview("plan-gone.png", "apple:gone");
+    const problem = gone.dialog.getByText(/chosen for new events is no longer available/);
+    await expect(problem).toBeVisible();
+    await expect(gone.create).toBeDisabled();
+    await problem.scrollIntoViewIfNeeded();
+    await gone.shot();
   } finally {
     await demo.close();
   }
