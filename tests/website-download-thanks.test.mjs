@@ -10,13 +10,17 @@ const dmg = (version) =>
 
 // Runs the real site script against a stand-in page: download buttons with the given hrefs, and
 // optionally the thanks page's parts with the given URL fragment.
-function page({ hrefs = [], hash, thanks = false } = {}) {
+function page({ hrefs = [], hash, thanks = false, navigator } = {}) {
   const assigned = [];
   const timers = [];
   const note = { hidden: true };
+  const macNote = { hidden: true };
+  const status = { textContent: "" };
   const buttons = hrefs.map((href) => {
     const button = {
       href,
+      textContent: "Download for Mac",
+      closest: () => ({ querySelector: () => status }),
       parentElement: { querySelector: () => note, parentElement: null },
       addEventListener: (type, listener) => {
         if (type === "click") button.click = listener;
@@ -37,8 +41,10 @@ function page({ hrefs = [], hash, thanks = false } = {}) {
             : selector === "[data-download-idle]"
               ? idle
               : null,
-      querySelectorAll: (selector) => (selector === "a[data-download]" ? buttons : []),
+      querySelectorAll: (selector) =>
+        selector === "a[data-download]" ? buttons : selector === "[data-mac-only]" ? [macNote] : [],
     },
+    navigator,
     window: { scrollY: 0, addEventListener() {} },
     location: { hostname: "getdayboard.com", hash, assign: (url) => assigned.push(url) },
     setTimeout: (callback, ms) => timers.push({ callback, ms }),
@@ -48,7 +54,7 @@ function page({ hrefs = [], hash, thanks = false } = {}) {
     },
     URL,
   });
-  return { assigned, timers, note, buttons, link, start, idle };
+  return { assigned, timers, note, macNote, status, buttons, link, start, idle };
 }
 const click = (button, keys = {}) => {
   let prevented = false;
@@ -106,6 +112,107 @@ test("the thanks page starts the release DMG named by its fragment, and nothing 
     assert.equal(other.link.href, "/download", hash);
     assert.equal(other.timers.length, 0, hash);
   }
+});
+
+const UA = {
+  mac: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/19.0 Safari/605.1.15",
+  iphone:
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",
+  android:
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/144.0.0.0 Mobile Safari/537.36",
+  windows:
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/144.0.0.0 Safari/537.36",
+};
+const DOWNLOAD_PAGE = "https://getdayboard.com/download";
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+function visitor(userAgent, maxTouchPoints, { share, copy = true } = {}) {
+  const shared = [];
+  const copied = [];
+  return {
+    shared,
+    copied,
+    userAgent,
+    maxTouchPoints,
+    share:
+      share &&
+      (async (data) => {
+        shared.push(data.url);
+        if (share !== "ok") throw Object.assign(new Error(share), { name: share });
+      }),
+    clipboard: {
+      writeText: async (text) => {
+        if (!copy) throw new Error("denied");
+        copied.push(text);
+      },
+    },
+  };
+}
+
+test("a Mac still gets the file", () => {
+  const view = page({ hrefs: [dmg("1.3.13")], navigator: visitor(UA.mac, 0, { share: "ok" }) });
+  assert.equal(view.macNote.hidden, true);
+  assert.equal(view.buttons[0].textContent, "Download for Mac");
+  click(view.buttons[0]);
+  assert.deepEqual(view.assigned, ["/thanks#1.3.13"]);
+});
+
+test("phones, iPads and Windows get the link for their Mac, never the file", async () => {
+  for (const [name, navigator, used] of [
+    ["iPhone", visitor(UA.iphone, 5, { share: "ok" }), "shared"],
+    ["Android", visitor(UA.android, 5, { share: "ok" }), "shared"],
+    ["iPad asking for the desktop site", visitor(UA.mac, 5, { share: "ok" }), "shared"],
+    ["Windows", visitor(UA.windows, 0, { share: "ok" }), "copied"],
+    ["Windows with a touchscreen", visitor(UA.windows, 10, { share: "ok" }), "copied"],
+    ["a phone without a share sheet", visitor(UA.android, 5), "copied"],
+    ["a share sheet that fails", visitor(UA.android, 5, { share: "NotAllowedError" }), "copied"],
+  ]) {
+    const view = page({ hrefs: [dmg("1.3.13")], navigator });
+    const [button] = view.buttons;
+    assert.equal(view.macNote.hidden, false, name);
+    assert.equal(button.href, DOWNLOAD_PAGE, name);
+    assert.equal(button.textContent, "Send the link to my Mac", name);
+    for (const keys of [{}, { metaKey: true }])
+      assert.equal(click(button, { ...keys }), true, name);
+    await settle();
+    assert.deepEqual(view.assigned, [], name);
+    assert.ok(navigator[used].includes(DOWNLOAD_PAGE), name);
+    assert.equal(view.status.textContent, used === "copied" ? "Link copied" : "", name);
+  }
+});
+
+test("closing the share sheet does nothing, and a blocked copy shows the address", async () => {
+  const closed = visitor(UA.iphone, 5, { share: "AbortError" });
+  const quiet = page({ hrefs: [dmg("1.3.13")], navigator: closed });
+  click(quiet.buttons[0]);
+  await settle();
+  assert.deepEqual(closed.copied, []);
+  assert.equal(quiet.status.textContent, "");
+
+  const blocked = page({
+    hrefs: [dmg("1.3.13")],
+    navigator: visitor(UA.windows, 0, { copy: false }),
+  });
+  click(blocked.buttons[0]);
+  await settle();
+  assert.equal(blocked.status.textContent, "Open getdayboard.com/download");
+  blocked.timers[0].callback();
+  assert.equal(blocked.buttons[0].textContent, "Send the link to my Mac");
+});
+
+test("the thanks page starts no download off a Mac", () => {
+  const view = page({ thanks: true, hash: "#1.3.13", navigator: visitor(UA.iphone, 5) });
+  assert.equal(view.start.hidden, true);
+  assert.equal(view.idle.hidden, false);
+  assert.equal(view.timers.length, 0);
+});
+
+test("pages with a download button say DayBoard is for a Mac, hidden until the script shows it", async () => {
+  for (const name of ["index.html", "download.html"])
+    assert.match(
+      (await read(name)).replace(/\s+/g, " "),
+      /<p class="mac-only" data-mac-only hidden> DayBoard is for Apple silicon Macs\./,
+      name,
+    );
 });
 
 test("the thanks page is not indexed, names no version and works without scripts", async () => {

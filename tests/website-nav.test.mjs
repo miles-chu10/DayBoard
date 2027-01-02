@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import vm from "node:vm";
 
 const dir = new URL("../website/", import.meta.url);
 const pages = readdirSync(dir).filter((name) => name.endsWith(".html"));
@@ -40,4 +41,86 @@ test("the homepage shows the interactive sample without a toggle", () => {
   assert.match(home, /data-demo/);
   assert.doesNotMatch(home, /See the actual Mac app/);
   assert.match(home, /<noscript>[\s\S]*light-home\.png[\s\S]*<\/noscript>/);
+});
+
+// Runs the real menu script against one stand-in header menu, with a mouse or a touch screen.
+function headerMenu({ mouse = true } = {}) {
+  const timers = new Map();
+  let nextTimer = 1;
+  const element = () => {
+    const listeners = {};
+    const classes = new Set();
+    return {
+      classList: {
+        contains: (name) => classes.has(name),
+        toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)),
+      },
+      setAttribute() {},
+      focus() {},
+      contains: () => true,
+      addEventListener: (type, listener) => (listeners[type] ??= []).push(listener),
+      dispatchEvent: (event) => listeners[event.type]?.forEach((listener) => listener(event)),
+    };
+  };
+  const trigger = element();
+  const menu = { ...element(), querySelector: () => trigger };
+  vm.runInNewContext(readFileSync(new URL("assets/navigation.js", dir), "utf8"), {
+    document: {
+      querySelectorAll: (selector) => (selector === "[data-nav-menu]" ? [menu] : []),
+      addEventListener() {},
+    },
+    window: { matchMedia: () => ({ matches: mouse, addEventListener() {} }) },
+    Event,
+    setTimeout: (callback) => (timers.set(nextTimer, callback), nextTimer++),
+    clearTimeout: (id) => timers.delete(id),
+  });
+  return {
+    open: () => menu.classList.contains("is-open"),
+    enter: () => menu.dispatchEvent({ type: "mouseenter" }),
+    leave: () => menu.dispatchEvent({ type: "mouseleave" }),
+    wait: () => {
+      for (const callback of timers.values()) callback();
+      timers.clear();
+    },
+    // detail is the click count: 1 for a mouse or a finger, 0 for Enter and Space.
+    click: (detail = 1) => trigger.dispatchEvent({ type: "click", detail }),
+  };
+}
+
+test("clicking a header menu that hover opened keeps it open, and the next click closes it", () => {
+  const menu = headerMenu();
+  menu.enter();
+  assert.equal(menu.open(), true);
+  menu.click();
+  assert.equal(menu.open(), true);
+  menu.click();
+  assert.equal(menu.open(), false);
+  menu.click();
+  assert.equal(menu.open(), true);
+  menu.leave();
+  menu.wait();
+  assert.equal(menu.open(), false);
+});
+
+test("a menu reached again before it closes still survives the click", () => {
+  const menu = headerMenu();
+  menu.enter();
+  menu.leave();
+  menu.enter();
+  menu.wait();
+  menu.click();
+  assert.equal(menu.open(), true);
+});
+
+test("taps and the keyboard switch a header menu each time", () => {
+  for (const [mouse, detail] of [
+    [false, 1],
+    [true, 0],
+  ]) {
+    const menu = headerMenu({ mouse });
+    menu.click(detail);
+    assert.equal(menu.open(), true);
+    menu.click(detail);
+    assert.equal(menu.open(), false);
+  }
 });

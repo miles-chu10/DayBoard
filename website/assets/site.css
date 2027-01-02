@@ -1542,6 +1542,18 @@ p {
   box-shadow: var(--shadow-card);
 }
 
+.mac-only {
+  max-width: 36rem;
+  margin: 12px 0 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.c-hero .mac-only,
+.cta .mac-only {
+  margin-inline: auto;
+}
+
 .download-started[hidden] {
   display: none;
 }
